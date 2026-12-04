@@ -79,18 +79,7 @@ void CActorInstance::MotionEventProcess(DWORD dwcurFrame, int iIndex, const CRac
 			ProcessMotionEventWarp(c_pData);
 #endif
 			break;
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		case CRaceMotionData::MOTION_EVENT_TYPE_UNK11:
-#ifndef WORLD_EDITOR
-			ProcessMotionEventUnk11(dwcurFrame, iIndex, c_pData);
-#endif
-			break;
-		case CRaceMotionData::MOTION_EVENT_TYPE_UNK12:
-#ifndef WORLD_EDITOR
-			ProcessMotionEventUnk12(dwcurFrame, iIndex, c_pData);
-#endif
-			break;
-#endif
+
 	}
 }
 
@@ -119,10 +108,11 @@ void CActorInstance::ProcessMotionEventEffectEvent(const CRaceMotionData::TMotio
 		return;
 
 	const CRaceMotionData::TMotionEffectEventData * c_pEffectData = (const CRaceMotionData::TMotionEffectEventData *)c_pData;
+	int iEffectPriority = m_isMain ? CEffectManager::EFFECT_PRIORITY_CRITICAL : CEffectManager::EFFECT_PRIORITY_IMPORTANT;
 
 	if (c_pEffectData->isIndependent)
 	{
-		int iIndex = CEffectManager::Instance().CreateEffect(c_pEffectData->dwEffectIndex, D3DXVECTOR3(0.0f, 0.0f, 0.0f), D3DXVECTOR3(0.0f, 0.0f, 0.0f));
+		int iIndex = CEffectManager::Instance().CreateEffect(c_pEffectData->dwEffectIndex, D3DXVECTOR3(0.0f, 0.0f, 0.0f), D3DXVECTOR3(0.0f, 0.0f, 0.0f), iEffectPriority);
 
 		D3DXMATRIX matLocalPosition;
 		D3DXMatrixTranslation(&matLocalPosition, c_pEffectData->v3EffectPosition.x, c_pEffectData->v3EffectPosition.y, c_pEffectData->v3EffectPosition.z);
@@ -143,7 +133,8 @@ void CActorInstance::ProcessMotionEventEffectEvent(const CRaceMotionData::TMotio
 			AttachEffectByID(0,
 						c_pEffectData->strAttachingBoneName.c_str(),
 						c_pEffectData->dwEffectIndex,
-						&c_pEffectData->v3EffectPosition);
+						&c_pEffectData->v3EffectPosition,
+						iEffectPriority);
 		}
 		else
 		{
@@ -166,7 +157,8 @@ void CActorInstance::ProcessMotionEventEffectEvent(const CRaceMotionData::TMotio
 
 				int iIndex = CEffectManager::Instance().CreateEffect(c_pEffectData->dwEffectIndex,
 														c_pEffectData->v3EffectPosition,
-														D3DXVECTOR3(0.0f, 0.0f, 0.0f));
+												D3DXVECTOR3(0.0f, 0.0f, 0.0f),
+												iEffectPriority);
 				CEffectManager::Instance().SelectEffectInstance(iIndex);
 				CEffectManager::Instance().SetEffectInstanceGlobalMatrix(matWorld);
 			}
@@ -174,7 +166,7 @@ void CActorInstance::ProcessMotionEventEffectEvent(const CRaceMotionData::TMotio
 	}
 	else
 	{
-		AttachEffectByID(0, NULL, c_pEffectData->dwEffectIndex, &c_pEffectData->v3EffectPosition);
+		AttachEffectByID(0, NULL, c_pEffectData->dwEffectIndex, &c_pEffectData->v3EffectPosition, iEffectPriority);
 	}
 }
 
@@ -184,6 +176,7 @@ void CActorInstance::ProcessMotionEventEffectToTargetEvent(const CRaceMotionData
 		return;
 
 	const CRaceMotionData::TMotionEffectToTargetEventData * c_pEffectToTargetData = (const CRaceMotionData::TMotionEffectToTargetEventData *)c_pData;
+	int iEffectPriority = m_isMain ? CEffectManager::EFFECT_PRIORITY_CRITICAL : CEffectManager::EFFECT_PRIORITY_IMPORTANT;
 
 	if (c_pEffectToTargetData->isFishingEffect)
 	{
@@ -194,7 +187,7 @@ void CActorInstance::ProcessMotionEventEffectToTargetEvent(const CRaceMotionData
  			rkEftMgr.DeactiveEffectInstance(m_iFishingEffectID);
 		}
 
-		m_iFishingEffectID = rkEftMgr.CreateEffect(c_pEffectToTargetData->dwEffectIndex, m_v3FishingPosition, D3DXVECTOR3(0.0f, 0.0f, 0.0f));
+		m_iFishingEffectID = rkEftMgr.CreateEffect(c_pEffectToTargetData->dwEffectIndex, m_v3FishingPosition, D3DXVECTOR3(0.0f, 0.0f, 0.0f), iEffectPriority);
 	}
 	else
 	{
@@ -207,7 +200,7 @@ void CActorInstance::ProcessMotionEventEffectToTargetEvent(const CRaceMotionData
 			D3DXVECTOR3 v3Position(	c_pEffectToTargetData->v3EffectPosition.x,
 									c_pEffectToTargetData->v3EffectPosition.y,
 									c_pEffectToTargetData->v3EffectPosition.z);
-			pTargetInstance->AttachEffectByID(0, NULL, c_pEffectToTargetData->dwEffectIndex, &v3Position);
+			pTargetInstance->AttachEffectByID(0, NULL, c_pEffectToTargetData->dwEffectIndex, &v3Position, iEffectPriority);
 		}
 		else
 		{
@@ -215,7 +208,7 @@ void CActorInstance::ProcessMotionEventEffectToTargetEvent(const CRaceMotionData
 			D3DXVECTOR3 v3Position(	c_rv3FlyTarget.x + c_pEffectToTargetData->v3EffectPosition.x,
 									c_rv3FlyTarget.y + c_pEffectToTargetData->v3EffectPosition.y,
 									c_rv3FlyTarget.z + c_pEffectToTargetData->v3EffectPosition.z);
-			CEffectManager::Instance().CreateEffect(c_pEffectToTargetData->dwEffectIndex, v3Position, D3DXVECTOR3(0.0f, 0.0f, 0.0f));
+			CEffectManager::Instance().CreateEffect(c_pEffectToTargetData->dwEffectIndex, v3Position, D3DXVECTOR3(0.0f, 0.0f, 0.0f), iEffectPriority);
 		}
 	}
 }
@@ -354,52 +347,5 @@ void CActorInstance::ProcessMotionEventWarp(const CRaceMotionData::TMotionEventD
 	}
 }
 
-#ifdef ENABLE_WOLFMAN_CHARACTER
-void CActorInstance::ProcessMotionEventUnk11(DWORD dwcurFrame, int iIndex, const CRaceMotionData::TMotionEventData * c_pData) // AniSpeed ON
-{
-	if (CRaceMotionData::MOTION_EVENT_TYPE_UNK11 != c_pData->iType)
-		return;
 
-	const CRaceMotionData::TMotionUnk11EventData * c_pUnk11TargetData = (const CRaceMotionData::TMotionUnk11EventData *)c_pData;
-
-	// workaround
-	{
-		static const float sc_fDistanceFromTarget = 270.0f;
-
-		if (m_kFlyTarget.IsValidTarget())
-		{
-			D3DXVECTOR3 v3MainPosition(m_x, m_y, m_z);
-			const D3DXVECTOR3 & c_rv3TargetPosition = __GetFlyTargetPosition();
-
-			D3DXVECTOR3 v3Distance = c_rv3TargetPosition - v3MainPosition;
-			D3DXVec3Normalize(&v3Distance, &v3Distance);
-			TPixelPosition DestPixelPosition = c_rv3TargetPosition - (v3Distance * (sc_fDistanceFromTarget+c_pUnk11TargetData->iAniSpeed));
-
-			IBackground& rkBG=GetBackground();
-			if (!rkBG.IsBlock(DestPixelPosition.x, -DestPixelPosition.y))
-				SetPixelPosition(DestPixelPosition);
-
-			LookAt(c_rv3TargetPosition.x, c_rv3TargetPosition.y);
-
-			__OnWarp();
-		}
-	}
-
-	return;
-}
-
-void CActorInstance::ProcessMotionEventUnk12(DWORD dwcurFrame, int iIndex, const CRaceMotionData::TMotionEventData * c_pData) // AniSpeed OFF
-{
-	if (CRaceMotionData::MOTION_EVENT_TYPE_UNK12 != c_pData->iType)
-		return;
-
-	const CRaceMotionData::TMotionUnk12EventData * c_pUnk12TargetData = (const CRaceMotionData::TMotionUnk12EventData *)c_pData;
-
-	// workaround
-	{
-	}
-
-	return;
-}
-#endif
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

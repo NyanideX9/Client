@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 
 #include <tlhelp32.h>
+#include "LoginFlowProfiler.h"
 
 static BYTE abCRCMagicCube[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
 static BYTE abCRCXorTable[8] = { 102, 30, 188, 44, 39, 201, 43, 5 };
@@ -57,6 +58,8 @@ bool GetProcessInformation(std::string & exeFileName, LPCVOID * ppvAddress)
 
 DWORD GetProcessMemoryCRC(LPCVOID c_pvBaseAddress)
 {
+	LOGIN_FLOW_MARK("PROCESS_MEMORY_CRC_BEGIN");
+
 	HANDLE hProcess = GetCurrentProcess();
 	char * pBuf = new char[1024*1024];
 	DWORD dwBytesRead;
@@ -70,10 +73,12 @@ DWORD GetProcessMemoryCRC(LPCVOID c_pvBaseAddress)
 	{
 		DWORD dwCRC = GetCRC32(pBuf, dwBytesRead);
 		delete [] pBuf;
+		LOGIN_FLOW_MARK("PROCESS_MEMORY_CRC_END");
 		return dwCRC;
 	}
 
 	delete [] pBuf;
+	LOGIN_FLOW_MARK("PROCESS_MEMORY_CRC_END");
 	return 0;
 }
 
@@ -89,7 +94,9 @@ bool __GetExeCRC(DWORD & r_dwProcCRC, DWORD & r_dwFileCRC)
 	else
 		r_dwProcCRC = 0;
 
+	LOGIN_FLOW_MARK("PROCESS_FILE_CRC_BEGIN");
 	r_dwFileCRC = GetFileCRC32(exeFileName.c_str());
+	LOGIN_FLOW_MARK("PROCESS_FILE_CRC_END");
 	return true;
 }
 

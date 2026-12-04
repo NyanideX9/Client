@@ -9,5 +9,17 @@
 #include "../eterBase/Debug.h"
 #include "../eterBase/Stl.h"
 
+// Armadillo nanomite protection
+#ifndef NANOBEGIN
+	#ifdef __BORLANDC__
+		#define NANOBEGIN     
+		#define NANOEND       
+	#else
+		#define NANOBEGIN     
+		#define NANOEND       
+	#endif
+#endif
+
+
 #include "Util.h"
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

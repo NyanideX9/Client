@@ -16,9 +16,15 @@ class CRaceManager : public CSingleton<CRaceManager>
 		void Destroy();
 
 		void RegisterRaceName(DWORD dwRaceIndex, const char * c_szName);
-		void RegisterRaceSrcName(const char * c_szName, const char * c_szSrcName);
 
-		void SetPathName(const char * c_szPathName);
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+		void RegisterRaceSrcName(const std::string& c_szName, const std::string& c_szSrcName);
+		void SetPathName(const std::string c_szPathName);
+#else
+		void RegisterRaceSrcName(const char* c_szName, const char* c_szSrcName);
+		void SetPathName(const char* c_szPathName);
+#endif
+
 		const char * GetFullPathFileName(const char* c_szFileName);
 
 		// Handling

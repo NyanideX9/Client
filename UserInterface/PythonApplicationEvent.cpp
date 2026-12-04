@@ -26,8 +26,65 @@ void CPythonApplication::OnUIRender()
 
 void CPythonApplication::OnSizeChange(int width, int height)
 {
+#ifdef ENABLE_WINDOW_RESIZE
+	if (width <= 0 || height <= 0)
+		return;
+
+	if (m_dwWidth == DWORD(width) && m_dwHeight == DWORD(height))
+		return;
+
+	m_dwWidth = width;
+	m_dwHeight = height;
+
+	ChangeDeviceSize(width, height);
+
+	SetRect(&m_rect, 0, 0, width, height);
+	AdjustWindowRectEx(&m_rect, GetWindowStyle(m_hWnd), GetMenu(m_hWnd) != NULL, GetWindowExStyle(m_hWnd));
+
+	UI::CWindowManager::Instance().Resize(width, height);
+	CPythonNetworkStream::Instance().ResizeUI();
+#endif
 }
 
+#if defined(ENABLE_MOUSE_CURSOR_RESET_FIX)
+void CPythonApplication::OnMouseMiddleButtonDown(int x, int y)
+{
+	CCameraManager& rkCmrMgr=CCameraManager::Instance();
+	CCamera* pkCmrCur=rkCmrMgr.GetCurrentCamera();
+	if (pkCmrCur)
+		pkCmrCur->BeginDrag(x, y);
+
+	if ( !m_pyBackground.IsMapReady() )
+		return;
+
+	m_iSavedCursorBeforeCameraMove = m_iCursorNum;
+	m_isMiddleMouseButtonPressed = true;
+
+	SetCursorNum(CAMERA_ROTATE);
+	if ( CURSOR_MODE_HARDWARE == GetCursorMode())
+		SetCursorVisible(FALSE, true);
+}
+
+void CPythonApplication::OnMouseMiddleButtonUp(int x, int y)
+{
+	CCameraManager& rkCmrMgr=CCameraManager::Instance();
+	CCamera* pkCmrCur=rkCmrMgr.GetCurrentCamera();
+	if (pkCmrCur)
+		pkCmrCur->EndDrag();
+
+	if ( !m_pyBackground.IsMapReady() )
+		return;
+
+	if (m_isMiddleMouseButtonPressed)
+	{
+		SetCursorNum(m_iSavedCursorBeforeCameraMove);
+		m_isMiddleMouseButtonPressed = false; 
+	}
+
+	if ( CURSOR_MODE_HARDWARE == GetCursorMode())
+		SetCursorVisible(TRUE);
+}
+#else
 void CPythonApplication::OnMouseMiddleButtonDown(int x, int y)
 {
 	CCameraManager& rkCmrMgr=CCameraManager::Instance();
@@ -57,13 +114,32 @@ void CPythonApplication::OnMouseMiddleButtonUp(int x, int y)
 	if ( CURSOR_MODE_HARDWARE == GetCursorMode())
 		SetCursorVisible(TRUE);
 }
+#endif
+
 
 void CPythonApplication::OnMouseWheel(int nLen)
 {
+#if defined(__BL_MOUSE_WHEEL_TOP_WINDOW__)
+	bool bUIWheel = false;
+
+	if (nLen > 0)
+		bUIWheel = UI::CWindowManager::Instance().OnMouseWheelButtonUp();
+	else
+		bUIWheel = UI::CWindowManager::Instance().OnMouseWheelButtonDown();
+	
+	if (!bUIWheel)
+	{
+		CCameraManager& rkCmrMgr = CCameraManager::Instance();
+		CCamera* pkCmrCur = rkCmrMgr.GetCurrentCamera();
+		if (pkCmrCur)
+			pkCmrCur->Wheel(nLen);
+	}
+#else
 	CCameraManager& rkCmrMgr=CCameraManager::Instance();
 	CCamera* pkCmrCur=rkCmrMgr.GetCurrentCamera();
 	if (pkCmrCur)
 		pkCmrCur->Wheel(nLen);
+#endif
 }
 
 void CPythonApplication::OnMouseMove(int x, int y)
@@ -109,7 +185,9 @@ void CPythonApplication::OnMouseLeftButtonUp(int x, int y)
 void CPythonApplication::OnMouseLeftButtonDoubleClick(int x, int y)
 {
 	UI::CWindowManager& rkWndMgr=UI::CWindowManager::Instance();
+#if !defined(__BL_MOUSE_WHEEL_TOP_WINDOW__)
 	rkWndMgr.RunMouseLeftButtonDown(x, y);
+#endif
 	rkWndMgr.RunMouseLeftButtonDoubleClick(x, y);
 }
 

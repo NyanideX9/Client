@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "EffectElementBaseInstance.h"
 
 bool CEffectElementBaseInstance::Update(float fElapsedTime)
@@ -38,7 +41,11 @@ void CEffectElementBaseInstance::SetDataPointer(CEffectElementBase * pElement)
 {
 	m_pBase = pElement;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	m_dwStartTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 	m_dwStartTime = CTimer::Instance().GetCurrentMillisecond();
+#endif
 
 	//////////////////////////////////////////////////////////////////////////
 	//add by ipkn, start time management

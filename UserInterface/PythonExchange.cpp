@@ -43,6 +43,27 @@ DWORD CPythonExchange::GetLevelFromTarget()
 }
 #endif
 
+#ifdef FULL_YANG
+void CPythonExchange::SetElkToTarget(GoldType	elk)
+{
+	m_victim.elk = elk;
+}
+
+void CPythonExchange::SetElkToSelf(GoldType elk)
+{
+	m_self.elk = elk;
+}
+
+GoldType CPythonExchange::GetElkFromTarget()
+{
+	return m_victim.elk;
+}
+
+GoldType CPythonExchange::GetElkFromSelf()
+{
+	return m_self.elk;
+}
+#else
 void CPythonExchange::SetElkToTarget(DWORD	elk)
 {
 	m_victim.elk = elk;
@@ -62,23 +83,25 @@ DWORD CPythonExchange::GetElkFromSelf()
 {
 	return m_self.elk;
 }
+#endif
 
-void CPythonExchange::SetItemToTarget(DWORD pos, DWORD vnum, BYTE count)
+
+void CPythonExchange::SetItemToTarget(DWORD pos, DWORD vnum, WORD wCount)
 {
 	if (pos >= EXCHANGE_ITEM_MAX_NUM)
 		return;
 
 	m_victim.item_vnum[pos] = vnum;
-	m_victim.item_count[pos] = count;
+	m_victim.item_count[pos] = wCount;
 }
 
-void CPythonExchange::SetItemToSelf(DWORD pos, DWORD vnum, BYTE count)
+void CPythonExchange::SetItemToSelf(DWORD pos, DWORD vnum, WORD wCount)
 {
 	if (pos >= EXCHANGE_ITEM_MAX_NUM)
 		return;
 
 	m_self.item_vnum[pos] = vnum;
-	m_self.item_count[pos] = count;
+	m_self.item_count[pos] = wCount;
 }
 
 void CPythonExchange::SetItemMetinSocketToTarget(int pos, int imetinpos, DWORD vnum)
@@ -149,7 +172,7 @@ DWORD CPythonExchange::GetItemVnumFromSelf(BYTE pos)
 	return m_self.item_vnum[pos];
 }
 
-BYTE CPythonExchange::GetItemCountFromTarget(BYTE pos)
+WORD CPythonExchange::GetItemCountFromTarget(BYTE pos)
 {
 	if (pos >= EXCHANGE_ITEM_MAX_NUM)
 		return 0;
@@ -157,7 +180,7 @@ BYTE CPythonExchange::GetItemCountFromTarget(BYTE pos)
 	return m_victim.item_count[pos];
 }
 
-BYTE CPythonExchange::GetItemCountFromSelf(BYTE pos)
+WORD CPythonExchange::GetItemCountFromSelf(BYTE pos)
 {
 	if (pos >= EXCHANGE_ITEM_MAX_NUM)
 		return 0;

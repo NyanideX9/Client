@@ -11,13 +11,21 @@
 //////////////////////////////////////////////////////////////////////////
 // SafeBox
 
+#ifdef FULL_YANG
+bool CPythonNetworkStream::SendSafeBoxMoneyPacket(BYTE byState, GoldType dwMoney)
+#else
 bool CPythonNetworkStream::SendSafeBoxMoneyPacket(BYTE byState, DWORD dwMoney)
+#endif
 {
 	assert(!"CPythonNetworkStream::SendSafeBoxMoneyPacket - Don't use this function");
 	return false;
 }
 
+#if defined(ITEM_CHECKINOUT_UPDATE)
+bool CPythonNetworkStream::SendSafeBoxCheckinPacket(TItemPos InventoryPos, BYTE bySafeBoxPos, bool SelectPosAuto)
+#else
 bool CPythonNetworkStream::SendSafeBoxCheckinPacket(TItemPos InventoryPos, BYTE bySafeBoxPos)
+#endif
 {
 	__PlayInventoryItemDropSound(InventoryPos);
 
@@ -25,13 +33,20 @@ bool CPythonNetworkStream::SendSafeBoxCheckinPacket(TItemPos InventoryPos, BYTE 
 	kSafeboxCheckin.bHeader = HEADER_CG_SAFEBOX_CHECKIN;
 	kSafeboxCheckin.ItemPos = InventoryPos;
 	kSafeboxCheckin.bSafePos = bySafeBoxPos;
-	if (!Send(kSafeboxCheckin))
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	kSafeboxCheckin.SelectPosAuto = SelectPosAuto;
+#endif
+	if (!Send(sizeof(kSafeboxCheckin), &kSafeboxCheckin))
 		return false;
 
 	return SendSequence();
 }
 
+#if defined(ITEM_CHECKINOUT_UPDATE)
+bool CPythonNetworkStream::SendSafeBoxCheckoutPacket(BYTE bySafeBoxPos, TItemPos InventoryPos, bool SelectPosAuto)
+#else
 bool CPythonNetworkStream::SendSafeBoxCheckoutPacket(BYTE bySafeBoxPos, TItemPos InventoryPos)
+#endif
 {
 	__PlaySafeBoxItemDropSound(bySafeBoxPos);
 
@@ -39,20 +54,23 @@ bool CPythonNetworkStream::SendSafeBoxCheckoutPacket(BYTE bySafeBoxPos, TItemPos
 	kSafeboxCheckout.bHeader = HEADER_CG_SAFEBOX_CHECKOUT;
 	kSafeboxCheckout.bSafePos = bySafeBoxPos;
 	kSafeboxCheckout.ItemPos = InventoryPos;
-	if (!Send(kSafeboxCheckout))
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	kSafeboxCheckout.SelectPosAuto = SelectPosAuto;
+#endif
+	if (!Send(sizeof(kSafeboxCheckout), &kSafeboxCheckout))
 		return false;
 
 	return SendSequence();
 }
 
-bool CPythonNetworkStream::SendSafeBoxItemMovePacket(BYTE bySourcePos, BYTE byTargetPos, BYTE byCount)
+bool CPythonNetworkStream::SendSafeBoxItemMovePacket(BYTE bySourcePos, BYTE byTargetPos, WORD wCount)
 {
 	__PlaySafeBoxItemDropSound(bySourcePos);
 
 	TPacketCGItemMove kItemMove;
 	kItemMove.header = HEADER_CG_SAFEBOX_ITEM_MOVE;
 	kItemMove.pos = TItemPos(INVENTORY, bySourcePos);
-	kItemMove.num = byCount;
+	kItemMove.num = wCount;
 	kItemMove.change_pos = TItemPos(INVENTORY, byTargetPos);
 	if (!Send(kItemMove))
 		return false;
@@ -66,7 +84,7 @@ bool CPythonNetworkStream::RecvSafeBoxSetPacket()
 	if (!AutoRecv(kItemSet))
 		return false;
 
-	TItemData kItemData;
+	TItemData kItemData = {};
 	kItemData.vnum	= kItemSet.vnum;
 	kItemData.count = kItemSet.count;
 	kItemData.flags = kItemSet.flags;
@@ -137,7 +155,11 @@ bool CPythonNetworkStream::RecvSafeBoxMoneyChangePacket()
 
 //////////////////////////////////////////////////////////////////////////
 // Mall
+#if defined(ITEM_CHECKINOUT_UPDATE)
+bool CPythonNetworkStream::SendMallCheckoutPacket(BYTE byMallPos, TItemPos InventoryPos, bool SelectPosAuto)
+#else
 bool CPythonNetworkStream::SendMallCheckoutPacket(BYTE byMallPos, TItemPos InventoryPos)
+#endif
 {
 	__PlayMallItemDropSound(byMallPos);
 
@@ -145,12 +167,14 @@ bool CPythonNetworkStream::SendMallCheckoutPacket(BYTE byMallPos, TItemPos Inven
 	kMallCheckoutPacket.bHeader = HEADER_CG_MALL_CHECKOUT;
 	kMallCheckoutPacket.bMallPos = byMallPos;
 	kMallCheckoutPacket.ItemPos = InventoryPos;
-	if (!Send(kMallCheckoutPacket))
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	kMallCheckoutPacket.SelectPosAuto = SelectPosAuto;
+#endif
+	if (!Send(sizeof(kMallCheckoutPacket), &kMallCheckoutPacket))
 		return false;
 
 	return SendSequence();
 }
-
 bool CPythonNetworkStream::RecvMallOpenPacket()
 {
 	TPacketGCMallOpen kMallOpen;
@@ -168,7 +192,7 @@ bool CPythonNetworkStream::RecvMallItemSetPacket()
 	if (!AutoRecv(kItemSet))
 		return false;
 
-	TItemData kItemData;
+	TItemData kItemData = {};
 	kItemData.vnum = kItemSet.vnum;
 	kItemData.count = kItemSet.count;
 	kItemData.flags = kItemSet.flags;
@@ -209,7 +233,7 @@ bool CPythonNetworkStream::RecvItemSetPacket()
 	if (!AutoRecv(packet_item_set))
 		return false;
 
-	TItemData kItemData;
+	TItemData kItemData = {};
 	kItemData.vnum	= packet_item_set.vnum;
 	kItemData.count	= packet_item_set.count;
 	kItemData.flags = 0;
@@ -221,7 +245,13 @@ bool CPythonNetworkStream::RecvItemSetPacket()
 	IAbstractPlayer& rkPlayer=IAbstractPlayer::GetSingleton();
 
 	rkPlayer.SetItemData(packet_item_set.Cell, kItemData);
-
+#ifdef ENABLE_SWITCHBOT
+	if (packet_item_set.Cell.window_type == SWITCHBOT)
+	{
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "RefreshSwitchbotWindow", Py_BuildValue("()"));
+		return true;
+	}
+#endif
 	__RefreshInventoryWindow();
 	return true;
 }
@@ -233,7 +263,7 @@ bool CPythonNetworkStream::RecvItemSetPacket2()
 	if (!AutoRecv(packet_item_set))
 		return false;
 
-	TItemData kItemData;
+	TItemData kItemData = {};
 	kItemData.vnum	= packet_item_set.vnum;
 	kItemData.count	= packet_item_set.count;
 	kItemData.flags = packet_item_set.flags;
@@ -246,6 +276,13 @@ bool CPythonNetworkStream::RecvItemSetPacket2()
 
 	IAbstractPlayer& rkPlayer=IAbstractPlayer::GetSingleton();
 	rkPlayer.SetItemData(packet_item_set.Cell, kItemData);
+#ifdef ENABLE_SWITCHBOT
+	if (packet_item_set.Cell.window_type == SWITCHBOT)
+	{
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "RefreshSwitchbotWindow", Py_BuildValue("()"));
+		return true;
+	}
+#endif
 
 	if (packet_item_set.highlight)
 		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_Highlight_Item", Py_BuildValue("(ii)", packet_item_set.Cell.window_type, packet_item_set.Cell.cell));
@@ -439,14 +476,217 @@ bool CPythonNetworkStream::SendShopSellPacket(BYTE bySlot)
 	return SendSequence();
 }
 
-bool CPythonNetworkStream::SendShopSellPacketNew(BYTE bySlot, BYTE byCount)
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+bool CPythonNetworkStream::SendOfflineShopEndPacket()
+{
+	if (!__CanActMainInstance())
+		return true;
+
+	TPacketCGShop packet_shop;
+	packet_shop.header = HEADER_CG_OFFLINE_SHOP;
+	packet_shop.subheader = SHOP_SUBHEADER_CG_END;
+
+	if (!Send(sizeof(packet_shop), &packet_shop))
+	{
+		Tracef("SendOfflineShopEndPacket Error\n");
+		return false;
+	}
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendOfflineShopBuyPacket(BYTE bPos)
+{
+	if (!__CanActMainInstance())
+		return true;
+
+	const TShopItemData * pShopItemData = NULL;
+	// [DEV] OfflineShop: walidujemy slot przed wyslaniem naglowka, zeby nie zostawic na serwerze niedokonczonego pakietu bez sekwencji.
+	if (!CPythonShop::Instance().GetOfflineShopItemData(bPos, &pShopItemData) || !pShopItemData || pShopItemData->vnum == 0)
+		return false;
+
+	TPacketCGShop PacketShop;
+	PacketShop.header = HEADER_CG_OFFLINE_SHOP;
+	// [DEV] OfflineShop: zakup z seenprice idzie osobnym subheaderem, aby serwer znal dokladny rozmiar payloadu.
+	PacketShop.subheader = SHOP_SUBHEADER_CG_BUY_WITH_PRICE;
+
+	if (!Send(sizeof(TPacketCGShop), &PacketShop))
+	{
+		Tracef("SendOfflineShopBuyPacket Error\n");
+		return false;
+	}
+
+	TPacketCGOfflineShopBuy buyPacket;
+	memset(&buyPacket, 0, sizeof(buyPacket));
+	buyPacket.bCount = 1;
+	buyPacket.bPos = bPos;
+	buyPacket.llSeenPrice = pShopItemData->price;
+	// [DEV] OfflineShop: wysylamy cene widziana przez klienta, aby serwer odrzucil zakup po zmianie ceny w cache.
+	if (!Send(sizeof(TPacketCGOfflineShopBuy), &buyPacket))
+	{
+		Tracef("SendOfflineShopBuyPacket Error\n");
+		return false;
+	}
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendAddOfflineShopItem(BYTE bDisplayPos, TItemPos itemPos, long long lPrice)
+{
+	TPacketCGShop PacketShop;
+	PacketShop.header = HEADER_CG_OFFLINE_SHOP;
+	PacketShop.subheader = SHOP_SUBHEADER_CG_ADD_ITEM;
+
+	if (!Send(sizeof(TPacketCGShop), &PacketShop))
+	{
+		Tracef("SendAddOfflineShopItem Error\n");
+		return false;
+	}
+
+	TOfflineShopItemTable pTable;
+	
+	pTable.bDisplayPos = bDisplayPos;
+	pTable.itemPos = itemPos;
+	pTable.lPrice = lPrice;
+
+	if (!Send(sizeof(TOfflineShopItemTable), &pTable))
+	{
+		Tracef("SendAddOfflineShopItem Error\n");
+		return false;
+	}
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendRemoveOfflineShopItem(BYTE bPos)
+{
+	TPacketCGShop PacketShop;
+	PacketShop.header = HEADER_CG_OFFLINE_SHOP;
+	PacketShop.subheader = SHOP_SUBHEADER_CG_REMOVE_ITEM;
+
+	if (!Send(sizeof(TPacketCGShop), &PacketShop))
+	{
+		Tracef("SendRemoveOfflineShopItem Error\n");
+		return false;
+	}
+
+	if (!Send(sizeof(BYTE), &bPos))
+	{
+		Tracef("SendRemoveOfflineShopItem Packet Error\n");
+		return false;
+	}
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendDestroyOfflineShop()
+{
+	TPacketCGShop PacketShop;
+	PacketShop.header = HEADER_CG_OFFLINE_SHOP;
+	PacketShop.subheader = SHOP_SUBHEADER_CG_DESTROY_OFFLINE_SHOP;
+
+	if (!Send(sizeof(TPacketCGShop), &PacketShop))
+	{
+		Tracef("SendDestroyOfflineShop Packet Error\n");
+		return false;
+	}
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendRefreshOfflineShop()
+{
+	TPacketCGShop PacketShop;
+	PacketShop.header = HEADER_CG_OFFLINE_SHOP;
+	PacketShop.subheader = SHOP_SUBHEADER_CG_REFRESH;
+
+	if (!Send(sizeof(TPacketCGShop), &PacketShop))
+	{
+		Tracef("SendRefreshOfflineShop Error\n");
+		return false;
+	}
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendRefreshOfflineShopMoney()
+{
+	static DWORD s_LastTime = timeGetTime() - 5001;
+
+	if (timeGetTime() - s_LastTime < 5000)
+		return true;
+
+	s_LastTime = timeGetTime();
+
+	TPacketCGShop PacketShop;
+	PacketShop.header = HEADER_CG_OFFLINE_SHOP;
+	PacketShop.subheader = SHOP_SUBHEADER_CG_REFRESH_MONEY;
+
+	if (!Send(sizeof(TPacketCGShop), &PacketShop))
+	{
+		Tracef("SendRefreshOfflineShopMoney Packet Error\n");
+		return false;
+	}
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendOfflineShopWithdrawMoney(long long dwMoney)
+{
+	TPacketCGShop PacketShop;
+	PacketShop.header = HEADER_CG_OFFLINE_SHOP;
+	PacketShop.subheader = SHOP_SUBHEADER_CG_WITHDRAW_MONEY;
+
+	if (!Send(sizeof(TPacketCGShop), &PacketShop))
+	{
+		Tracef("SendOfflineShopWithdrawMoney Packet Error\n");
+		return false;
+	}
+
+	if (!Send(sizeof(dwMoney), &dwMoney))
+	{
+		Tracef("SendOfflineShopWithdrawMoney Packet Error \n");
+		return false;
+	}
+
+	return SendSequence();
+}
+
+#ifdef ENABLE_SHOP_OFFLINE_HISTORY
+bool CPythonNetworkStream::SendRefreshOfflineShopHistory(BYTE bType)
+{
+	TPacketCGShop PacketShop;
+	PacketShop.header = HEADER_CG_OFFLINE_SHOP;
+	PacketShop.subheader = SHOP_SUBHEADER_CG_REFRESH_HISTORY;
+
+	TPacketCGOfflineShopHistory PacketHistory;
+	PacketHistory.bType = bType;
+
+	if (!Send(sizeof(TPacketCGShop), &PacketShop))
+	{
+		Tracef("SendRefreshOfflineShopHistory Packet Error\n");
+		return false;
+	}
+
+	if (!Send(sizeof(TPacketCGOfflineShopHistory), &PacketHistory))
+	{
+		Tracef("SendRefreshOfflineShopHistory Packet Error\n");
+		return false;
+	}
+
+	return SendSequence();
+}
+#endif
+#endif
+
+bool CPythonNetworkStream::SendShopSellPacketNew(BYTE bySlot, WORD wCount, BYTE byWindowType)
 {
 	if (!__CanActMainInstance())
 		return true;
 
 	TPacketCGShop PacketShop;
 	PacketShop.header = HEADER_CG_SHOP;
-	PacketShop.subheader = SHOP_SUBHEADER_CG_SELL2;
+	PacketShop.subheader = (INVENTORY == byWindowType) ? SHOP_SUBHEADER_CG_SELL2 : SHOP_SUBHEADER_CG_SELL3;
 
 	if (!Send(PacketShop))
 	{
@@ -458,13 +698,18 @@ bool CPythonNetworkStream::SendShopSellPacketNew(BYTE bySlot, BYTE byCount)
 		Tracef("SendShopAddSellPacket Error\n");
 		return false;
 	}
-	if (!Send(byCount))
+	if (!Send(wCount))
+	{
+		Tracef("SendShopAddSellPacket Error\n");
+		return false;
+	}
+	if (SHOP_SUBHEADER_CG_SELL3 == PacketShop.subheader && !Send(byWindowType))
 	{
 		Tracef("SendShopAddSellPacket Error\n");
 		return false;
 	}
 
-	Tracef(" SendShopSellPacketNew(bySlot=%d, byCount=%d)\n", bySlot, byCount);
+	Tracef(" SendShopSellPacketNew(bySlot=%d, byCount=%d, byWindowType=%d)\n", bySlot, wCount, byWindowType);
 
 	return SendSequence();
 }
@@ -531,7 +776,12 @@ bool CPythonNetworkStream::SendItemUseToItemPacket(TItemPos source_pos, TItemPos
 	return SendSequence();
 }
 
+#ifdef FULL_YANG
+bool CPythonNetworkStream::SendItemDropPacket(TItemPos pos, GoldType elk
+#else
 bool CPythonNetworkStream::SendItemDropPacket(TItemPos pos, DWORD elk
+#endif
+
 	#if defined(ENABLE_CHEQUE_SYSTEM) && !defined(DISABLE_CHEQUE_DROP)
 	, DWORD cheque
 	#endif
@@ -557,7 +807,13 @@ bool CPythonNetworkStream::SendItemDropPacket(TItemPos pos, DWORD elk
 	return SendSequence();
 }
 
+#ifdef FULL_YANG
+bool CPythonNetworkStream::SendItemDropPacketNew(TItemPos pos, GoldType elk, DWORD count
+#else
 bool CPythonNetworkStream::SendItemDropPacketNew(TItemPos pos, DWORD elk, DWORD count
+#endif
+
+
 #if defined(ENABLE_CHEQUE_SYSTEM) && !defined(DISABLE_CHEQUE_DROP)
 	, DWORD cheque
 #endif
@@ -630,7 +886,7 @@ void CPythonNetworkStream::__PlayMallItemDropSound(UINT uSlotPos)
 	rkItem.PlayDropSound(dwItemID);
 }
 
-bool CPythonNetworkStream::SendItemMovePacket(TItemPos pos, TItemPos change_pos, BYTE num)
+bool CPythonNetworkStream::SendItemMovePacket(TItemPos pos, TItemPos change_pos, WORD wNum)
 {
 	if (!__CanActMainInstance())
 		return true;
@@ -665,7 +921,7 @@ bool CPythonNetworkStream::SendItemMovePacket(TItemPos pos, TItemPos change_pos,
 	itemMovePacket.header = HEADER_CG_ITEM_MOVE;
 	itemMovePacket.pos = pos;
 	itemMovePacket.change_pos = change_pos;
-	itemMovePacket.num = num;
+	itemMovePacket.num = wNum;
 
 	if (!Send(itemMovePacket))
 	{
@@ -675,6 +931,31 @@ bool CPythonNetworkStream::SendItemMovePacket(TItemPos pos, TItemPos change_pos,
 
 	return SendSequence();
 }
+
+#ifdef RENEWAL_SPLIT_ITEMS
+bool CPythonNetworkStream::SendFastSplitItemPacket(TItemPos pos, TItemPos change_pos, WORD wNum, BYTE stack_count)
+{
+	if (!__CanActMainInstance())
+		return true;
+
+	__PlayInventoryItemDropSound(pos);
+
+	TPacketCGFastSplitItem packet;
+	packet.header = HEADER_CG_FAST_SPLIT_ITEM;
+	packet.pos = pos;
+	packet.change_pos = change_pos;
+	packet.num = wNum;
+	packet.stack_count = stack_count;
+
+	if (!Send(packet))
+	{
+		Tracen("SendFastSplitItemPacket Error");
+		return false;
+	}
+
+	return SendSequence();
+}
+#endif
 
 bool CPythonNetworkStream::SendItemPickUpPacket(DWORD vid)
 {
@@ -693,6 +974,8 @@ bool CPythonNetworkStream::SendItemPickUpPacket(DWORD vid)
 
 	return SendSequence();
 }
+
+
 
 bool CPythonNetworkStream::SendQuickSlotAddPacket(BYTE wpos, BYTE type, BYTE pos)
 {
@@ -932,4 +1215,17 @@ bool CPythonNetworkStream::RecvDragonSoulRefine()
 
 	return true;
 }
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+bool CPythonNetworkStream::SelectWeeklyRankPage(int id)
+{
+	TPacketCGSelectWeeklyRank p;
+	p.bHeader = HEADER_CG_WEEKLY_RANK;
+	p.page = id;
+
+	if (!Send(sizeof(TPacketCGSelectWeeklyRank), &p))
+		return false;
+
+	return SendSequence();
+}
+#endif
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

@@ -84,7 +84,7 @@ unsigned LocaleService_GetLastExp(int level)
 			10000000ul,	// 19
 			42000000UL	// 20
 		};
-		if (level < 0 && level >= GUILD_LEVEL_MAX)
+		if (level < 0 || level > GUILD_LEVEL_MAX)
 			return 0;
 
 		return CHEONMA_GUILDEXP_LIST[level];
@@ -115,7 +115,7 @@ unsigned LocaleService_GetLastExp(int level)
 		16800000UL	// 20
 	};
 
-	if (level < 0 && level >= GUILD_LEVEL_MAX)
+	if (level < 0 || level > GUILD_LEVEL_MAX)
 		return 0;
 
 	return INTERNATIONAL_GUILDEXP_LIST[level];

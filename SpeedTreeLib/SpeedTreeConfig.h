@@ -71,8 +71,8 @@ const float	c_afLightGlobalAmbient[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 #endif
 
 // leaf placement algorithm (enable ONE of the two below)
-//#define WRAPPER_USE_GPU_LEAF_PLACEMENT
-#define WRAPPER_USE_CPU_LEAF_PLACEMENT
+#define WRAPPER_USE_GPU_LEAF_PLACEMENT
+//#define WRAPPER_USE_CPU_LEAF_PLACEMENT
 
 #if defined WRAPPER_USE_GPU_LEAF_PLACEMENT && defined WRAPPER_USE_CPU_LEAF_PLACEMENT
 	#error Please define exactly one leaf placement algorithm
@@ -117,4 +117,4 @@ const float	c_afLightGlobalAmbient[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 #ifdef WRAPPER_USE_GPU_LEAF_PLACEMENT
 	#define LEAVES_USE_SHADERS
 #endif
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

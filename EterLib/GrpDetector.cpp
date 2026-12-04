@@ -1,6 +1,9 @@
 #include "StdAfx.h"
 #include "../eterBase/Stl.h"
 #include "GrpDetector.h"
+#ifdef DIRECTX9
+#include <ddraw.h>
+#endif
 
 struct FIsEqualD3DDisplayMode
 {
@@ -74,11 +77,19 @@ VOID D3D_CAdapterDisplayModeList::Build(IDirect3D8& rkD3D, D3DFORMAT eD3DFmtDefa
 
 	aeD3DFmt[uD3DFmtNum++]=eD3DFmtDefault;
 
-	UINT uAdapterModeNum=rkD3D.GetAdapterModeCount(iD3DAdapterInfo);
+#ifdef DIRECTX9
+	UINT uAdapterModeNum = rkD3D.GetAdapterModeCount(iD3DAdapterInfo, eD3DFmtDefault);
+#else
+	UINT uAdapterModeNum = rkD3D.GetAdapterModeCount(iD3DAdapterInfo);
+#endif
 	for (UINT iD3DAdapterInfoMode=0; iD3DAdapterInfoMode<uAdapterModeNum; iD3DAdapterInfoMode++)
 	{
 		D3DDISPLAYMODE kD3DDMCur;
+#ifdef DIRECTX9
+		rkD3D.EnumAdapterModes(iD3DAdapterInfo, eD3DFmtDefault, iD3DAdapterInfoMode, &kD3DDMCur);
+#else
 		rkD3D.EnumAdapterModes(iD3DAdapterInfo, iD3DAdapterInfoMode, &kD3DDMCur);
+#endif
 
 		// IsFilterOutLowResolutionMode
 		if( kD3DDMCur.Width  < FILTEROUT_LOWRESOLUTION_WIDTH || kD3DDMCur.Height < FILTEROUT_LOWRESOLUTION_HEIGHT )
@@ -113,7 +124,6 @@ VOID D3D_CAdapterDisplayModeList::Build(IDirect3D8& rkD3D, D3DFORMAT eD3DFmtDefa
 	m_uD3DFmtNum=uD3DFmtNum;
 	m_uD3DDMNum=uD3DDMNum;
 }
-
 /////////////////////////////////////////////////////////////////////////////////
 
 VOID D3D_SModeInfo::GetString(std::string* pstEnumList)
@@ -524,8 +534,11 @@ BOOL D3D_CAdapterInfo::Build(IDirect3D8& rkD3D, UINT iD3DAdapterInfo, PFNCONFIRM
 	if (FAILED(rkD3D.GetAdapterDisplayMode(iD3DAdapterInfo, &rkD3DDMDesktop)))
 		return FALSE;
 
+#ifdef DIRECTX9
+	rkD3D.GetAdapterIdentifier(iD3DAdapterInfo, D3DENUM_WHQL_LEVEL, &m_kD3DAdapterIdentifier);
+#else
 	rkD3D.GetAdapterIdentifier(iD3DAdapterInfo, D3DENUM_NO_WHQL_LEVEL, &m_kD3DAdapterIdentifier);
-
+#endif
 	m_iCurD3DDevInfo=0;
 	m_uD3DDevInfoNum=0;
 
@@ -599,7 +612,12 @@ BOOL D3D_CDisplayModeAutoDetector::Find(UINT uScrWidth, UINT uScrHeight, UINT uS
 	for (UINT iD3DAdapterInfo=0; iD3DAdapterInfo<m_uD3DAdapterInfoCount; ++iD3DAdapterInfo)
 	{
 		D3D_CAdapterInfo& rkAdapterInfo=m_akD3DAdapterInfo[iD3DAdapterInfo];
+#if defined(__BL_GPU__)
+		D3DDISPLAYMODE& rkD3DDMDesktop = rkAdapterInfo.GetDesktopD3DDisplayModer();
+		if (rkAdapterInfo.Find(rkD3DDMDesktop.Width, rkD3DDMDesktop.Height, uScrDepthBits, isWindowed, piD3DModeInfo, piD3DDevInfo))
+#else
 		if (rkAdapterInfo.Find(uScrWidth, uScrHeight, uScrDepthBits, isWindowed, piD3DModeInfo, piD3DDevInfo))
+#endif
 		{
 			*piD3DAdapterInfo=iD3DAdapterInfo;
 			return TRUE;
@@ -640,4 +658,23 @@ VOID D3D_CDisplayModeAutoDetector::GetString(std::string* pstEnumList)
 		rkAdapterInfo.GetString(pstEnumList);
 	}
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+
+#if defined(__BL_GPU__)
+BOOL D3D_CDisplayModeAutoDetector::FindByGpu(const std::string& gpu, UINT uScrDepthBits, BOOL isWindowed, UINT* piD3DModeInfo, UINT* piD3DDevInfo, UINT* piD3DAdapterInfo)
+{
+	for (UINT iD3DAdapterInfo = 0; iD3DAdapterInfo < m_uD3DAdapterInfoCount; ++iD3DAdapterInfo)
+	{
+		D3D_CAdapterInfo& rkAdapterInfo = m_akD3DAdapterInfo[iD3DAdapterInfo];
+		D3DDISPLAYMODE& rkD3DDMDesktop = rkAdapterInfo.GetDesktopD3DDisplayModer();
+		if (gpu != rkAdapterInfo.GetIdentifier().Description)
+			continue;
+		
+		if (rkAdapterInfo.Find(rkD3DDMDesktop.Width, rkD3DDMDesktop.Height, uScrDepthBits, isWindowed, piD3DModeInfo, piD3DDevInfo))
+		{
+			*piD3DAdapterInfo = iD3DAdapterInfo;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+#endif

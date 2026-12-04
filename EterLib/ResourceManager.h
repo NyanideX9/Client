@@ -7,6 +7,11 @@
 #include <map>
 #include <string>
 
+#include "../UserInterface/Locale_inc.h"
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+#include "../EterGrnLib/Thing.h"
+#endif
+
 class CResourceManager : public CSingleton<CResourceManager>
 {
 	public:
@@ -14,6 +19,7 @@ class CResourceManager : public CSingleton<CResourceManager>
 		virtual ~CResourceManager();
 
 		void		LoadStaticCache(const char* c_szFileName);
+		void		PreloadResource(const char* c_szFileName);
 
 		void		DestroyDeletingList();
 		void		Destroy();
@@ -36,6 +42,10 @@ class CResourceManager : public CSingleton<CResourceManager>
 
 		void		Update();
 		void		ReserveDeletingResource(CResource * pResource);
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+		bool		LoadGraphicThing(CGraphicThing* pResource, int iSize, const void* c_pvBuf, const std::string& sFileName);
+#endif
+
 
 	public:
 		void		ProcessBackgroundLoading();
@@ -48,6 +58,8 @@ class CResourceManager : public CSingleton<CResourceManager>
 
 		DWORD		__GetFileCRC(const char * c_szFileName, const char ** c_pszLowerFile = NULL);
 
+
+
 	protected:
 		typedef std::map<DWORD,	CResource *>									TResourcePointerMap;
 		typedef std::map<std::string, CResource* (*)(const char*)>				TResourceNewFunctionPointerMap;
@@ -55,6 +67,10 @@ class CResourceManager : public CSingleton<CResourceManager>
 		typedef std::map<CResource *, DWORD>									TResourceDeletingMap;
 		typedef std::map<DWORD, std::string>									TResourceRequestMap;
 		typedef std::map<long, CResource*>										TResourceRefDecreaseWaitingMap;
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+		typedef std::map<std::string, granny_file*>								TResourceGrannyCacheMap;
+#endif
+
 
 	protected:
 		TResourcePointerMap						m_pCacheMap;
@@ -65,6 +81,9 @@ class CResourceManager : public CSingleton<CResourceManager>
 		TResourceRequestMap						m_RequestMap;
 		TResourceRequestMap						m_WaitingMap;
 		TResourceRefDecreaseWaitingMap			m_pResRefDecreaseWaitingMap;
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+		TResourceGrannyCacheMap					m_pGrannyCacheMap;
+#endif
 
 		static CFileLoaderThread				ms_loadingThread;
 };

@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterBase/Utils.h"
 #include "../eterBase/Timer.h"
 #include "GrpBase.h"
@@ -27,11 +30,29 @@ D3D_CDisplayModeAutoDetector				CGraphicBase::ms_kD3DDetector;
 HWND CGraphicBase::ms_hWnd;
 HDC CGraphicBase::ms_hDC;
 
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+LPDIRECT3D9EX           CGraphicBase::ms_lpd3d = nullptr;
+LPDIRECT3DDEVICE9EX     CGraphicBase::ms_lpd3dDevice = nullptr;
+D3DPRESENT_PARAMETERS	CGraphicBase::ms_d3dPresentParameter = {};
+#else
+LPDIRECT3D9				CGraphicBase::ms_lpd3d = nullptr;
+LPDIRECT3DDEVICE9		CGraphicBase::ms_lpd3dDevice = nullptr;
+D3DPRESENT_PARAMETERS	CGraphicBase::ms_d3dPresentParameter;
+#endif //DIRECTX9EX
+#else
 LPDIRECT3D8				CGraphicBase::ms_lpd3d = NULL;
 LPDIRECT3DDEVICE8		CGraphicBase::ms_lpd3dDevice = NULL;
-ID3DXMatrixStack *		CGraphicBase::ms_lpd3dMatStack = NULL;
 D3DPRESENT_PARAMETERS	CGraphicBase::ms_d3dPresentParameter;
+#endif //DIRECTX9
+
+ID3DXMatrixStack *		CGraphicBase::ms_lpd3dMatStack = NULL;
+
+//#ifdef DIRECTX9
+//D3DVIEWPORT9			CGraphicBase::ms_Viewport;
+//#else
 D3DVIEWPORT8			CGraphicBase::ms_Viewport;
+//#endif
 
 HRESULT					CGraphicBase::ms_hLastResult = NULL;
 
@@ -95,6 +116,9 @@ LPD3DXMESH				CGraphicBase::ms_lpSphereMesh = NULL;
 LPD3DXMESH				CGraphicBase::ms_lpCylinderMesh = NULL;
 
 LPDIRECT3DVERTEXBUFFER8	CGraphicBase::ms_alpd3dPDTVB[PDT_VERTEXBUFFER_NUM];
+#ifdef TEXTLINE_OPTIMIZATION
+LPDIRECT3DVERTEXBUFFER8	CGraphicBase::ms_alpd3dTextLinePDTVB = NULL;
+#endif
 
 LPDIRECT3DINDEXBUFFER8	CGraphicBase::ms_alpd3dDefIB[DEFAULT_IB_NUM];
 
@@ -165,7 +189,7 @@ bool CGraphicBase::SetPDTStream(SPDTVertexRaw* pSrcVertices, UINT uVtxCount)
 
 	TPDTVertex* pDstVertices;
 	if (FAILED(
-		plpd3dFillRectVB->Lock(0, sizeof(TPDTVertex)*uVtxCount, (BYTE**)&pDstVertices, D3DLOCK_DISCARD)
+		plpd3dFillRectVB->Lock(0, sizeof(TPDTVertex)*uVtxCount, DXLOCKTYPE&pDstVertices, D3DLOCK_DISCARD)
 	))
 	{
 		STATEMANAGER.SetStreamSource(0, NULL, 0);
@@ -180,6 +204,38 @@ bool CGraphicBase::SetPDTStream(SPDTVertexRaw* pSrcVertices, UINT uVtxCount)
 
 	return true;
 }
+
+#ifdef TEXTLINE_OPTIMIZATION
+bool CGraphicBase::SetPDTTextLineStream(SPDTVertexRaw* pSrcVertices, UINT uVtxCount)
+{
+	if (!uVtxCount)
+		return false;
+
+	if (!ms_alpd3dTextLinePDTVB)
+		return false;
+
+	assert(PDT_TEXTLINE_VERTEX_NUM >= uVtxCount);
+	if (uVtxCount >= PDT_TEXTLINE_VERTEX_NUM)
+		return false;
+
+	TPDTVertex* pDstVertices;
+	if (FAILED(
+		ms_alpd3dTextLinePDTVB->Lock(0, sizeof(TPDTVertex) * uVtxCount, DXLOCKTYPE&pDstVertices, D3DLOCK_DISCARD)
+	))
+	{
+		STATEMANAGER.SetStreamSource(0, NULL, 0);
+		return false;
+	}
+
+	memcpy(pDstVertices, pSrcVertices, sizeof(TPDTVertex) * uVtxCount);
+
+	ms_alpd3dTextLinePDTVB->Unlock();
+
+	STATEMANAGER.SetStreamSource(0, ms_alpd3dTextLinePDTVB, sizeof(TPDTVertex));
+
+	return true;
+}
+#endif
 
 DWORD CGraphicBase::GetAvailableTextureMemory()
 {
@@ -196,6 +252,27 @@ DWORD CGraphicBase::GetAvailableTextureMemory()
 	}
 
 	return s_dwTexMemSize;
+}
+
+void CGraphicBase::GetAdapterDescription(char* pszName, DWORD dwNameSize)
+{
+	if (!pszName || !dwNameSize)
+		return;
+
+	pszName[0] = '\0';
+
+#ifdef DIRECTX9EX
+	if (!ms_lpd3d)
+		return;
+
+	D3DADAPTER_IDENTIFIER9 d3dAdapterIdentifier;
+	ZeroMemory(&d3dAdapterIdentifier, sizeof(d3dAdapterIdentifier));
+	if (FAILED(ms_lpd3d->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &d3dAdapterIdentifier)))
+		return;
+
+	strncpy(pszName, d3dAdapterIdentifier.Description, dwNameSize - 1);
+	pszName[dwNameSize - 1] = '\0';
+#endif
 }
 
 const D3DXMATRIX& CGraphicBase::GetViewMatrix()
@@ -257,7 +334,11 @@ void CGraphicBase::SetAroundCamera(float distance, float pitch, float roll, floa
 void CGraphicBase::SetPositionCamera(float fx, float fy, float fz, float distance, float pitch, float roll)
 {
 	// I wanna downward this code to the game control level. - [levites]
+#ifdef ENABLE_STEPTIMER_FPS
+	if (ms_dwWavingEndTime > static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds()))
+#else
 	if (ms_dwWavingEndTime > CTimer::Instance().GetCurrentMillisecond())
+#endif
 	{
 		if (ms_iWavingPower>0)
 		{
@@ -474,13 +555,21 @@ void CGraphicBase::InitScreenEffect()
 
 void CGraphicBase::SetScreenEffectWaving(float fDuringTime, int iPower)
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	ms_dwWavingEndTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds()) + long(fDuringTime * 1000.0f);
+#else
 	ms_dwWavingEndTime = CTimer::Instance().GetCurrentMillisecond() + long(fDuringTime * 1000.0f);
+#endif
 	ms_iWavingPower = iPower;
 }
 
 void CGraphicBase::SetScreenEffectFlashing(float fDuringTime, const D3DXCOLOR & c_rColor)
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	ms_dwFlashingEndTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds()) + long(fDuringTime * 1000.0f);
+#else
 	ms_dwFlashingEndTime = CTimer::Instance().GetCurrentMillisecond() + long(fDuringTime * 1000.0f);
+#endif
 	ms_FlashingColor = c_rColor;
 }
 

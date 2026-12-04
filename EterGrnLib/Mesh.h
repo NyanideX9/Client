@@ -39,11 +39,12 @@ class CGrannyMesh
 		void					LoadIndices(void* dstBaseIndices);
  		void					LoadPNTVertices(void* dstBaseVertices);
 		void					NEW_LoadVertices(void* dstBaseVertices);
+
 		void					Destroy();
 
 		void					SetPNT2Mesh();
 
-		void					DeformPNTVertices(void* dstBaseVertices, D3DXMATRIX* boneMatrices, granny_mesh_binding* pgrnMeshBinding) const;
+		void					DeformPNTVertices(void* dstBaseVertices, D3DXMATRIX* boneMatrices, int iBoneMatrixCount, granny_mesh_binding* pgrnMeshBinding) const;
 		bool					CanDeformPNTVertices() const;
 		bool					IsTwoSide() const;
 
@@ -74,6 +75,11 @@ class CGrannyMesh
 		bool					LoadMaterials(CGrannyMaterialPalette& rkMtrlPal);
 		bool					LoadTriGroupNodeList(CGrannyMaterialPalette& rkMtrlPal);
 
+#ifdef ENABLE_MESH_SSE2_PERFORMANCE
+		bool					__InitializeSSE2Deformer();
+		bool					__CanUseSSE2Deformer(const granny_int32x* c_pBoneIndices, int iBoneBindingCount, int iBoneMatrixCount) const;
+#endif
+
 	protected:
 		// Granny Mesh Data
 		granny_data_type_definition *	m_pgrnMeshType;
@@ -96,6 +102,10 @@ class CGrannyMesh
 		int						m_idxBasePos;
 
 		bool					m_canDeformPNTVertex;
+		bool					m_canUseSSE2Deformer;
+#ifdef ENABLE_MESH_SSE2_PERFORMANCE
+		int						m_iSSE2MaxBoneIndex;
+#endif
 		bool					m_isTwoSide;
 	private:
 		bool						m_bHaveBlendThing;

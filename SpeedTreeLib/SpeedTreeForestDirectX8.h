@@ -48,17 +48,31 @@ class CSpeedTreeForestDirectX8 : public CSpeedTreeForest, public CGraphicBase, p
 
 		void			UploadWindMatrix(unsigned int uiLocation, const float* pMatrix) const;
 		void			UpdateCompundMatrix(const D3DXVECTOR3 & c_rEyeVec, const D3DXMATRIX & c_rmatView, const D3DXMATRIX & c_rmatProj);
+#ifdef DYNAMIC_TREE
+		void			UpdateCompundMatrixForShadow(const D3DXMATRIX & c_rmatView, const D3DXMATRIX & c_rmatProj);
+#endif
 
 		void			Render(unsigned long ulRenderBitVector = Forest_RenderAll);
+	#ifdef DIRECTX9
+		bool			SetRenderingDevice(LPDIRECT3DDEVICE9 pDevice);
+	#else
 		bool			SetRenderingDevice(LPDIRECT3DDEVICE8 pDevice);
-
+	#endif
 	private:
 		bool			InitVertexShaders();
-
+		
 	private:
+	#ifdef DIRECTX9
+		LPDIRECT3DDEVICE9		m_pDx;							// the rendering context
+
+		LPDIRECT3DVERTEXDECLARATION9 m_dwBranchVertexShader;			// branch/frond vertex shaders	
+		LPDIRECT3DVERTEXDECLARATION9 m_pLeafVertexShaderDecl;			// leaf vertex shader declaration
+		LPDIRECT3DVERTEXSHADER9		 m_pLeafVertexShader;				// leaf vertex shader
+	#else
 		LPDIRECT3DDEVICE8		m_pDx;							// the rendering context
 
 		DWORD					m_dwBranchVertexShader;			// branch/frond vertex shaders
 		DWORD					m_dwLeafVertexShader;			// leaf vertex shader
+	#endif
 };
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

@@ -54,6 +54,8 @@ void CGrannyModelInstance::SetLinkedModelPointer(CGrannyModel* pkModel, CGraphic
 	}
 	// END_OF_WORK
 
+
+
 	__CreateMeshMatrices();
 
 	ResetLocalTime();
@@ -226,6 +228,8 @@ CGraphicVertexBuffer& CGrannyModelInstance::__GetDeformableVertexBufferRef()
 	return m_kLocalDeformableVertexBuffer;
 }
 
+
+
 void CGrannyModelInstance::__CreateDynamicVertexBuffer()
 {
 	assert(m_pModel != NULL);
@@ -236,10 +240,12 @@ void CGrannyModelInstance::__CreateDynamicVertexBuffer()
 	if (0 != vtxCount)
 	{
 		if (!m_kLocalDeformableVertexBuffer.Create(vtxCount,
-									   D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1,
-									   //D3DUSAGE_DYNAMIC, D3DPOOL_SYSTEMMEM
-
-									   D3DUSAGE_WRITEONLY, D3DPOOL_MANAGED
+										D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1,
+									#ifdef DIRECTX9EX
+										D3DUSAGE_DYNAMIC, D3DPOOL_DEFAULT 
+									#else
+										D3DUSAGE_WRITEONLY, D3DPOOL_MANAGED
+									#endif
 		))
 			return;
 	}

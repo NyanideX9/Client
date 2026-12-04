@@ -2,6 +2,9 @@
 #include "PythonWindow.h"
 #include "PythonSlotWindow.h"
 #include "PythonGridSlotWindow.h"
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+#include "PythonBackgroundBlur.h"
+#endif
 
 bool PyTuple_GetWindow(PyObject* poArgs, int pos, UI::CWindow ** ppRetWindow)
 {
@@ -388,6 +391,39 @@ PyObject * wndMgrHide(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+PyObject *wndMgrSetBackgroundBlur(PyObject *poSelf, PyObject *poArgs)
+{
+	UI::CWindow * pWin;
+	if (!PyTuple_GetWindow(poArgs, 0, &pWin))
+		return Py_BuildException();
+
+	int iBlur;
+	if (!PyTuple_GetInteger(poArgs, 1, &iBlur))
+		return Py_BuildException();
+
+	pWin->SetBackgroundBlur(iBlur != 0);
+	return Py_BuildNone();
+}
+
+PyObject *wndMgrSetBackgroundBlurEnabled(PyObject *poSelf, PyObject *poArgs)
+{
+	int iEnabled;
+	if (!PyTuple_GetInteger(poArgs, 0, &iEnabled))
+		return Py_BuildException();
+
+	CPythonBackgroundBlur::Instance().SetEnabled(iEnabled != 0);
+	return Py_BuildNone();
+}
+
+PyObject *wndMgrIsBackgroundBlurEnabled(PyObject *poSelf, PyObject *poArgs)
+{
+	return Py_BuildValue("i", CPythonBackgroundBlur::Instance().IsEnabled() ? 1 : 0);
+}
+#endif
+
+
+
 PyObject * wndMgrIsShow(PyObject * poSelf, PyObject * poArgs)
 {
 	UI::CWindow * pWin;
@@ -665,6 +701,10 @@ PyObject * wndMgrAddFlag(PyObject * poSelf, PyObject * poArgs)
 			pWin->AddFlag(UI::CWindow::FLAG_RTL);
 		else if (!stricmp(pszFlag, "ltr"))
 			pWin->RemoveFlag(UI::CWindow::FLAG_RTL);
+#ifdef ENABLE_TWEENY_LIBRARY
+		else if (!stricmp(pszFlag, "animate"))
+			pWin->AddFlag(UI::CWindow::FLAG_ANIMATED_BOARD);
+#endif
 		else
 			TraceError("Unknown window flag %s", pszFlag);
 	}
@@ -1706,6 +1746,26 @@ PyObject * wndTextSetFontName(PyObject * poSelf, PyObject * poArgs)
 	((UI::CTextLine*)pWindow)->SetFontName(szFontName);
 	return Py_BuildNone();
 }
+
+#ifdef ENABLE_DYNAMIC_FONTS
+PyObject * wndTextSetFontDynamic(PyObject * poSelf, PyObject * poArgs)
+{
+	UI::CWindow * pWindow;
+	if (!PyTuple_GetWindow(poArgs, 0, &pWindow))
+	{
+		return Py_BuildException();
+	}
+	bool flag = false;
+	if (!PyTuple_GetBoolean(poArgs, 1, &flag))
+	{
+		return Py_BuildException();
+	}
+
+	((UI::CTextLine*)pWindow)->SetFontDynamic(flag);
+	return Py_BuildNone();
+}
+#endif
+
 PyObject * wndTextSetFontColor(PyObject * poSelf, PyObject * poArgs)
 {
 	UI::CWindow * pWindow;
@@ -1961,6 +2021,22 @@ PyObject * wndImageLoadImage(PyObject * poSelf, PyObject * poArgs)
 
 	return Py_BuildNone();
 }
+
+#ifdef IMAGEBOX_MEMORYLEAKFIX
+PyObject* wndImageUnloadImage(PyObject* poSelf, PyObject* poArgs)
+{
+	UI::CWindow* pWindow;
+	if (!PyTuple_GetWindow(poArgs, 0, &pWindow)) {
+		return Py_BuildException();
+	}
+
+	if (!((UI::CImageBox*)pWindow)->UnloadImage()) {
+		return Py_BuildException("Failed to unload image");
+	}
+
+	return Py_BuildNone();
+}
+#endif
 
 PyObject * wndImageSetDiffuseColor(PyObject * poSelf, PyObject * poArgs)
 {
@@ -2336,6 +2412,116 @@ PyObject * wndMgrGetSlotCoolTime(PyObject * poSelf, PyObject * poArgs)
 }
 #endif
 
+#if defined(__BL_SLOT_TIME_INFO__)
+PyObject* wndMgrEnableSlotTimeInfoText(PyObject* poSelf, PyObject* poArgs)
+{
+	UI::CWindow* pWin;
+	if (!PyTuple_GetWindow(poArgs, 0, &pWin))
+		return Py_BuildException();
+
+	int iSlotIndex;
+	if (!PyTuple_GetInteger(poArgs, 1, &iSlotIndex))
+		return Py_BuildException();
+
+	if (!pWin->IsType(UI::CSlotWindow::Type()))
+		return Py_BuildException();
+
+	UI::CSlotWindow* pSlotWin = (UI::CSlotWindow*)pWin;
+	pSlotWin->EnableSlotTimeInfoText(iSlotIndex);
+	return Py_BuildNone();
+}
+
+PyObject* wndMgrDeactivateSlotTimeInfoText(PyObject* poSelf, PyObject* poArgs)
+{
+	UI::CWindow* pWin;
+	if (!PyTuple_GetWindow(poArgs, 0, &pWin))
+		return Py_BuildException();
+
+	int iSlotIndex;
+	if (!PyTuple_GetInteger(poArgs, 1, &iSlotIndex))
+		return Py_BuildException();
+
+	if (!pWin->IsType(UI::CSlotWindow::Type()))
+		return Py_BuildException();
+
+	UI::CSlotWindow* pSlotWin = (UI::CSlotWindow*)pWin;
+	pSlotWin->DeactivateSlotTimeInfoText(iSlotIndex);
+	return Py_BuildNone();
+}
+#endif
+
+PyObject* wndMgrSetSlotCoolTimeInverse(PyObject* poSelf, PyObject* poArgs)
+{
+	UI::CWindow* pWin;
+	if (!PyTuple_GetWindow(poArgs, 0, &pWin))
+		return Py_BuildException();
+
+	int iSlotIndex;
+	if (!PyTuple_GetInteger(poArgs, 1, &iSlotIndex))
+		return Py_BuildException();
+
+	float fCoolTime;
+	if (!PyTuple_GetFloat(poArgs, 2, &fCoolTime))
+		return Py_BuildException();
+
+	float fElapsedTime = 0.0f;
+	if (!PyTuple_GetFloat(poArgs, 3, &fElapsedTime))
+		return Py_BuildException();
+
+	if (!pWin->IsType(UI::CSlotWindow::Type()))
+		return Py_BuildException();
+
+	((UI::CSlotWindow*)pWin)->SetSlotCoolTimeInverse(iSlotIndex, fCoolTime, fElapsedTime);
+	return Py_BuildNone();
+}
+
+PyObject* wndMgrSetSlotCoolTimeColor(PyObject* poSelf, PyObject* poArgs)
+{
+	UI::CWindow* pWindow;
+	if (!PyTuple_GetWindow(poArgs, 0, &pWindow))
+		return Py_BuildException();
+	int iIndex;
+	if (!PyTuple_GetInteger(poArgs, 1, &iIndex))
+		return Py_BuildException();
+	float fr;
+	if (!PyTuple_GetFloat(poArgs, 2, &fr))
+		return Py_BuildException();
+	float fg;
+	if (!PyTuple_GetFloat(poArgs, 3, &fg))
+		return Py_BuildException();
+	float fb;
+	if (!PyTuple_GetFloat(poArgs, 4, &fb))
+		return Py_BuildException();
+	float fa;
+	if (!PyTuple_GetFloat(poArgs, 5, &fa))
+		return Py_BuildException();
+
+	if (!pWindow->IsType(UI::CSlotWindow::Type()))
+		return Py_BuildException();
+
+	((UI::CSlotWindow*)pWindow)->SetSlotCoolTimeColor(iIndex, fr, fg, fb, fa);
+	return Py_BuildNone();
+}
+
+#if defined(__BL_MOUSE_WHEEL_TOP_WINDOW__)
+PyObject* wndMgrSetWheelTopWindow(PyObject* poSelf, PyObject* poArgs)
+{
+	UI::CWindow* pWindow;
+	if (!PyTuple_GetWindow(poArgs, 0, &pWindow))
+		return Py_BuildException();
+	
+	UI::CWindowManager::Instance().SetWheelTopWindow(pWindow);
+	return Py_BuildNone();
+}
+
+PyObject* wndMgrClearWheelTopWindow(PyObject* poSelf, PyObject* poArgs)
+{
+	UI::CWindowManager::Instance().ClearWheelTopWindow();
+	return Py_BuildNone();
+}
+#endif
+
+
 void initwndMgr()
 {
 	static PyMethodDef s_methods[] =
@@ -2382,6 +2568,14 @@ void initwndMgr()
 		{ "Show",						wndMgrShow,							METH_VARARGS },
 		{ "Hide",						wndMgrHide,							METH_VARARGS },
 		{ "IsShow",						wndMgrIsShow,						METH_VARARGS },
+
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+		{ "SetBackgroundBlur",			wndMgrSetBackgroundBlur,			METH_VARARGS },
+		{ "SetBackgroundBlurEnabled",	wndMgrSetBackgroundBlurEnabled,		METH_VARARGS },
+		{ "IsBackgroundBlurEnabled",	wndMgrIsBackgroundBlurEnabled,		METH_VARARGS },
+#endif
+
+
 		{ "SetParent",					wndMgrSetParent,					METH_VARARGS },
 		{ "SetPickAlways",				wndMgrSetPickAlways,				METH_VARARGS },
 
@@ -2433,6 +2627,14 @@ void initwndMgr()
 		{ "SetSlotType",				wndMgrSetSlotType,					METH_VARARGS },
 		{ "SetSlotStyle",				wndMgrSetSlotStyle,					METH_VARARGS },
 		{ "SetSlotBaseImage",			wndMgrSetSlotBaseImage,				METH_VARARGS },
+
+#if defined(__BL_SLOT_TIME_INFO__)
+		{ "EnableSlotTimeInfoText",		wndMgrEnableSlotTimeInfoText,		METH_VARARGS },
+		{ "DeactivateSlotTimeInfoText",	wndMgrDeactivateSlotTimeInfoText,	METH_VARARGS },
+#endif
+
+		{ "SetSlotCoolTimeInverse",		wndMgrSetSlotCoolTimeInverse,		METH_VARARGS },
+		{ "SetSlotCoolTimeColor",		wndMgrSetSlotCoolTimeColor,			METH_VARARGS },
 
 		{ "SetCoverButton",				wndMgrSetCoverButton,				METH_VARARGS },
 		{ "EnableCoverButton",			wndMgrEnableCoverButton,			METH_VARARGS },
@@ -2495,6 +2697,11 @@ void initwndMgr()
 
 		// ImageBox
 		{ "LoadImage",					wndImageLoadImage,					METH_VARARGS },
+
+#ifdef IMAGEBOX_MEMORYLEAKFIX
+        { "UnloadImage",                 wndImageUnloadImage,                METH_VARARGS },
+#endif
+
 		{ "SetDiffuseColor",			wndImageSetDiffuseColor,			METH_VARARGS },
 		{ "GetWidth",					wndImageGetWidth,					METH_VARARGS },
 		{ "GetHeight",					wndImageGetHeight,					METH_VARARGS },
@@ -2526,13 +2733,24 @@ void initwndMgr()
 		// DragButton
 		{ "SetRestrictMovementArea",	wndButtonSetRestrictMovementArea,	METH_VARARGS },
 
+
+
 		// For Debug
 		{ "SetOutlineFlag",				wndMgrSetOutlineFlag,				METH_VARARGS },
 		{ "ShowOverInWindowName",		wndMgrShowOverInWindowName,			METH_VARARGS },
 
+#ifdef ENABLE_DYNAMIC_FONTS
+		{ "SetDynamicFont",				wndTextSetFontDynamic,					METH_VARARGS },
+#endif
+
 #ifdef ENABLE_SLOT_WINDOW_EX
 		{ "IsActivatedSlot",			wndMgrIsActivatedSlot, METH_VARARGS },
 		{ "GetSlotCoolTime",			wndMgrGetSlotCoolTime, METH_VARARGS },
+#endif
+
+#if defined(__BL_MOUSE_WHEEL_TOP_WINDOW__)
+		{ "SetWheelTopWindow",			wndMgrSetWheelTopWindow,			METH_VARARGS },
+		{ "ClearWheelTopWindow",		wndMgrClearWheelTopWindow,			METH_VARARGS },
 #endif
 
 		{ NULL,							NULL,								NULL },

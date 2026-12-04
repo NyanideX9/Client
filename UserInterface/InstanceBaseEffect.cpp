@@ -1,5 +1,8 @@
 #include "StdAfx.h"
 #include "InstanceBase.h"
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+#include "NetworkActorManager.h"
+#endif
 #include "PythonTextTail.h"
 #include "AbstractApplication.h"
 #include "AbstractPlayer.h"
@@ -99,10 +102,23 @@ void CInstanceBase::AddDamageEffect(DWORD damage,BYTE flag,BOOL bSelf,BOOL bTarg
 	}
 }
 
+
+#ifdef natek_fix40
+bool CInstanceBase::ProcessDamage()
+#else
 void CInstanceBase::ProcessDamage()
+#endif
 {
+
+#ifdef natek_fix40
+	if (m_DamageQueue.empty())
+	{
+		return false;
+	}
+#else
 	if (m_DamageQueue.empty())
 		return;
+#endif
 
 	SEffectDamage sDamage = m_DamageQueue.front();
 	m_DamageQueue.pop();
@@ -111,6 +127,7 @@ void CInstanceBase::ProcessDamage()
 	BYTE flag = sDamage.flag;
 	BOOL bSelf = sDamage.bSelf;
 	BOOL bTarget = sDamage.bTarget;
+	int iEffectPriority = bSelf ? CEffectManager::EFFECT_PRIORITY_CRITICAL : CEffectManager::EFFECT_PRIORITY_IMPORTANT;
 
 	CCamera * pCamera = CCameraManager::Instance().GetCurrentCamera();
 	float cameraAngle = GetDegreeFromPosition2(pCamera->GetTarget().x,pCamera->GetTarget().y,pCamera->GetEye().x,pCamera->GetEye().y);
@@ -122,16 +139,32 @@ void CInstanceBase::ProcessDamage()
 	D3DXVECTOR3 v3Pos = m_GraphicThingInstance.GetPosition();
 	v3Pos.z += float(m_GraphicThingInstance.GetHeight());
 
+#ifdef ENABLE_EFFECT_LIMIT
+	if (!CEffectManager::CanCreateEffect(v3Pos, iEffectPriority))
+	{
+#ifdef natek_fix40
+		return true;
+#else
+		return;
+#endif
+	}
+#endif
+
 	D3DXVECTOR3 v3Rot = D3DXVECTOR3(0.0f, 0.0f, cameraAngle);
 
 	if ( (flag & DAMAGE_DODGE) || (flag & DAMAGE_BLOCK) )
 	{
 		if(bSelf)
-			rkEftMgr.CreateEffect(ms_adwCRCAffectEffect[EFFECT_DAMAGE_MISS],v3Pos,v3Rot);
+			rkEftMgr.CreateEffect(ms_adwCRCAffectEffect[EFFECT_DAMAGE_MISS],v3Pos,v3Rot,iEffectPriority);
 		else
-			rkEftMgr.CreateEffect(ms_adwCRCAffectEffect[EFFECT_DAMAGE_TARGETMISS],v3Pos,v3Rot);
+			rkEftMgr.CreateEffect(ms_adwCRCAffectEffect[EFFECT_DAMAGE_TARGETMISS],v3Pos,v3Rot,iEffectPriority);
 		//__AttachEffect(EFFECT_DAMAGE_MISS);
+
+#ifdef natek_fix40
+		return true;
+#else
 		return;
+#endif
 	}
 	else if (flag & DAMAGE_CRITICAL)
 	{
@@ -162,7 +195,13 @@ void CInstanceBase::ProcessDamage()
 		{
 			strDamageType = "nontarget_";
 			rdwCRCEft = EFFECT_DAMAGE_NOT_TARGET;
+
+#ifdef natek_fix40
+			return true;
+#else
 			return;
+#endif
+
 		}
 		else
 		{
@@ -179,7 +218,11 @@ void CInstanceBase::ProcessDamage()
 		if(index > 7)
 		{
 			TraceError("ProcessDamage Possibility of endless loop");
+#ifdef natek_fix40
+			return false;
+#else
 			break;
+#endif
 		}
 		num = damage%10;
 		damage /= 10;
@@ -202,12 +245,15 @@ void CInstanceBase::ProcessDamage()
 		D3DXMatrixMultiply(&matrix,&pCamera->GetViewMatrix(),&matrix);
 
 		rkEftMgr.CreateEffect(ms_adwCRCAffectEffect[rdwCRCEft],D3DXVECTOR3(matrix._41,matrix._42,matrix._43)
-			,v3Rot);
+			,v3Rot,iEffectPriority);
 
 		textures.clear();
 
-		index++;
+		++index;
 	}
+#ifdef natek_fix40
+	return true;
+#endif
 }
 
 void CInstanceBase::AttachSpecialEffect(DWORD effect)
@@ -228,11 +274,19 @@ void CInstanceBase::SkillUp()
 void CInstanceBase::CreateSpecialEffect(DWORD iEffectIndex)
 {
 	const D3DXMATRIX & c_rmatGlobal = m_GraphicThingInstance.GetTransform();
+	int iEffectPriority = __IsMainInstance() ? CEffectManager::EFFECT_PRIORITY_CRITICAL : CEffectManager::EFFECT_PRIORITY_IMPORTANT;
+
+#ifdef ENABLE_EFFECT_LIMIT
+	D3DXVECTOR3 v3EffectPos(c_rmatGlobal._41, c_rmatGlobal._42, c_rmatGlobal._43);
+	if (!CEffectManager::CanCreateEffect(v3EffectPos, iEffectPriority))
+		return;
+#endif
 
 	DWORD dwEffectIndex = CEffectManager::Instance().GetEmptyIndex();
 	DWORD dwEffectCRC = ms_adwCRCAffectEffect[iEffectIndex];
-	CEffectManager::Instance().CreateEffectInstance(dwEffectIndex, dwEffectCRC);
-	CEffectManager::Instance().SelectEffectInstance(dwEffectIndex);
+	CEffectManager::Instance().CreateEffectInstance(dwEffectIndex, dwEffectCRC, iEffectPriority);
+	if (!CEffectManager::Instance().SelectEffectInstance(dwEffectIndex))
+		return;
 	CEffectManager::Instance().SetEffectInstanceGlobalMatrix(c_rmatGlobal);
 }
 
@@ -298,6 +352,13 @@ void CInstanceBase::__AttachEmpireEffect(DWORD eEmpire)
 	if (IsResource())
 		return;
 
+#ifdef natek_fix60
+	if (IsInvisibility())
+	{
+		return;
+	}
+#endif
+
 	if (pkInstMain->IsGameMaster())
 	{
 	}
@@ -314,6 +375,11 @@ void CInstanceBase::__AttachEmpireEffect(DWORD eEmpire)
 
 	if (IsGameMaster())
 		return;
+
+#ifdef natek_fix48
+	if (IsPC())
+			return;
+#endif
 
 	__EffectContainer_AttachEffect(EFFECT_EMPIRE+eEmpire);
 }
@@ -366,7 +432,14 @@ void CInstanceBase::SetAlpha(float fAlpha)
 bool CInstanceBase::UpdateDeleting()
 {
 	Update();
-	Transform();
+	Transform(true);
+
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+	// Dissolve owns the removal timing. The generic alpha blend below would
+	// delete the mob after roughly 0.67s, before the 4s patch animation ends.
+	if (m_GraphicThingInstance.IsDissolving())
+		return !m_GraphicThingInstance.IsDissolveFinished();
+#endif
 
 	IAbstractApplication& rApp=IAbstractApplication::GetSingleton();
 
@@ -586,7 +659,14 @@ UINT CInstanceBase::GetNameColorIndex()
 	}
 	else if (IsNPC())
 	{
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+		if (CNetworkActorManager::IsOfflineShopRace(GetRace()))
+			return NAMECOLOR_OFFLINE_SHOP;
+		else
+			return NAMECOLOR_NPC;
+#else
 		return NAMECOLOR_NPC;
+#endif
 	}
 	else if (IsEnemy())
 	{
@@ -631,7 +711,11 @@ void CInstanceBase::AttachTextTail()
 #endif
 
 	static D3DXCOLOR s_kD3DXClrTextTail=D3DXCOLOR(1.0f, 1.0f, 1.0f, 1.0f);
+#ifdef ENABLE_GUILD_ICON_LEADER
+	CPythonTextTail::Instance().RegisterCharacterTextTail(m_dwGuildID, dwVID, s_kD3DXClrTextTail, fTextTailHeight, m_isGuildLeader);
+#else
 	CPythonTextTail::Instance().RegisterCharacterTextTail(m_dwGuildID, dwVID, s_kD3DXClrTextTail, fTextTailHeight);
+#endif
 
 	// CHARACTER_LEVEL
 	if (m_dwLevel)
@@ -651,6 +735,12 @@ void CInstanceBase::DetachTextTail()
 
 void CInstanceBase::UpdateTextTailLevel(DWORD level)
 {
+	if (!level)
+	{
+		CPythonTextTail::Instance().DetachLevel(GetVirtualID());
+		return;
+	}
+
 	//static D3DXCOLOR s_kLevelColor = D3DXCOLOR(119.0f/255.0f, 246.0f/255.0f, 168.0f/255.0f, 1.0f);
 	static D3DXCOLOR s_kLevelColor = D3DXCOLOR(152.0f/255.0f, 255.0f/255.0f, 51.0f/255.0f, 1.0f);
 
@@ -662,6 +752,12 @@ void CInstanceBase::UpdateTextTailLevel(DWORD level)
 void CInstanceBase::RefreshTextTail()
 {
 	CPythonTextTail::Instance().SetCharacterTextTailColor(GetVirtualID(), GetNameColor());
+
+	if (!IsPC())
+	{
+		CPythonTextTail::Instance().DetachTitle(GetVirtualID());
+		return;
+	}
 
 	int iAlignmentGrade = GetAlignmentGrade();
 	if (TITLE_NONE == iAlignmentGrade)
@@ -882,6 +978,9 @@ void CInstanceBase::__SetAffect(UINT eAffect, bool isVisible)
 			break;
 		case AFFECT_GYEONGGONG:
 		case AFFECT_KWAESOK:
+#ifdef ENABLE_SPRINT_SHIFT
+		case AFFECT_SPRINT:
+#endif
 			if (isVisible)
 				if (!IsWalking())
 					return;
@@ -939,7 +1038,12 @@ void CInstanceBase::__SetAffect(UINT eAffect, bool isVisible)
 	{
 		if (!m_adwCRCAffectEffect[eAffect])
 		{
-			m_adwCRCAffectEffect[eAffect]=__AttachEffect(EFFECT_AFFECT+eAffect);
+			DWORD dwEffect = EFFECT_AFFECT + eAffect;
+#ifdef ENABLE_SPRINT_SHIFT
+			if (AFFECT_SPRINT == eAffect && IsMountingHorse())
+				dwEffect = EFFECT_AFFECT_SPRINT_HORSE;
+#endif
+			m_adwCRCAffectEffect[eAffect]=__AttachEffect(dwEffect);
 		}
 	}
 	else
@@ -1051,9 +1155,15 @@ DWORD CInstanceBase::__AttachEffect(UINT eEftType)
 	if (eEftType>=EFFECT_NUM)
 		return 0;
 
+	int iEffectPriority = CEffectManager::EFFECT_PRIORITY_NORMAL;
+	if (__IsMainInstance())
+		iEffectPriority = CEffectManager::EFFECT_PRIORITY_CRITICAL;
+	else if (EFFECT_SELECT == eEftType || EFFECT_TARGET == eEftType)
+		iEffectPriority = CEffectManager::EFFECT_PRIORITY_IMPORTANT;
+
 	if (ms_astAffectEffectAttachBone[eEftType].empty())
 	{
-		return m_GraphicThingInstance.AttachEffectByID(0, NULL, ms_adwCRCAffectEffect[eEftType]);
+		return m_GraphicThingInstance.AttachEffectByID(0, NULL, ms_adwCRCAffectEffect[eEftType], NULL, iEffectPriority);
 	}
 	else
 	{
@@ -1063,19 +1173,19 @@ DWORD CInstanceBase::__AttachEffect(UINT eEftType)
 		{
 			if (m_GraphicThingInstance.GetAttachingBoneName(CRaceData::PART_WEAPON, &c_szBoneName))
 			{
-				return m_GraphicThingInstance.AttachEffectByID(0, c_szBoneName, ms_adwCRCAffectEffect[eEftType]);
+				return m_GraphicThingInstance.AttachEffectByID(0, c_szBoneName, ms_adwCRCAffectEffect[eEftType], NULL, iEffectPriority);
 			}
 		}
 		else if (0 == rstrBoneName.compare("PART_WEAPON_LEFT"))
 		{
 			if (m_GraphicThingInstance.GetAttachingBoneName(CRaceData::PART_WEAPON_LEFT, &c_szBoneName))
 			{
-				return m_GraphicThingInstance.AttachEffectByID(0, c_szBoneName, ms_adwCRCAffectEffect[eEftType]);
+				return m_GraphicThingInstance.AttachEffectByID(0, c_szBoneName, ms_adwCRCAffectEffect[eEftType], NULL, iEffectPriority);
 			}
 		}
 		else
 		{
-			return m_GraphicThingInstance.AttachEffectByID(0, rstrBoneName.c_str(), ms_adwCRCAffectEffect[eEftType]);
+			return m_GraphicThingInstance.AttachEffectByID(0, rstrBoneName.c_str(), ms_adwCRCAffectEffect[eEftType], NULL, iEffectPriority);
 		}
 	}
 

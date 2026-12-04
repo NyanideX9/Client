@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "GrpRatioInstance.h"
 #include "../eterBase/Timer.h"
 
@@ -57,7 +60,11 @@ void CGraphicRatioInstance::Update()
 
 DWORD CGraphicRatioInstance::GetTime()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	return static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 	return CTimer::Instance().GetCurrentMillisecond();
+#endif
 }
 
 const float& CGraphicRatioInstance::GetCurrentRatioReference() const

@@ -1,7 +1,13 @@
 #pragma once
 
+#ifdef DIRECTX9
+#include <MicrosoftDirectX/d3d9.h>
+#else
 #include <d3d8.h>
+#endif
 #include <string>
+
+#include "../UserInterface/Locale_inc.h"
 
 typedef BOOL (*PFNCONFIRMDEVICE) (D3DCAPS8& rkD3DCaps, UINT uBehavior, D3DFORMAT eD3DFmt);
 
@@ -142,6 +148,9 @@ class D3D_CDisplayModeAutoDetector
 		~D3D_CDisplayModeAutoDetector();
 
 		BOOL Find(UINT uScrWidth, UINT uScrHeight, UINT uScrDepthBits, BOOL isWindowed, UINT* piD3DModeInfo, UINT* piD3DDevInfo, UINT* piD3DAdapterInfo);
+#if defined(__BL_GPU__)
+		BOOL FindByGpu(const std::string& gpu, UINT uScrDepthBits, BOOL isWindowed, UINT* piD3DModeInfo, UINT* piD3DDevInfo, UINT* piD3DAdapterInfo);
+#endif
 		BOOL Build(IDirect3D8& rkD3D, PFNCONFIRMDEVICE pfnConfirmDevice);
 
 		D3D_CAdapterInfo*	GetD3DAdapterInfop(UINT iD3DAdapterInfo);

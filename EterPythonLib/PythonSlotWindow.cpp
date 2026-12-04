@@ -1,8 +1,16 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterBase/CRC32.h"
 #include "../eterBase/Filename.h"
 #include "PythonWindow.h"
 #include "PythonSlotWindow.h"
+
+#if defined(__BL_SLOT_TIME_INFO__)
+const D3DXCOLOR c_Slot_Time_Info_Cooltime_Color = D3DXCOLOR(168.0f / 255.0f, 168.0f / 255.0f, 168.0f / 255.0f, 0.5f);
+const D3DXCOLOR c_Slot_Time_Info_Instance_Color = D3DXCOLOR(1.0f, 1.0f, 1.0f, 0.5f);
+#endif
 
 //#define __RENDER_SLOT_AREA__
 
@@ -406,6 +414,9 @@ void CSlotWindow::SetSlot(DWORD dwIndex, DWORD dwVirtualNumber, BYTE byWidth, BY
 		assert(NULL == pSlot->pInstance);
 		pSlot->pInstance = CGraphicImageInstance::New();
 		pSlot->pInstance->SetDiffuseColor(diffuseColor.r, diffuseColor.g, diffuseColor.b, diffuseColor.a);
+#if defined(__BL_SLOT_TIME_INFO__)
+		pSlot->d3InstanceColor = diffuseColor;
+#endif
 		pSlot->pInstance->SetImagePointer(pImage);
 	}
 
@@ -502,7 +513,11 @@ void CSlotWindow::SetSlotCoolTime(DWORD dwIndex, float fCoolTime, float fElapsed
 		return;
 
 	pSlot->fCoolTime = fCoolTime;
+#ifdef ENABLE_STEPTIMER_FPS
+	pSlot->fStartCoolTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds()) - fElapsedTime;
+#else
 	pSlot->fStartCoolTime = CTimer::Instance().GetCurrentSecond() - fElapsedTime;
+#endif
 }
 
 void CSlotWindow::ActivateSlot(DWORD dwIndex, const D3DXCOLOR & color)
@@ -540,7 +555,11 @@ float CSlotWindow::GetSlotCoolTime(DWORD dwIndex, float * fElapsedTime)
 	if (!GetSlotPointer(dwIndex, &pSlot))
 		return 0.0;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	*fElapsedTime = static_cast<float>(DX::StepTimer::instance().GetTotalSeconds()) - pSlot->fStartCoolTime;
+#else
 	*fElapsedTime = CTimer::Instance().GetCurrentSecond() - pSlot->fStartCoolTime;
+#endif
 	return pSlot->fCoolTime;
 }
 
@@ -559,6 +578,11 @@ void CSlotWindow::ClearSlot(DWORD dwIndex)
 	if (!GetSlotPointer(dwIndex, &pSlot))
 		return;
 
+#if defined(__BL_SLOT_TIME_INFO__)
+	pSlot->bEnableTimeInfoText = false;
+	pSlot->d3InstanceColor = D3DXCOLOR(1.0f, 1.0f, 1.0f, 1.0f);
+#endif
+
 	ClearSlot(pSlot);
 }
 
@@ -573,6 +597,11 @@ void CSlotWindow::ClearSlot(TSlot * pSlot)
 	pSlot->fCoolTime = 0.0f;
 	pSlot->fStartCoolTime = 0.0f;
 	pSlot->dwCenterSlotNumber = 0xffffffff;
+
+////////////
+	pSlot->bCoolTimeInverse = false;
+	pSlot->d3CoolTimeColor = D3DXCOLOR(0.0f, 0.0f, 0.0f, 0.5f);
+///////////
 
 	pSlot->dwItemIndex = 0;
 	pSlot->bRenderBaseSlotImage = true;
@@ -1047,6 +1076,12 @@ void CSlotWindow::OnRender()
 		if (rSlot.pInstance)
 		{
 			rSlot.pInstance->SetPosition(m_rect.left + rSlot.ixPosition, m_rect.top + rSlot.iyPosition);
+#if defined(__BL_SLOT_TIME_INFO__)
+			if (rSlot.bEnableTimeInfoText && rSlot.fCoolTime != 0.0f)
+				rSlot.pInstance->SetDiffuseColor(c_Slot_Time_Info_Instance_Color.r, c_Slot_Time_Info_Instance_Color.g, c_Slot_Time_Info_Instance_Color.b, c_Slot_Time_Info_Instance_Color.a);
+			else
+				rSlot.pInstance->SetDiffuseColor(rSlot.d3InstanceColor.r, rSlot.d3InstanceColor.g, rSlot.d3InstanceColor.b, rSlot.d3InstanceColor.a);
+#endif
 			rSlot.pInstance->Render();
 		}
 
@@ -1079,18 +1114,57 @@ void CSlotWindow::OnRender()
 
 		if (rSlot.fCoolTime != 0.0f)
 		{
-			float fcurTime = CTimer::Instance().GetCurrentSecond();
-			float fPercentage = (fcurTime - rSlot.fStartCoolTime) / rSlot.fCoolTime;
-			CPythonGraphic::Instance().RenderCoolTimeBox(m_rect.left + rSlot.ixPosition + 16.0f, m_rect.top + rSlot.iyPosition + 16.0f, 16.0f, fPercentage);
+#ifdef ENABLE_STEPTIMER_FPS
+			const float fCurTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+#else
+			const float fCurTime = CTimer::Instance().GetCurrentSecond();
+#endif
+			const float fPercentage = (fCurTime - rSlot.fStartCoolTime) / rSlot.fCoolTime;
 
-			if (fcurTime - rSlot.fStartCoolTime >= rSlot.fCoolTime)
+			const int iXCellSize = rSlot.ixCellSize;
+			const int iYCellSize = rSlot.iyCellSize;
+
+			const float fxCenter = m_rect.left + rSlot.ixPosition + iXCellSize / 2.0f;
+			const float fyCenter = m_rect.top + rSlot.iyPosition + iYCellSize / 2.0f;
+			const float fRadius = MAX(iXCellSize, iYCellSize) / 2.0f;
+
+			if (rSlot.bCoolTimeInverse)
+				CPythonGraphic::Instance().RenderCoolTimeBoxInverse(fxCenter, fyCenter, fRadius, fPercentage);
+			else
+#if defined(__BL_SLOT_TIME_INFO__)
+				if (rSlot.bEnableTimeInfoText)
+					CPythonGraphic::Instance().RenderCoolTimeBox(fxCenter, fyCenter, fRadius, fPercentage, c_Slot_Time_Info_Cooltime_Color);
+				else
+					CPythonGraphic::Instance().RenderCoolTimeBox(fxCenter, fyCenter, fRadius, fPercentage, rSlot.d3CoolTimeColor);
+#else
+				CPythonGraphic::Instance().RenderCoolTimeBox(fxCenter, fyCenter, fRadius, fPercentage, rSlot.d3CoolTimeColor);
+#endif
+			
+			if (fCurTime - rSlot.fStartCoolTime >= rSlot.fCoolTime && !rSlot.bCoolTimeInverse)
 			{
-				if ((fcurTime - rSlot.fStartCoolTime) - rSlot.fCoolTime < 1.0f)
+				if ((fCurTime - rSlot.fStartCoolTime) - rSlot.fCoolTime < 1.0f)
 					__CreateFinishCoolTimeEffect(&rSlot);
 
 				rSlot.fCoolTime = 0.0f;
 				rSlot.fStartCoolTime = 0.0f;
 			}
+#if defined(__BL_SLOT_TIME_INFO__)
+			else if (rSlot.bEnableTimeInfoText && pTimeInfoTextInstance)
+			{
+				const float fRemainSec = rSlot.fCoolTime - (fCurTime - rSlot.fStartCoolTime);
+
+				char szBuffer[8];
+				if (fRemainSec > 1.0f)
+					snprintf(szBuffer, sizeof(szBuffer), "%d", static_cast<int>(fRemainSec));
+				else
+					snprintf(szBuffer, sizeof(szBuffer), "%.1f", fRemainSec);
+
+				pTimeInfoTextInstance->SetPosition(fxCenter + 1.0f, fyCenter - 1.0f);
+				pTimeInfoTextInstance->SetValue(szBuffer);
+				pTimeInfoTextInstance->Update();
+				pTimeInfoTextInstance->Render();
+			}
+#endif
 		}
 
 		if (rSlot.pCoverButton)
@@ -1150,6 +1224,32 @@ void CSlotWindow::OnRender()
 
 	RenderLockedSlot();
 }
+
+/////////////
+void CSlotWindow::SetSlotCoolTimeInverse(DWORD dwIndex, float fCoolTime, float fElapsedTime)
+{
+	TSlot* pSlot;
+	if (!GetSlotPointer(dwIndex, &pSlot))
+		return;
+
+	pSlot->fCoolTime = fCoolTime;
+#ifdef ENABLE_STEPTIMER_FPS
+	pSlot->fStartCoolTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds()) - fElapsedTime;
+#else
+	pSlot->fStartCoolTime = CTimer::Instance().GetCurrentSecond() - fElapsedTime;
+#endif
+	pSlot->bCoolTimeInverse = true;
+}
+
+void CSlotWindow::SetSlotCoolTimeColor(DWORD dwSlotIndex, float fr, float fg, float fb, float fa)
+{
+	TSlot* pSlot;
+	if (!GetSlotPointer(dwSlotIndex, &pSlot))
+		return;
+
+	pSlot->d3CoolTimeColor = D3DXCOLOR(fr, fg, fb, fa);
+}
+/////////////
 
 void CSlotWindow::RenderSlotBaseImage()
 {
@@ -1488,6 +1588,11 @@ void CSlotWindow::__Initialize()
 	m_pSlotActiveEffectSlot2 = NULL;
 	m_pSlotActiveEffectSlot3 = NULL;
 #endif
+
+#if defined(__BL_SLOT_TIME_INFO__)
+	pTimeInfoTextInstance = NULL;
+#endif
+
 	m_pBaseImageInstance = NULL;
 }
 
@@ -1528,6 +1633,10 @@ void CSlotWindow::Destroy()
 	__DestroySlotEnableEffect();
 	__DestroyBaseImage();
 
+#if defined(__BL_SLOT_TIME_INFO__)
+	__DestroyTimeInfoText();
+#endif
+
 	__Initialize();
 }
 
@@ -1540,4 +1649,54 @@ CSlotWindow::~CSlotWindow()
 {
 	Destroy();
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+
+#if defined(__BL_SLOT_TIME_INFO__)
+void UI::CSlotWindow::__CreateTimeInfoText()
+{
+	__DestroyTimeInfoText();
+
+	CResource* pResource = CResourceManager::Instance().GetResourcePointer("Tahoma:16b.fnt");
+	if (!pResource || !pResource->IsType(CGraphicText::Type()))
+	{
+		TraceError("CSlotWindow::__CreateTimeInfoText - CANNOT_FIND_FONT");
+		return;
+	}
+
+	pTimeInfoTextInstance = CGraphicTextInstance::New();
+	pTimeInfoTextInstance->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+	pTimeInfoTextInstance->SetHorizonalAlign(CGraphicTextInstance::HORIZONTAL_ALIGN_CENTER);
+	pTimeInfoTextInstance->SetVerticalAlign(CGraphicTextInstance::VERTICAL_ALIGN_CENTER);
+	pTimeInfoTextInstance->SetOutline(true);
+	pTimeInfoTextInstance->SetTextPointer(static_cast<CGraphicText*>(pResource));
+}
+
+void UI::CSlotWindow::__DestroyTimeInfoText()
+{
+	if (pTimeInfoTextInstance)
+	{
+		CGraphicTextInstance::Delete(pTimeInfoTextInstance);
+		pTimeInfoTextInstance = NULL;
+	}
+}
+
+void UI::CSlotWindow::EnableSlotTimeInfoText(DWORD dwIndex)
+{
+	TSlot* pSlot;
+	if (!GetSlotPointer(dwIndex, &pSlot))
+		return;
+
+	pSlot->bEnableTimeInfoText = true;
+
+	if (!pTimeInfoTextInstance)
+		__CreateTimeInfoText();
+}
+
+void UI::CSlotWindow::DeactivateSlotTimeInfoText(DWORD dwIndex)
+{
+	TSlot* pSlot;
+	if (!GetSlotPointer(dwIndex, &pSlot))
+		return;
+
+	pSlot->bEnableTimeInfoText = false;
+}
+#endif

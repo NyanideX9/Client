@@ -114,7 +114,9 @@ class CDXTCImage
 		XDDPIXELFORMAT		m_xddPixelFormat;
 
 		bool LoadFromFile(const char * filename);		// true if success
+		bool LoadFromMemory(const BYTE * c_pbMap, int iSize);
 		bool LoadFromMemory(const BYTE * c_pbMap);
+		bool LoadHeaderFromMemory(const BYTE * c_pbMap, int iSize);
 		bool LoadHeaderFromMemory(const BYTE * c_pbMap);
 		bool Copy(int miplevel, BYTE * pbDest, long lDestPitch);
 

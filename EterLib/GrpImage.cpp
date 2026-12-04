@@ -68,12 +68,16 @@ bool CGraphicImage::OnLoad(int iSize, const void * c_pvBuf)
 
 	m_imageTexture.SetFileName(CResource::GetFileName());
 
-	//@fixme002
+#ifdef DIRECTX9
+	if (!m_imageTexture.CreateFromMemoryFile(iSize, c_pvBuf, D3DFMT_UNKNOWN, GetFileName(), m_dwFilter))
+#else
 	if (!m_imageTexture.CreateFromMemoryFile(iSize, c_pvBuf, D3DFMT_UNKNOWN, m_dwFilter))
+#endif
 	{
 		TraceError("CGraphicImage::OnLoad: CreateFromMemoryFile: texture not found(%s)", CResource::GetFileName());
 		return false;
 	}
+
 
 	m_rect.left = 0;
 	m_rect.top = 0;

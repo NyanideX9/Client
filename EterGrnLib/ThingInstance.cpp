@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterbase/Debug.h"
 #include "../eterlib/Camera.h"
 #include "../eterBase/Timer.h"
@@ -824,7 +827,11 @@ void CGraphicThingInstance::UpdateLODLevel()
 
 void CGraphicThingInstance::UpdateTime()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	m_fSecondElapsed = static_cast<float>(DX::StepTimer::Instance().GetElapsedSeconds());
+#else
 	m_fSecondElapsed=CTimer::Instance().GetElapsedSecond();
+#endif
 
 	if (m_fDelay > m_fSecondElapsed)
 	{
@@ -918,6 +925,44 @@ void CGraphicThingInstance::RenderWithTwoTexture()
 	std::for_each(m_LODControllerVector.begin(), m_LODControllerVector.end(), render);
 }
 
+#ifdef ENABLE_GPU_SKINNING
+void CGraphicThingInstance::RenderSkinnedMeshesOnly()
+{
+	if (!m_bUpdated)
+		return;
+
+	CGrannyLODController::FRenderSkinnedMeshesOnly render;
+	std::for_each(m_LODControllerVector.begin(), m_LODControllerVector.end(), render);
+}
+
+void CGraphicThingInstance::RenderRigidMeshesOnly()
+{
+	if (!m_bUpdated)
+		return;
+
+	CGrannyLODController::FRenderRigidMeshesOnly render;
+	std::for_each(m_LODControllerVector.begin(), m_LODControllerVector.end(), render);
+}
+
+void CGraphicThingInstance::BlendRenderSkinnedMeshesOnly()
+{
+	if (!m_bUpdated)
+		return;
+
+	CGrannyLODController::FBlendRenderSkinnedMeshesOnly render;
+	std::for_each(m_LODControllerVector.begin(), m_LODControllerVector.end(), render);
+}
+
+void CGraphicThingInstance::BlendRenderRigidMeshesOnly()
+{
+	if (!m_bUpdated)
+		return;
+
+	CGrannyLODController::FBlendRenderRigidMeshesOnly render;
+	std::for_each(m_LODControllerVector.begin(), m_LODControllerVector.end(), render);
+}
+#endif
+
 void CGraphicThingInstance::BlendRenderWithTwoTexture()
 {
 	//assert(m_bUpdated);
@@ -1001,6 +1046,11 @@ bool CGraphicThingInstance::HaveBlendThing()
 			return true;
 	}
 	return false;
+}
+
+bool CGraphicThingInstance::IsHeightObject()
+{
+	return m_pHeightAttributeInstance && m_pHeightAttributeInstance->IsHeightData();
 }
 
 void CGraphicThingInstance::OnClear()

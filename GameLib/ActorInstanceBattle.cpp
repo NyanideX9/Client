@@ -1,7 +1,10 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../effectLib/EffectManager.h"
 #include "../milesLib/SoundManager.h"
-
+#include "../UserInterface/Locale_inc.h"
 #include "ActorInstance.h"
 #include "RaceData.h"
 #include "GameLibDefines.h"
@@ -79,6 +82,12 @@ bool CActorInstance::CanMove()
 	return true;
 }
 
+#ifdef natek_fix36
+bool CActorInstance::CanAttack()
+{
+	return CanAct() && (!IsUsingSkill() || CanCancelSkill()) && (CRaceMotionData::MODE_HORSE != GetMotionMode());
+}
+#else
 bool CActorInstance::CanAttack()
 {
 	if (!CanAct())
@@ -92,6 +101,8 @@ bool CActorInstance::CanAttack()
 
 	return true;
 }
+#endif
+
 
 bool CActorInstance::CanFishing()
 {
@@ -418,16 +429,12 @@ BOOL CActorInstance::IsActEmotion()
 		case CRaceMotionData::NAME_FRENCH_KISS_START+1:
 		case CRaceMotionData::NAME_FRENCH_KISS_START+2:
 		case CRaceMotionData::NAME_FRENCH_KISS_START+3:
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		case CRaceMotionData::NAME_FRENCH_KISS_START+4:
-#endif
+
 		case CRaceMotionData::NAME_KISS_START+0:
 		case CRaceMotionData::NAME_KISS_START+1:
 		case CRaceMotionData::NAME_KISS_START+2:
 		case CRaceMotionData::NAME_KISS_START+3:
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		case CRaceMotionData::NAME_KISS_START+4:
-#endif
+
 			return TRUE;
 			break;
 	}
@@ -602,19 +609,42 @@ void CActorInstance::__ProcessDataAttackSuccess(const NRaceData::TAttackData & c
 		// VICTIM_COLLISION_TEST_END
 	}
 
+#ifdef ENABLE_STEPTIMER_FPS
+	const float fInvisibleBaseTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+#else
+	const float fInvisibleBaseTime = CTimer::Instance().GetCurrentSecond();
+#endif
+
+#ifdef __ENABLE_SHAMAN_ATTACK_FIX__
+	// Invisible Time
+	if (IS_PARTY_HUNTING_RACE(rVictim.GetRace()))
+	{
+		if (uiSkill) // ÆÄÆ¼ »ç³É ¸ó½ºÅÍ¶óµµ ½ºÅ³ÀÌ¸é ¹«Àû½Ã°£ Àû¿ë
+			rVictim.m_fInvisibleTime = fInvisibleBaseTime + (c_rAttackData.fInvisibleTime - __GetInvisibleTimeAdjust(uiSkill, c_rAttackData));
+
+		if (m_isMain) // #0000794: [M2KR] Æú¸®¸ðÇÁ - ¹ë·±½Ì ¹®Á¦ Å¸ÀÎ °ø°Ý¿¡ ÀÇÇÑ ¹«Àû Å¸ÀÓÀº °í·ÁÇÏÁö ¾Ê°í ÀÚ½Å °ø°Ý¿¡ ÀÇÇÑ°Í¸¸ Ã¼Å©ÇÑ´Ù
+			rVictim.m_fInvisibleTime = fInvisibleBaseTime + (c_rAttackData.fInvisibleTime - __GetInvisibleTimeAdjust(uiSkill, c_rAttackData));
+	}
+	else // ÆÄÆ¼ »ç³É ¸ó½ºÅÍ°¡ ¾Æ´Ò °æ¿ì¸¸ Àû¿ë
+	{
+		rVictim.m_fInvisibleTime = fInvisibleBaseTime + (c_rAttackData.fInvisibleTime - __GetInvisibleTimeAdjust(uiSkill, c_rAttackData));
+	}
+#else
 	// Invisible Time
 	if (IS_PARTY_HUNTING_RACE(rVictim.GetRace()))
 	{
 		if (uiSkill)
-			rVictim.m_fInvisibleTime = CTimer::Instance().GetCurrentSecond() + c_rAttackData.fInvisibleTime;
+			rVictim.m_fInvisibleTime = fInvisibleBaseTime + c_rAttackData.fInvisibleTime;
 
 		if (m_isMain)
-			rVictim.m_fInvisibleTime = CTimer::Instance().GetCurrentSecond() + c_rAttackData.fInvisibleTime;
+			rVictim.m_fInvisibleTime = fInvisibleBaseTime + c_rAttackData.fInvisibleTime;
 	}
 	else
 	{
-		rVictim.m_fInvisibleTime = CTimer::Instance().GetCurrentSecond() + c_rAttackData.fInvisibleTime;
+		rVictim.m_fInvisibleTime = fInvisibleBaseTime + c_rAttackData.fInvisibleTime;
 	}
+#endif
+
 
 	// Stiffen Time
 	rVictim.InsertDelay(c_rAttackData.fStiffenTime);
@@ -631,6 +661,7 @@ void CActorInstance::__ProcessDataAttackSuccess(const NRaceData::TAttackData & c
 	const D3DXVECTOR3 & v3Pos = GetPosition();
 
 	float fHeight = D3DXToDegree(atan2(-vec3Effect.x + v3Pos.x,+vec3Effect.y - v3Pos.y));
+	int iEffectPriority = (m_isMain || rVictim.m_isMain) ? CEffectManager::EFFECT_PRIORITY_CRITICAL : CEffectManager::EFFECT_PRIORITY_IMPORTANT;
 
 	if (rVictim.IsBuilding()||rVictim.IsDoor())
 	{
@@ -640,15 +671,15 @@ void CActorInstance::__ProcessDataAttackSuccess(const NRaceData::TAttackData & c
 
 		CEffectManager& rkEftMgr=CEffectManager::Instance();
 		if (m_dwBattleHitEffectID)
-			rkEftMgr.CreateEffect(m_dwBattleHitEffectID, v3Pos+vec3Delta, D3DXVECTOR3(0.0f, 0.0f, 0.0f));
+			rkEftMgr.CreateEffect(m_dwBattleHitEffectID, v3Pos+vec3Delta, D3DXVECTOR3(0.0f, 0.0f, 0.0f), iEffectPriority);
 	}
 	else
 	{
 		CEffectManager& rkEftMgr=CEffectManager::Instance();
 		if (m_dwBattleHitEffectID)
-			rkEftMgr.CreateEffect(m_dwBattleHitEffectID, vec3Effect, D3DXVECTOR3(0.0f, 0.0f, fHeight));
+			rkEftMgr.CreateEffect(m_dwBattleHitEffectID, vec3Effect, D3DXVECTOR3(0.0f, 0.0f, fHeight), iEffectPriority);
 		if (m_dwBattleAttachEffectID)
-			rVictim.AttachEffectByID(0, NULL, m_dwBattleAttachEffectID);
+			rVictim.AttachEffectByID(0, NULL, m_dwBattleAttachEffectID, NULL, iEffectPriority);
 	}
 
 	if (rVictim.IsBuilding())
@@ -933,7 +964,11 @@ bool CActorInstance::__isInvisible()
 	if (IsDead())
 		return true;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	if (static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds()) >= m_fInvisibleTime)
+#else
 	if (CTimer::Instance().GetCurrentSecond() >= m_fInvisibleTime)
+#endif
 		return false;
 
 	return true;
@@ -943,4 +978,19 @@ void CActorInstance::__SetFallingDirection(float fx, float fy)
 {
 	m_PhysicsObject.SetDirection(D3DXVECTOR3(fx, fy, 0.0f));
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+
+#ifdef __ENABLE_SHAMAN_ATTACK_FIX__
+float CActorInstance::__GetInvisibleTimeAdjust(const UINT uiSkill, const NRaceData::TAttackData& c_rAttackData) {
+
+	static const int shamanw = 3, shamanm = 7;
+
+	if ((GetRace() != shamanw && GetRace() != shamanm) ||
+		uiSkill != 0 ||
+		m_fAtkSpd < 1.3)
+		return 0.0f;
+
+	const auto scale = (m_fAtkSpd - 1.3) / 1.3;
+	const auto inv = c_rAttackData.fInvisibleTime * 0.5;
+	return inv * scale;
+}
+#endif

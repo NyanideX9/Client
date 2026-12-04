@@ -1,7 +1,9 @@
 #include "StdAfx.h"
 #include "../eterLib/StateManager.h"
 #include "../EterPack/EterPackManager.h"
-
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+#include "../UserInterface/PythonBackground.h"
+#endif
 #include "MapManager.h"
 #include "MapOutdoor.h"
 
@@ -9,6 +11,21 @@
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
+
+namespace
+{
+	std::string NormalizeEnvironmentFileName(const char * c_szFileName)
+	{
+		std::string stFileName = c_szFileName ? c_szFileName : "";
+		for (std::string::iterator it = stFileName.begin(); it != stFileName.end(); ++it)
+		{
+			if ('/' == *it)
+				*it = '\\';
+		}
+		stl_lowers(stFileName);
+		return stFileName;
+	}
+}
 
 bool CMapManager::IsMapOutdoor()
 {
@@ -29,6 +46,16 @@ CMapManager::CMapManager() : mc_pcurEnvironmentData(NULL)
 	m_pkMap = NULL;
 	m_isSoftwareTilingEnableReserved=false;
 
+#if defined(__BL_FOG_FIX__)
+	m_isFogModeEnabled = false;
+#endif
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	m_dwTerrainHeightRevision = 1;
+#endif
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+	m_bSnowTexture = false;
+#endif
 //	Initialize();
 }
 
@@ -50,6 +77,9 @@ void CMapManager::ReserveSoftwareTilingEnable(bool isEnable)
 void CMapManager::Initialize()
 {
 	mc_pcurEnvironmentData = NULL;
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	m_dwTerrainHeightRevision = 1;
+#endif
 	__LoadMapInfoVector();
 }
 
@@ -67,11 +97,19 @@ void CMapManager::Create()
 	m_pkMap = (CMapOutdoor*)AllocMap();
 
 	assert(NULL!=m_pkMap && "CMapManager::Create MAP is NULL");
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	__InvalidateTerrainHeightRevision();
+#endif
 }
 
 void CMapManager::Destroy()
 {
 	stl_wipe_second(m_EnvironmentDataMap);
+	m_EnvironmentDataFileNameMap.clear();
+	mc_pcurEnvironmentData = NULL;
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	__InvalidateTerrainHeightRevision();
+#endif
 
 	if (m_pkMap)
 	{
@@ -85,6 +123,9 @@ void CMapManager::Clear()
 {
 	if (m_pkMap)
 		m_pkMap->Clear();
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	__InvalidateTerrainHeightRevision();
+#endif
 }
 
 CMapBase * CMapManager::AllocMap()
@@ -105,6 +146,9 @@ void CMapManager::LoadProperty()
 bool CMapManager::LoadMap(const std::string & c_rstrMapName, float x, float y, float z)
 {
 	CMapOutdoor& rkMap = GetMapOutdoorRef();
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	__InvalidateTerrainHeightRevision();
+#endif
 
 	rkMap.Leave();
 	rkMap.SetName(c_rstrMapName);
@@ -134,6 +178,13 @@ bool CMapManager::LoadMap(const std::string & c_rstrMapName, float x, float y, f
 	}
 
 	rkMap.Enter();
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+	if (m_bSnowTexture && CPythonBackground::Instance().IsSnowMap(c_rstrMapName))
+		m_pkMap->LoadSetting(true);
+#endif
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	__InvalidateTerrainHeightRevision();
+#endif
 	return true;
 }
 
@@ -198,6 +249,34 @@ float CMapManager::GetTerrainHeight(float fx, float fy)
 	return rkMap.GetTerrainHeight(fx, fy);
 }
 
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+bool CMapManager::GetTerrainHeight(float fx, float fy, float * pfHeight)
+{
+	if (!m_pkMap)
+		return false;
+
+	CMapOutdoor& rkMap = GetMapOutdoorRef();
+	return rkMap.GetTerrainHeight(fx, fy, pfHeight);
+}
+
+DWORD CMapManager::GetTerrainHeightRevision() const
+{
+	return m_dwTerrainHeightRevision;
+}
+
+float CMapManager::GetTerrainCellScale() const
+{
+	return (float)CTerrainImpl::CELLSCALE;
+}
+
+void CMapManager::__InvalidateTerrainHeightRevision()
+{
+	++m_dwTerrainHeightRevision;
+	if (0 == m_dwTerrainHeightRevision)
+		m_dwTerrainHeightRevision = 1;
+}
+#endif
+
 bool CMapManager::GetWaterHeight(int iX, int iY, long * plWaterHeight)
 {
 	if (!m_pkMap)
@@ -227,7 +306,12 @@ void CMapManager::BeginEnvironment()
  	STATEMANAGER.SaveRenderState(D3DRS_LIGHTING, TRUE);
 
 	// Fog
- 	STATEMANAGER.SaveRenderState(D3DRS_FOGENABLE, mc_pcurEnvironmentData->bFogEnable);
+#if defined(__BL_FOG_FIX__)
+	STATEMANAGER.SaveRenderState(D3DRS_FOGENABLE, m_isFogModeEnabled ? mc_pcurEnvironmentData->bFogEnable : 0);
+#else
+	STATEMANAGER.SaveRenderState(D3DRS_FOGENABLE, mc_pcurEnvironmentData->bFogEnable);
+#endif
+
 
 	// Material
 	STATEMANAGER.SetMaterial(&mc_pcurEnvironmentData->Material);
@@ -333,6 +417,21 @@ void CMapManager::BlendEnvironmentData(const TEnvironmentData * c_pEnvironmentDa
 
 bool CMapManager::RegisterEnvironmentData(DWORD dwIndex, const char * c_szFileName)
 {
+	if (!c_szFileName || !*c_szFileName)
+	{
+		TraceError("CMapManager::RegisterEnvironmentData(dwIndex=%u) empty environment file name", dwIndex);
+		return false;
+	}
+
+	const std::string stNormalizedFileName = NormalizeEnvironmentFileName(c_szFileName);
+	TEnvironmentDataMap::iterator f = m_EnvironmentDataMap.find(dwIndex);
+	TEnvironmentDataFileNameMap::const_iterator fFileName = m_EnvironmentDataFileNameMap.find(dwIndex);
+
+	if (m_EnvironmentDataMap.end() != f &&
+		m_EnvironmentDataFileNameMap.end() != fFileName &&
+		fFileName->second == stNormalizedFileName)
+		return true;
+
 	TEnvironmentData * pEnvironmentData = AllocEnvironmentData();
 
 	if (!LoadEnvironmentData(c_szFileName, pEnvironmentData))
@@ -341,16 +440,27 @@ bool CMapManager::RegisterEnvironmentData(DWORD dwIndex, const char * c_szFileNa
 		return false;
 	}
 
-	TEnvironmentDataMap::iterator f=m_EnvironmentDataMap.find(dwIndex);
 	if (m_EnvironmentDataMap.end()==f)
 	{
 		m_EnvironmentDataMap.insert(TEnvironmentDataMap::value_type(dwIndex, pEnvironmentData));
 	}
 	else
 	{
-		delete f->second;
+		TEnvironmentData * pOldEnvironmentData = f->second;
+		const bool isCurrentEnvironment = (mc_pcurEnvironmentData == pOldEnvironmentData);
+
 		f->second=pEnvironmentData;
+
+		if (isCurrentEnvironment)
+		{
+			mc_pcurEnvironmentData = pEnvironmentData;
+			if (m_pkMap)
+				GetMapOutdoorRef().ResetEnvironmentDataPtr(mc_pcurEnvironmentData);
+		}
+
+		DeleteEnvironmentData(pOldEnvironmentData);
 	}
+	m_EnvironmentDataFileNameMap[dwIndex] = stNormalizedFileName;
 	return true;
 }
 
@@ -442,6 +552,7 @@ BOOL CMapManager::LoadEnvironmentData(const char * c_szFileName, TEnvironmentDat
 	return (BOOL)Environment_Load(*pEnvironmentData, c_szFileName);
 }
 
+#ifndef DYNAMIC_TREE
 DWORD CMapManager::GetShadowMapColor(float fx, float fy)
 {
 	if (!IsMapReady())
@@ -450,6 +561,7 @@ DWORD CMapManager::GetShadowMapColor(float fx, float fy)
 	CMapOutdoor& rkMap=GetMapOutdoorRef();
 	return rkMap.GetShadowMapColor(fx, fy);
 }
+#endif
 
 std::vector<int> & CMapManager::GetRenderedSplatNum(int * piPatch, int * piSplat, float * pfSplatRatio)
 {
@@ -629,4 +741,24 @@ void CMapManager::__LoadMapInfoVector()
 
 	return;
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+void CMapManager::SetSnowTexture(bool bEnable)
+{
+	if (m_pkMap)
+		m_pkMap->LoadSetting(bEnable);
+
+	m_bSnowTexture = bEnable;
+}
+#endif
+
+#if defined(__BL_FOG_FIX__)
+void CMapManager::SetFogMode(bool bEnable)
+{ 
+	m_isFogModeEnabled = bEnable;
+}
+
+bool CMapManager::GetFogMode() const
+{ 
+	return m_isFogModeEnabled;
+}
+#endif

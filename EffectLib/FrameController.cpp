@@ -3,6 +3,105 @@
 
 void CFrameController::Update(float fElapsedTime)
 {
+#ifdef ENABLE_EFFECT_UPDATE_OPTIMIZATION
+	if (!m_isActive)
+		return;
+
+	if (fElapsedTime <= 0.0f)
+		return;
+
+	if (m_fFrameTime <= 0.0f || m_dwMaxFrame == 0)
+	{
+		m_iLoopCount = 1;
+		m_dwcurFrame = 0;
+		m_fLastFrameTime = 0.0f;
+		m_isActive = FALSE;
+		return;
+	}
+
+	m_fLastFrameTime -= fElapsedTime;
+
+	if (m_fLastFrameTime >= 0.0f)
+		return;
+
+	double dAdvanceFrame = double(-m_fLastFrameTime) / double(m_fFrameTime);
+	DWORD dwAdvanceFrame;
+
+	if (!(dAdvanceFrame >= 0.0))
+	{
+		m_fLastFrameTime = m_fFrameTime;
+		return;
+	}
+
+	if (dAdvanceFrame >= 4294967295.0)
+	{
+		dwAdvanceFrame = 0xffffffff;
+		m_fLastFrameTime = 0.0f;
+	}
+	else
+	{
+		dwAdvanceFrame = DWORD(dAdvanceFrame);
+
+		double dLastFrameTime = double(m_fLastFrameTime) + double(m_fFrameTime) * double(dwAdvanceFrame);
+		if (dLastFrameTime < 0.0)
+		{
+			dLastFrameTime += double(m_fFrameTime);
+			++dwAdvanceFrame;
+		}
+
+		m_fLastFrameTime = float(dLastFrameTime);
+	}
+
+	if (dwAdvanceFrame == 0)
+		return;
+
+	if (m_dwcurFrame >= m_dwMaxFrame)
+		m_dwcurFrame = 0;
+
+	if (!m_isLoop)
+	{
+		if (dwAdvanceFrame >= m_dwMaxFrame - m_dwcurFrame)
+		{
+			m_iLoopCount = 1;
+			m_dwcurFrame = 0;
+			m_isActive = FALSE;
+			return;
+		}
+
+		m_dwcurFrame += dwAdvanceFrame;
+		return;
+	}
+
+	DWORD dwLoopCount = dwAdvanceFrame / m_dwMaxFrame;
+	DWORD dwFrame = dwAdvanceFrame % m_dwMaxFrame;
+
+	if (dwFrame >= m_dwMaxFrame - m_dwcurFrame)
+	{
+		++dwLoopCount;
+		m_dwcurFrame = dwFrame - (m_dwMaxFrame - m_dwcurFrame);
+	}
+	else
+	{
+		m_dwcurFrame += dwFrame;
+	}
+
+	if (m_iLoopCount > 0)
+	{
+		if (dwLoopCount >= DWORD(m_iLoopCount))
+		{
+			m_iLoopCount = 1;
+			m_dwcurFrame = 0;
+			m_isActive = FALSE;
+			return;
+		}
+
+		m_iLoopCount -= dwLoopCount;
+	}
+	else
+	{
+		m_iLoopCount = 0;
+	}
+#else
 	m_fLastFrameTime -= fElapsedTime;
 
 	for (int i = 0; i < 20; ++i)
@@ -34,6 +133,7 @@ void CFrameController::Update(float fElapsedTime)
 			break;
 		}
 	}
+#endif
 }
 
 void CFrameController::SetCurrentFrame(DWORD dwFrame)
@@ -88,6 +188,7 @@ void CFrameController::Clear()
 	m_isActive = TRUE;
 	m_dwcurFrame = 0;
 	m_fLastFrameTime = 0.0f;
+	m_iLoopCount = 0;
 }
 
 CFrameController::CFrameController()
@@ -95,6 +196,7 @@ CFrameController::CFrameController()
 	m_isActive = TRUE;
 	m_dwcurFrame = 0;
 	m_fLastFrameTime = 0.0f;
+	m_iLoopCount = 0;
 
 	m_isLoop = FALSE;
 	m_dwMaxFrame = 0;
@@ -104,4 +206,4 @@ CFrameController::CFrameController()
 CFrameController::~CFrameController()
 {
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+

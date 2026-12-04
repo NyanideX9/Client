@@ -11,11 +11,9 @@
 
 enum
 {
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	MAIN_RACE_MAX_NUM = 9,
-#else
+
 	MAIN_RACE_MAX_NUM = 8,
-#endif
+
 };
 
 void CActorInstance::INSTANCEBASE_Deform()
@@ -24,11 +22,11 @@ void CActorInstance::INSTANCEBASE_Deform()
 	TraceProcess();
 }
 
-void CActorInstance::INSTANCEBASE_Transform()
+void CActorInstance::INSTANCEBASE_Transform(bool bUpdateLODLevel)
 {
 	if (m_pkHorse)
 	{
-		m_pkHorse->INSTANCEBASE_Transform();
+		m_pkHorse->INSTANCEBASE_Transform(bUpdateLODLevel);
 
 		m_x = m_pkHorse->NEW_GetCurPixelPositionRef().x;
 		m_y = -m_pkHorse->NEW_GetCurPixelPositionRef().y;
@@ -37,7 +35,8 @@ void CActorInstance::INSTANCEBASE_Transform()
 	}
 
 	//DWORD t2=ELTimer_GetMSec();
-	Update();
+	__Update(bUpdateLODLevel);
+	UpdateBoundingSphere();
 	//DWORD t3=ELTimer_GetMSec();
 	TransformProcess();
 	//DWORD t4=ELTimer_GetMSec();
@@ -82,16 +81,31 @@ void CActorInstance::TEMP_Update()
 
 void CActorInstance::OnUpdate()
 {
+	__Update(true);
+}
+
+void CActorInstance::__Update(bool bUpdateLODLevel)
+{
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t1=ELTimer_GetMSec();
 #endif
 	if (!IsParalysis())
-		CGraphicThingInstance::OnUpdate();
+	{
+		if (bUpdateLODLevel)
+			UpdateLODLevel();
+
+		UpdateTime();
+	}
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t2=ELTimer_GetMSec();
 #endif
 
 	UpdateAttachingInstances();
+
+#ifdef FIX_SHAMAN_SKILL
+	if (__IsInSplashTime())
+		UpdateSplashArea();
+#endif
 
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t3=ELTimer_GetMSec();
@@ -541,6 +555,14 @@ void CActorInstance::Revive()
 	m_isParalysis = FALSE;
 	m_isFaint = FALSE;
 	m_isRealDead = FALSE;
+
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+	// A revived/reused actor must return to the normal render path.
+	m_isDissolving = false;
+	m_fDissolveStartTime = 0.0f;
+	m_fDissolveDuration = 2.0f;
+#endif
+
 	m_isStun = FALSE;
 	m_isWalking = FALSE;
 	m_isMain = FALSE;
@@ -904,6 +926,12 @@ void CActorInstance::__InitializeStateData()
 	m_fAlphaValue = 0.0f;
 	m_AddColor = D3DXCOLOR(0.0f, 0.0f, 0.0f, 1.0f);
 
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+	m_isDissolving = false;
+	m_fDissolveStartTime = 0.0f;
+	m_fDissolveDuration = 2.0f;
+#endif
+
 	m_dwMtrlColor=0xffffffff;
 	m_dwMtrlAlpha=0xff000000;
 
@@ -933,6 +961,45 @@ void CActorInstance::__InitializeMotionData()
 
 	__ClearCombo();
 }
+
+#ifdef FIX_SHAMAN_SKILL
+void CActorInstance::UpdateSplashArea()
+{
+const CRaceMotionData::TMotionAttackingEventData* c_pAttackingData =
+m_kSplashArea.c_pAttackingEvent;
+
+if (!c_pAttackingData)
+    return;
+
+if (m_kSplashArea.SphereInstanceVector.size() !=
+    c_pAttackingData->CollisionData.SphereDataVector.size())
+    return;
+
+float fRadian = D3DXToRadian(270.0f + 360.0f - GetRotation());
+
+for (DWORD i = 0; i < c_pAttackingData->CollisionData.SphereDataVector.size(); ++i)
+{
+    const TSphereData& c_rSphereData =
+        c_pAttackingData->CollisionData.SphereDataVector[i].GetAttribute();
+
+    CDynamicSphereInstance& rSphereInstance =
+        m_kSplashArea.SphereInstanceVector[i];
+
+    rSphereInstance.v3Position.x =
+        m_x + c_rSphereData.v3Position.x * sinf(fRadian) +
+        c_rSphereData.v3Position.y * cosf(fRadian);
+
+    rSphereInstance.v3Position.y =
+        m_y + c_rSphereData.v3Position.x * cosf(fRadian) -
+        c_rSphereData.v3Position.y * sinf(fRadian);
+
+    rSphereInstance.v3Position.z =
+        m_z + c_rSphereData.v3Position.z;
+}
+
+}
+#endif
+
 
 void CActorInstance::__Initialize()
 {

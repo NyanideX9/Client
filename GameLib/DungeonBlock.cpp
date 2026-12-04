@@ -14,7 +14,11 @@ class CDungeonModelInstance : public CGrannyModelInstance
 			if (IsEmpty())
 				return;
 
+#ifdef DIRECTX9
+			STATEMANAGER.SetFVF(ms_pnt2VS);
+#else
 			STATEMANAGER.SetVertexShader(ms_pnt2VS);
+#endif
 			LPDIRECT3DVERTEXBUFFER8 lpd3dRigidPNTVtxBuf = m_pModel->GetPNTD3DVertexBuffer();
 			if (lpd3dRigidPNTVtxBuf)
 			{
@@ -36,7 +40,11 @@ class CDungeonModelInstance : public CGrannyModelInstance
 			STATEMANAGER.SaveRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
 			STATEMANAGER.SaveRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
 
+#ifdef DIRECTX9
+			STATEMANAGER.SetFVF(ms_pnt2VS);
+#else
 			STATEMANAGER.SetVertexShader(ms_pnt2VS);
+#endif
 			LPDIRECT3DVERTEXBUFFER8 lpd3dRigidPNTVtxBuf = m_pModel->GetPNTD3DVertexBuffer();
 			if (lpd3dRigidPNTVtxBuf)
 			{
@@ -225,8 +233,13 @@ bool CDungeonBlock::Load(const char * c_szFileName)
 		m_kDeformableVertexBuffer.Create(
 			dwVertexCount,
 			D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1,
+		#ifdef DIRECTX9EX
+			D3DUSAGE_DYNAMIC, 
+			D3DPOOL_DEFAULT);
+		#else
 			D3DUSAGE_WRITEONLY,
 			D3DPOOL_MANAGED);
+		#endif
 		m_ModelInstanceContainer.push_back(pModelInstance);
 	}
 

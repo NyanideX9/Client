@@ -30,6 +30,10 @@ class CInputKeyboard : public CInputDevice
 		void			KeyDown(int iIndex);
 		void			KeyUp(int iIndex);
 
+#ifdef KEYBOARD_LOADING_FIX
+		void            ToggleUsedKeyboard(bool enable);
+#endif
+
 	protected:
 		virtual void	OnKeyDown(int iIndex) = 0;
 		virtual void	OnKeyUp(int iIndex) = 0;
@@ -38,5 +42,8 @@ class CInputKeyboard : public CInputDevice
 		static LPDIRECTINPUTDEVICE8	ms_lpKeyboard;
 		static bool					ms_bPressedKey[256];
 		static char					ms_diks[256];
+#ifdef KEYBOARD_LOADING_FIX
+		bool						ms_bKeyboardEnabled;
+#endif
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

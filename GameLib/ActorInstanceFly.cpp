@@ -15,6 +15,13 @@ D3DXVECTOR3 CActorInstance::OnGetFlyTargetPosition()
 	}
 
 	D3DXVec3TransformCoord(&v3Center, &v3Center, &GetTransform());
+
+#ifdef natek_fix38
+	if (__IsMountingHorse())
+	{
+		v3Center.z += 110.0f;
+	}
+#endif
 	return v3Center;
 }
 

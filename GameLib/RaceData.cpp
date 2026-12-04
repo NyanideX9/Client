@@ -133,9 +133,7 @@ BOOL CRaceData::GetMotionKey(WORD wMotionModeIndex, WORD wMotionIndex, MOTION_KE
 			case CRaceMotionData::MODE_HORSE_FAN:
 			case CRaceMotionData::MODE_HORSE_BELL:
 			case CRaceMotionData::MODE_HORSE_BOW:
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			case CRaceMotionData::MODE_HORSE_CLAW:
-#endif
+
 				wGeneralMode=CRaceMotionData::MODE_HORSE;
 				break;
 
@@ -292,7 +290,10 @@ void CRaceData::RegisterMotionMode(WORD wMotionModeIndex)
 {
 	TMotionModeData * pMotionModeData = ms_MotionModeDataPool.Alloc();
 	pMotionModeData->wMotionModeIndex = wMotionModeIndex;
+
+#ifndef LOADING_PERFORMANCE_IMPROVEMENTS
 	pMotionModeData->MotionVectorMap.clear();
+#endif
 	m_pMotionModeDataMap.insert(TMotionModeDataMap::value_type(wMotionModeIndex, pMotionModeData));
 }
 

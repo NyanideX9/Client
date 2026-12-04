@@ -33,6 +33,10 @@ class CEterPackManager : public CSingleton<CEterPackManager>
 		void SetRelativePathMode();
 
 		void LoadStaticCache(const char* c_szFileName);
+#ifdef ENABLE_FAST_WARP
+		bool StoreTransientCache(const char* c_szFileName, BYTE* pData, DWORD dwSize);
+		void ClearTransientCache();
+#endif
 
 		void SetSearchMode(bool bPackFirst);
 		int GetSearchMode();
@@ -89,6 +93,9 @@ class CEterPackManager : public CSingleton<CEterPackManager>
 		TEterPackMap			m_DirPackMap;
 
 		boost::unordered_map<DWORD, SCache> m_kMap_dwNameKey_kCache;
+#ifdef ENABLE_FAST_WARP
+		std::vector<DWORD> m_vecTransientCacheKeys;
+#endif
 
 		CRITICAL_SECTION		m_csFinder;
 };

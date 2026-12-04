@@ -85,6 +85,10 @@ LRESULT CPythonApplication::WindowProcedure(HWND hWnd, UINT uiMsg, WPARAM wParam
 					{
 						__MinimizeFullScreenWindow(hWnd, m_dwWidth, m_dwHeight);
 					}
+#ifdef natek_fix03
+						OnMouseMiddleButtonUp(0, 0);
+#endif
+
 				}
 			}
 			break;
@@ -208,9 +212,17 @@ LRESULT CPythonApplication::WindowProcedure(HWND hWnd, UINT uiMsg, WPARAM wParam
 						RECT rcWnd;
 						GetClientRect(&rcWnd);
 
-						UINT uWidth=rcWnd.right-rcWnd.left;
-						UINT uHeight=rcWnd.bottom-rcWnd.left;
+						UINT uWidth = rcWnd.right - rcWnd.left;
+						UINT uHeight = rcWnd.bottom - rcWnd.top;
+#ifdef ENABLE_WINDOW_RESIZE
+						if (!m_isResizing)
+						{
+							if (m_grpDevice.ResizeBackBuffer(uWidth, uHeight))
+								OnSizeChange(uWidth, uHeight);
+						}
+#else
 						m_grpDevice.ResizeBackBuffer(uWidth, uHeight);
+#endif
 					}
 					break;
 			}
@@ -220,21 +232,60 @@ LRESULT CPythonApplication::WindowProcedure(HWND hWnd, UINT uiMsg, WPARAM wParam
 			else
 				m_isMinimizedWnd=false;
 
+#ifndef ENABLE_WINDOW_RESIZE
 			OnSizeChange(short(LOWORD(lParam)), short(HIWORD(lParam)));
+#endif
 
 			break;
 
+		case WM_ENTERSIZEMOVE:
+#ifdef ENABLE_WINDOW_RESIZE
+			m_isResizing = true;
+#endif
+#ifdef FIX_FREEZE_GAME
+			BeginFutureLoop();
+#endif
+			break;
+
 		case WM_EXITSIZEMOVE:
+#ifdef FIX_FREEZE_GAME
+			EndFutureLoop();
+#endif
 			{
 				RECT rcWnd;
 				GetClientRect(&rcWnd);
 
-				UINT uWidth=rcWnd.right-rcWnd.left;
-				UINT uHeight=rcWnd.bottom-rcWnd.left;
+				UINT uWidth = rcWnd.right - rcWnd.left;
+				UINT uHeight = rcWnd.bottom - rcWnd.top;
+#ifdef ENABLE_WINDOW_RESIZE
+				m_isResizing = false;
+				if (m_grpDevice.ResizeBackBuffer(uWidth, uHeight))
+					OnSizeChange(uWidth, uHeight);
+#else
 				m_grpDevice.ResizeBackBuffer(uWidth, uHeight);
 				OnSizeChange(short(LOWORD(lParam)), short(HIWORD(lParam)));
+#endif
 			}
 			break;
+
+#ifdef ENABLE_WINDOW_RESIZE
+		case WM_GETMINMAXINFO:
+			{
+				MINMAXINFO* pMinMaxInfo = (MINMAXINFO*)lParam;
+				if (pMinMaxInfo)
+				{
+					RECT rcMinWindow = { 0, 0, 800, 600 };
+					AdjustWindowRectEx(&rcMinWindow,
+						GetWindowLong(hWnd, GWL_STYLE),
+						GetMenu(hWnd) != NULL,
+						GetWindowLong(hWnd, GWL_EXSTYLE));
+
+					pMinMaxInfo->ptMinTrackSize.x = rcMinWindow.right - rcMinWindow.left;
+					pMinMaxInfo->ptMinTrackSize.y = rcMinWindow.bottom - rcMinWindow.top;
+				}
+				return 0;
+			}
+#endif
 
 		case WM_SYSKEYDOWN:
 			switch (LOWORD(wParam))
@@ -256,7 +307,11 @@ LRESULT CPythonApplication::WindowProcedure(HWND hWnd, UINT uiMsg, WPARAM wParam
 			break;
 
 		case WM_SETCURSOR:
+#ifdef ENABLE_WINDOW_RESIZE
+			if (LOWORD(lParam) == HTCLIENT && IsActive())
+#else
 			if (IsActive())
+#endif
 			{
 				if (m_bCursorVisible && CURSOR_MODE_HARDWARE == m_iCursorMode)
 				{

@@ -236,9 +236,11 @@
     <ClInclude Include="Singleton.h" />
     <ClInclude Include="StdAfx.h" />
     <ClInclude Include="Stl.h" />
+    <ClInclude Include="StepTimer.h" />
     <ClInclude Include="tea.h" />
     <ClInclude Include="TempFile.h" />
     <ClInclude Include="Timer.h" />
+    <ClInclude Include="TeleportTiming.h" />
     <ClInclude Include="Utils.h" />
     <ClInclude Include="vk.h" />
   </ItemGroup>

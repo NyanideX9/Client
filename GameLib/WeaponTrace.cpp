@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterLib/ResourceManager.h"
 #include "../eterLib/StateManager.h"
 
@@ -26,8 +29,14 @@ CWeaponTrace* CWeaponTrace::New()
 
 void CWeaponTrace::Update(float fReachScale)
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	const float now = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+	float fElapsedTime = now - m_fLastUpdate;
+	m_fLastUpdate = now;
+#else
 	float fElapsedTime = CTimer::Instance().GetCurrentSecond() - m_fLastUpdate;
 	m_fLastUpdate = CTimer::Instance().GetCurrentSecond();
+#endif
 
 	if (!m_pInstance)
 		return;
@@ -292,7 +301,11 @@ void CWeaponTrace::Render()
 	D3DXMatrixIdentity(&matWorld);
 
 	STATEMANAGER.SaveTransform(D3DTS_WORLD, &matWorld);
+#ifdef DIRECTX9
+	STATEMANAGER.SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#else
 	STATEMANAGER.SaveVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#endif
 	STATEMANAGER.SaveRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 
 	STATEMANAGER.SaveRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
@@ -459,7 +472,11 @@ void CWeaponTrace::Initialize()
 
 	m_iBoneIndex = 0;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	m_fLastUpdate = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+#else
 	m_fLastUpdate = CTimer::Instance().GetCurrentSecond();
+#endif
 	///////////////////////////////////////////////////////////////////////
 
 	//const int c_iSplineCount = 8;

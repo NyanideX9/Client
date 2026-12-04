@@ -1,6 +1,9 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterLib/GrpMath.h"
-
+#include "../UserInterface/Locale_inc.h"
 #include "ActorInstance.h"
 
 void CActorInstance::__InitializeCollisionData()
@@ -133,7 +136,15 @@ void CActorInstance::UpdateAdvancingPointInstance()
 				continue;
 			}
 
+#if defined(__BL_HIT__)
+			D3DXMATRIX* pMatBone = (D3DXMATRIX*)pModelInstance->GetBoneMatrixPointer(rInstance.dwBoneIndex);
+			matCenter = *(D3DXMATRIX*)pModelInstance->GetCompositeBoneMatrixPointer(rInstance.dwBoneIndex);
+			matCenter._41 = pMatBone->_41;
+			matCenter._42 = pMatBone->_42;
+			matCenter._43 = pMatBone->_43;
+#else
 			matCenter = *(D3DXMATRIX *)pModelInstance->GetBoneMatrixPointer(rInstance.dwBoneIndex);
+#endif
 			matCenter *= m_worldMatrix;
 		}
 		else
@@ -356,7 +367,11 @@ BOOL CActorInstance::__NormalAttackProcess(CActorInstance & rVictim)
 		}
 
 		NRaceData::THitTimePositionMap::const_iterator range_start, range_end;
+#ifdef ENABLE_STEPTIMER_FPS
+		range_start = c_rHitData.mapHitPosition.lower_bound(motiontime - static_cast<float>(DX::StepTimer::instance().GetElapsedSeconds()));
+#else
 		range_start = c_rHitData.mapHitPosition.lower_bound(motiontime-CTimer::Instance().GetElapsedSecond());
+#endif
 		range_end = c_rHitData.mapHitPosition.upper_bound(motiontime);
 		float c = cosf(D3DXToRadian(GetRotation()));
 		float s = sinf(D3DXToRadian(GetRotation()));
@@ -556,6 +571,20 @@ BOOL CActorInstance::TestActorCollision(CActorInstance & rVictim)
 {
 	if (rVictim.IsDead())
 		return FALSE;
+
+#ifdef REMOVE_COLLISIONS_REMASTERED
+	if (m_pkHorse)
+		{
+			if (rVictim.IsEnemy() || rVictim.IsPoly() || rVictim.GetActorType() == TYPE_NPC)
+			{
+				return FALSE;
+			}
+			else if (!IsMoving())
+			{
+				return TRUE;
+			}
+		}
+#endif
 
 #ifdef ENABLE_NPC_WITHOUT_COLLISIONS
 	if (rVictim.IsNPC())

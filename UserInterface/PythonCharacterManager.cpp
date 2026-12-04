@@ -6,6 +6,67 @@
 #include "packet.h"
 
 #include "../eterLib/Camera.h"
+#include "../eterLib/GrpScreen.h"
+
+#ifdef ENABLE_EFFECT_LIMIT
+#include "../EffectLib/EffectManager.h"
+#endif
+
+#ifdef ENABLE_GPU_SKINNING
+#include "../EterGrnLib/ModelShader.h"
+#endif
+
+int CPythonCharacterManager::ms_iCulledCount = 0;
+int CPythonCharacterManager::ms_iRenderedCount = 0;
+#ifdef ENABLE_FRUSTUM_CULLING
+int CPythonCharacterManager::ms_iTotalCount = 0;
+#endif
+
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+int CPythonCharacterManager::ms_iRenderLimit = CHAR_RENDER_LIMIT_DEFAULT;
+int CPythonCharacterManager::ms_iSkippedByLimit = 0;
+const float CPythonCharacterManager::kDeadActorMaxDistance = 3000.0f;
+const size_t CPythonCharacterManager::kDeadActorMaxRender = 32;
+#endif
+
+#ifdef ENABLE_RENDER_MODE_GROUPING
+int CPythonCharacterManager::ms_iRenderModeNormal = 0;
+int CPythonCharacterManager::ms_iRenderModeBlend = 0;
+int CPythonCharacterManager::ms_iRenderModeAdd = 0;
+int CPythonCharacterManager::ms_iRenderModeModulate = 0;
+#endif
+
+#ifdef ENABLE_UPDATE_CULLING
+int CPythonCharacterManager::ms_iUpdateSkipped = 0;
+int CPythonCharacterManager::ms_iUpdateFull = 0;
+int CPythonCharacterManager::ms_iUpdateReduced = 0;
+#endif
+#if defined(ENABLE_UPDATE_CULLING) || defined(ENABLE_DEFORM_CULLING) || defined(ENABLE_ANIMATION_LOD) || defined(ENABLE_SHADOW_RENDER_LIMIT)
+DWORD CPythonCharacterManager::ms_dwFrameCounter = 0;
+#endif
+
+#ifdef ENABLE_DEFORM_CULLING
+int CPythonCharacterManager::ms_iDeformSkipped = 0;
+int CPythonCharacterManager::ms_iDeformRendered = 0;
+#endif
+
+void CPythonCharacterManager::ResetCullingStats()
+{
+	ms_iCulledCount = 0;
+	ms_iRenderedCount = 0;
+#ifdef ENABLE_FRUSTUM_CULLING
+	ms_iTotalCount = 0;
+#endif
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+	ms_iSkippedByLimit = 0;
+#endif
+#ifdef ENABLE_RENDER_MODE_GROUPING
+	ms_iRenderModeNormal = 0;
+	ms_iRenderModeBlend = 0;
+	ms_iRenderModeAdd = 0;
+	ms_iRenderModeModulate = 0;
+#endif
+}
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 // Frame Process
@@ -93,6 +154,26 @@ void CPythonCharacterManager::ChangeGVG(DWORD dwSrcGuildID, DWORD dwDstGuildID)
 	}
 }
 
+#ifdef ENABLE_AREA_OPTIMIZATION
+void CPythonCharacterManager::RefreshAllCharacterHeights()
+{
+	const float fNudgeEpsilon = 0.01f;
+	CPythonBackground& rkBg = CPythonBackground::Instance();
+	for (auto itor = m_kAliveInstMap.begin(); itor != m_kAliveInstMap.end(); ++itor)
+	{
+		CInstanceBase* pInstance = itor->second;
+		TPixelPosition kPPos;
+		pInstance->NEW_GetPixelPosition(&kPPos);
+		kPPos.z = rkBg.GetHeight(kPPos.x, kPPos.y);
+		pInstance->NEW_SetPixelPosition(kPPos);
+		kPPos.x += fNudgeEpsilon;
+		pInstance->NEW_SetPixelPosition(kPPos);
+		kPPos.x -= fNudgeEpsilon;
+		pInstance->NEW_SetPixelPosition(kPPos);
+	}
+}
+#endif
+
 void CPythonCharacterManager::ClearMainInstance()
 {
 	m_pkInstMain=NULL;
@@ -151,11 +232,21 @@ void CPythonCharacterManager::Update()
 #endif
 	CInstanceBase::ResetPerformanceCounter();
 
+
 	CInstanceBase* pkInstMain=GetMainInstancePtr();
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t2=timeGetTime();
 	DWORD dwDeadInstCount=0;
 	DWORD dwForceVisibleInstCount=0;
+#endif
+
+#if defined(ENABLE_UPDATE_CULLING) || defined(ENABLE_DEFORM_CULLING) || defined(ENABLE_ANIMATION_LOD) || defined(ENABLE_SHADOW_RENDER_LIMIT)
+	++ms_dwFrameCounter;
+#endif
+#ifdef ENABLE_UPDATE_CULLING
+	ms_iUpdateSkipped = 0;
+	ms_iUpdateFull = 0;
+	ms_iUpdateReduced = 0;
 #endif
 
 	TCharacterInstanceMap::iterator i=m_kAliveInstMap.begin();
@@ -164,7 +255,23 @@ void CPythonCharacterManager::Update()
 		TCharacterInstanceMap::iterator c=i++;
 
 		CInstanceBase* pkInstEach=c->second;
+		float fDistance = 0.0f;
+		if (pkInstMain && pkInstEach != pkInstMain)
+		{
+			fDistance = pkInstEach->NEW_GetDistanceFromDestInstance(*pkInstMain);
+			pkInstEach->m_fCachedDistanceFromMain = fDistance;
+#if defined(ENABLE_UPDATE_CULLING) || defined(ENABLE_DEFORM_CULLING) || defined(ENABLE_ANIMATION_LOD) || defined(ENABLE_SHADOW_RENDER_LIMIT)
+			pkInstEach->m_dwCachedDistanceFrame = ms_dwFrameCounter;
+#endif
+		}
+
 		pkInstEach->Update();
+
+#if defined(ENABLE_UPDATE_CULLING) || defined(ENABLE_DEFORM_CULLING)
+		CActorInstance& rkActorBlend = pkInstEach->GetGraphicThingInstanceRef();
+		if (rkActorBlend.IsAlphaBlendOverdue())
+			rkActorBlend.CompleteAlphaBlend();
+#endif
 
 		if (pkInstMain)
 		{
@@ -176,8 +283,7 @@ void CPythonCharacterManager::Update()
 			}
 #endif
 
-			int nDistance = int(pkInstEach->NEW_GetDistanceFromDestInstance(*pkInstMain));
-			if (nDistance > CHAR_STAGE_VIEW_BOUND + 10)
+			if ((int)fDistance > CHAR_STAGE_VIEW_BOUND + 10)
 			{
 				__DeleteBlendOutInstance(pkInstEach);
 				m_kAliveInstMap.erase(c);
@@ -301,7 +407,52 @@ void CPythonCharacterManager::UpdateTransform()
 		for (TCharacterInstanceMap::iterator itor = m_kAliveInstMap.begin(); itor != m_kAliveInstMap.end(); ++itor)
 		{
 			CInstanceBase * pInstance = itor->second;
-			pInstance->Transform();
+			bool bUpdateLODLevel = true;
+
+#ifdef ENABLE_UPDATE_CULLING
+			if (pMainInstance && pInstance != pMainInstance)
+			{
+				const float fDistance = pInstance->m_dwCachedDistanceFrame == ms_dwFrameCounter
+					? pInstance->m_fCachedDistanceFromMain
+					: pInstance->NEW_GetDistanceFromDestInstance(*pMainInstance);
+				const DWORD dwVID = pInstance->GetVirtualID();
+
+				if (fDistance > UPDATE_CULLING_DISTANCE_FAR)
+				{
+					if ((ms_dwFrameCounter % UPDATE_CULLING_FRAME_SKIP_FAR) != (dwVID % UPDATE_CULLING_FRAME_SKIP_FAR))
+					{
+						bUpdateLODLevel = false;
+						++ms_iUpdateSkipped;
+					}
+					else
+					{
+						++ms_iUpdateReduced;
+					}
+				}
+				else if (fDistance > UPDATE_CULLING_DISTANCE_MID)
+				{
+					if ((ms_dwFrameCounter % UPDATE_CULLING_FRAME_SKIP_MID) != (dwVID % UPDATE_CULLING_FRAME_SKIP_MID))
+					{
+						bUpdateLODLevel = false;
+						++ms_iUpdateSkipped;
+					}
+					else
+					{
+						++ms_iUpdateReduced;
+					}
+				}
+				else
+				{
+					++ms_iUpdateFull;
+				}
+			}
+			else
+			{
+				++ms_iUpdateFull;
+			}
+#endif
+
+			pInstance->Transform(bUpdateLODLevel);
 		}
 	}
 
@@ -368,8 +519,64 @@ struct FCharacterManagerCharacterInstanceListDeform
 
 void CPythonCharacterManager::Deform()
 {
+#ifdef ENABLE_DEFORM_CULLING
+	ms_iDeformSkipped = 0;
+	ms_iDeformRendered = 0;
+
+	CInstanceBase* pkInstMain = GetMainInstancePtr();
+	for (TCharacterInstanceMap::iterator itor = m_kAliveInstMap.begin(); itor != m_kAliveInstMap.end(); ++itor)
+	{
+		CInstanceBase* pkInst = itor->second;
+
+		if (pkInst == pkInstMain)
+		{
+			pkInst->Deform();
+			++ms_iDeformRendered;
+			continue;
+		}
+
+		if (pkInstMain)
+		{
+			float fDistance = pkInst->m_dwCachedDistanceFrame == ms_dwFrameCounter
+				? pkInst->m_fCachedDistanceFromMain
+				: pkInst->NEW_GetDistanceFromDestInstance(*pkInstMain);
+
+			if (fDistance > UPDATE_CULLING_DISTANCE_FAR)
+			{
+				++ms_iDeformSkipped;
+				continue;
+			}
+
+#ifdef ENABLE_ANIMATION_LOD
+			DWORD dwVID = pkInst->GetVirtualID();
+			if (fDistance > ANIMATION_LOD_DISTANCE_MID)
+			{
+				if ((ms_dwFrameCounter % ANIMATION_LOD_SKIP_FRAMES_FAR) != (dwVID % ANIMATION_LOD_SKIP_FRAMES_FAR))
+				{
+					++ms_iDeformSkipped;
+					continue;
+				}
+			}
+			else if (fDistance > ANIMATION_LOD_DISTANCE_HIGH)
+			{
+				if ((ms_dwFrameCounter % ANIMATION_LOD_SKIP_FRAMES_MID) != (dwVID % ANIMATION_LOD_SKIP_FRAMES_MID))
+				{
+					++ms_iDeformSkipped;
+					continue;
+				}
+			}
+#endif
+		}
+
+		pkInst->Deform();
+		++ms_iDeformRendered;
+	}
+
+	std::for_each(m_kDeadInstList.begin(), m_kDeadInstList.end(), FCharacterManagerCharacterInstanceListDeform());
+#else
 	std::for_each(m_kAliveInstMap.begin(), m_kAliveInstMap.end(), FCharacterManagerCharacterInstanceDeform());
 	std::for_each(m_kDeadInstList.begin(), m_kDeadInstList.end(), FCharacterManagerCharacterInstanceListDeform());
+#endif
 }
 
 bool CPythonCharacterManager::OLD_GetPickedInstanceVID(DWORD* pdwPickedActorID)
@@ -417,8 +624,65 @@ bool CPythonCharacterManager::IsDeadVID(DWORD dwVID)
 
 struct LessCharacterInstancePtrRenderOrder
 {
+#if defined(ENABLE_REDUCE_OVERDRAW_PERFORMANCE) || defined(ENABLE_CHAR_RENDER_LIMIT)
+	LessCharacterInstancePtrRenderOrder()
+		: m_bUseCameraDistance(false),
+		  m_bSortAlphaBackToFront(false)
+	{
+	}
+
+	bool m_bUseCameraDistance;
+	bool m_bSortAlphaBackToFront;
+	D3DXVECTOR3 v3CameraPosition;
+#endif
+
 	bool operator() (CInstanceBase* pkLeft, CInstanceBase* pkRight)
 	{
+#if defined(ENABLE_REDUCE_OVERDRAW_PERFORMANCE) || defined(ENABLE_CHAR_RENDER_LIMIT)
+		if (m_bUseCameraDistance)
+		{
+			D3DXVECTOR3 v3Left, v3Right;
+			pkLeft->NEW_GetPixelPosition(&v3Left);
+			pkRight->NEW_GetPixelPosition(&v3Right);
+
+			v3Left.y *= -1.0f;
+			v3Right.y *= -1.0f;
+
+			const D3DXVECTOR3 v3LeftDiff = v3Left - v3CameraPosition;
+			const D3DXVECTOR3 v3RightDiff = v3Right - v3CameraPosition;
+			const float fLeftDistance = D3DXVec3Dot(&v3LeftDiff, &v3LeftDiff);
+			const float fRightDistance = D3DXVec3Dot(&v3RightDiff, &v3RightDiff);
+
+			if (m_bSortAlphaBackToFront)
+			{
+				const bool bLeftAlpha = pkLeft->GetGraphicThingInstanceRef().GetAlphaValue() < 1.0f;
+				const bool bRightAlpha = pkRight->GetGraphicThingInstanceRef().GetAlphaValue() < 1.0f;
+
+				if (bLeftAlpha != bRightAlpha)
+					return !bLeftAlpha;
+
+				if (bLeftAlpha)
+				{
+					if (fLeftDistance > fRightDistance)
+						return true;
+					if (fLeftDistance < fRightDistance)
+						return false;
+				}
+				else
+				{
+					if (fLeftDistance < fRightDistance)
+						return true;
+					if (fLeftDistance > fRightDistance)
+						return false;
+				}
+
+				return pkLeft->LessRenderOrder(pkRight);
+			}
+
+			return fLeftDistance < fRightDistance;
+		}
+#endif
+
 		return pkLeft->LessRenderOrder(pkRight);
 	}
 };
@@ -435,6 +699,7 @@ struct FCharacterInstanceRender
 {
 	inline void operator () (CInstanceBase * pInstance)
 	{
+
 		pInstance->Render();
 	}
 };
@@ -442,23 +707,168 @@ struct FCharacterInstanceRenderTrace
 {
 	inline void operator () (CInstanceBase * pInstance)
 	{
+
 		pInstance->RenderTrace();
 	}
 };
 
 void CPythonCharacterManager::__RenderSortedAliveActorList()
 {
+	ResetCullingStats();
+
+	CInstanceBase* pkInstMain = GetMainInstancePtr();
+	if (pkInstMain)
+	{
+#ifdef ENABLE_EFFECT_LIMIT
+		const D3DXVECTOR3& v3PlayerPos = pkInstMain->GetGraphicThingInstanceRef().GetPosition();
+		CEffectManager::SetMainPlayerPosition(v3PlayerPos);
+#endif
+	}
+
 	static std::vector<CInstanceBase*> s_kVct_pkInstAliveSort;
 	s_kVct_pkInstAliveSort.clear();
+
+#if defined(ENABLE_REDUCE_OVERDRAW_PERFORMANCE) || defined(ENABLE_CHAR_RENDER_LIMIT)
+	CCamera* pCamera = CCameraManager::Instance().GetCurrentCamera();
+#ifdef ENABLE_REDUCE_OVERDRAW_PERFORMANCE
+	if (!pCamera)
+		return;
+#endif
+#endif
 
 	TCharacterInstanceMap& rkMap_pkInstAlive=m_kAliveInstMap;
 	TCharacterInstanceMap::iterator i;
 	for (i=rkMap_pkInstAlive.begin(); i!=rkMap_pkInstAlive.end(); ++i)
 		s_kVct_pkInstAliveSort.push_back(i->second);
 
+#if defined(ENABLE_REDUCE_OVERDRAW_PERFORMANCE) || defined(ENABLE_CHAR_RENDER_LIMIT)
+	if (pCamera)
+	{
+		LessCharacterInstancePtrRenderOrder fSortFunc;
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+		fSortFunc.m_bUseCameraDistance = ms_iRenderLimit > 0;
+#endif
+#ifdef ENABLE_REDUCE_OVERDRAW_PERFORMANCE
+		fSortFunc.m_bUseCameraDistance = true;
+		fSortFunc.m_bSortAlphaBackToFront = true;
+#endif
+		fSortFunc.v3CameraPosition = pCamera->GetEye();
+		std::sort(s_kVct_pkInstAliveSort.begin(), s_kVct_pkInstAliveSort.end(), fSortFunc);
+	}
+	else
+	{
+		std::sort(s_kVct_pkInstAliveSort.begin(), s_kVct_pkInstAliveSort.end(), LessCharacterInstancePtrRenderOrder());
+	}
+#else
 	std::sort(s_kVct_pkInstAliveSort.begin(), s_kVct_pkInstAliveSort.end(), LessCharacterInstancePtrRenderOrder());
-	std::for_each(s_kVct_pkInstAliveSort.begin(), s_kVct_pkInstAliveSort.end(), FCharacterInstanceRender());
-	std::for_each(s_kVct_pkInstAliveSort.begin(), s_kVct_pkInstAliveSort.end(), FCharacterInstanceRenderTrace());
+#endif
+
+#ifdef ENABLE_RENDER_MODE_GROUPING
+	static std::vector<CInstanceBase*> s_kVct_pkInstNormal;
+	static std::vector<CInstanceBase*> s_kVct_pkInstBlend;
+	static std::vector<CInstanceBase*> s_kVct_pkInstAdd;
+	static std::vector<CInstanceBase*> s_kVct_pkInstModulate;
+	s_kVct_pkInstNormal.clear();
+	s_kVct_pkInstBlend.clear();
+	s_kVct_pkInstAdd.clear();
+	s_kVct_pkInstModulate.clear();
+#endif
+
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+	int iLimitedRenderCount = 0;
+#endif
+
+#ifdef ENABLE_GPU_SKINNING
+	MODELSHADER.BeginBatch();
+#endif
+
+	for (std::vector<CInstanceBase*>::iterator it = s_kVct_pkInstAliveSort.begin(); it != s_kVct_pkInstAliveSort.end(); ++it)
+	{
+		CInstanceBase* pInstance = *it;
+
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+		const bool bIsImportant = (pInstance == pkInstMain) || pInstance->IsPC();
+		if (!bIsImportant && ms_iRenderLimit > 0 && iLimitedRenderCount >= ms_iRenderLimit)
+		{
+			++ms_iSkippedByLimit;
+			continue;
+		}
+#endif
+
+#ifdef ENABLE_FRUSTUM_CULLING
+		if (pkInstMain)
+		{
+			++ms_iTotalCount;
+
+			D3DXVECTOR3 v3Center;
+			float fRadius = 0.0f;
+			if (pInstance->GetGraphicThingInstanceRef().GetBoundingSphere(v3Center, fRadius) &&
+				CScreen::GetFrustum().ViewVolumeTest(Vector3d(v3Center.x, v3Center.y, v3Center.z), fRadius) == VS_OUTSIDE)
+			{
+				++ms_iCulledCount;
+				continue;
+			}
+		}
+#endif
+
+		++ms_iRenderedCount;
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+		if (!bIsImportant)
+			++iLimitedRenderCount;
+#endif
+
+#ifdef ENABLE_RENDER_MODE_GROUPING
+		switch (pInstance->GetGraphicThingInstanceRef().GetRenderMode())
+		{
+			case CActorInstance::RENDER_MODE_BLEND:
+				s_kVct_pkInstBlend.push_back(pInstance);
+				break;
+			case CActorInstance::RENDER_MODE_ADD:
+				s_kVct_pkInstAdd.push_back(pInstance);
+				break;
+			case CActorInstance::RENDER_MODE_MODULATE:
+				s_kVct_pkInstModulate.push_back(pInstance);
+				break;
+			default:
+				s_kVct_pkInstNormal.push_back(pInstance);
+				break;
+		}
+#else
+		pInstance->Render();
+		pInstance->RenderTrace();
+#endif
+	}
+#ifdef ENABLE_RENDER_MODE_GROUPING
+	for (std::vector<CInstanceBase*>::iterator it = s_kVct_pkInstNormal.begin(); it != s_kVct_pkInstNormal.end(); ++it)
+	{
+		(*it)->Render();
+		(*it)->RenderTrace();
+	}
+	for (std::vector<CInstanceBase*>::iterator it = s_kVct_pkInstBlend.begin(); it != s_kVct_pkInstBlend.end(); ++it)
+	{
+		(*it)->Render();
+		(*it)->RenderTrace();
+	}
+	for (std::vector<CInstanceBase*>::iterator it = s_kVct_pkInstAdd.begin(); it != s_kVct_pkInstAdd.end(); ++it)
+	{
+		(*it)->Render();
+		(*it)->RenderTrace();
+	}
+	for (std::vector<CInstanceBase*>::iterator it = s_kVct_pkInstModulate.begin(); it != s_kVct_pkInstModulate.end(); ++it)
+	{
+		(*it)->Render();
+		(*it)->RenderTrace();
+	}
+
+	ms_iRenderModeNormal = (int)s_kVct_pkInstNormal.size();
+	ms_iRenderModeBlend = (int)s_kVct_pkInstBlend.size();
+	ms_iRenderModeAdd = (int)s_kVct_pkInstAdd.size();
+	ms_iRenderModeModulate = (int)s_kVct_pkInstModulate.size();
+#endif
+
+#ifdef ENABLE_GPU_SKINNING
+	MODELSHADER.EndBatch();
+#endif
 }
 
 void CPythonCharacterManager::__RenderSortedDeadActorList()
@@ -466,17 +876,68 @@ void CPythonCharacterManager::__RenderSortedDeadActorList()
 	static std::vector<CInstanceBase*> s_kVct_pkInstDeadSort;
 	s_kVct_pkInstDeadSort.clear();
 
+#if defined(ENABLE_REDUCE_OVERDRAW_PERFORMANCE) || defined(ENABLE_CHAR_RENDER_LIMIT)
+	CCamera* pCamera = CCameraManager::Instance().GetCurrentCamera();
+#ifdef ENABLE_REDUCE_OVERDRAW_PERFORMANCE
+	if (!pCamera)
+		return;
+#endif
+#endif
+
 	TCharacterInstanceList& rkLst_pkInstDead=m_kDeadInstList;
 	TCharacterInstanceList::iterator i;
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+	if (pCamera)
+	{
+		const D3DXVECTOR3 v3Eye = pCamera->GetEye();
+		const float fMaxSq = kDeadActorMaxDistance * kDeadActorMaxDistance;
+		for (i=rkLst_pkInstDead.begin(); i!=rkLst_pkInstDead.end(); ++i)
+		{
+			const D3DXVECTOR3& v3Pos = (*i)->GetGraphicThingInstanceRef().GetPosition();
+			const float fDx = v3Pos.x - v3Eye.x;
+			const float fDy = v3Pos.y - v3Eye.y;
+			const float fDz = v3Pos.z - v3Eye.z;
+			if ((fDx * fDx + fDy * fDy + fDz * fDz) <= fMaxSq)
+				s_kVct_pkInstDeadSort.push_back(*i);
+		}
+
+		if (s_kVct_pkInstDeadSort.size() > kDeadActorMaxRender)
+		{
+			LessCharacterInstancePtrRenderOrder fDistanceSort;
+			fDistanceSort.m_bUseCameraDistance = true;
+			fDistanceSort.v3CameraPosition = v3Eye;
+			std::partial_sort(s_kVct_pkInstDeadSort.begin(),
+				s_kVct_pkInstDeadSort.begin() + kDeadActorMaxRender,
+				s_kVct_pkInstDeadSort.end(),
+				fDistanceSort);
+			s_kVct_pkInstDeadSort.resize(kDeadActorMaxRender);
+		}
+	}
+	else
+#endif
+	{
 	for (i=rkLst_pkInstDead.begin(); i!=rkLst_pkInstDead.end(); ++i)
 		s_kVct_pkInstDeadSort.push_back(*i);
+	}
 
+#ifdef ENABLE_REDUCE_OVERDRAW_PERFORMANCE
+	LessCharacterInstancePtrRenderOrder fSortFunc;
+	fSortFunc.m_bUseCameraDistance = true;
+	fSortFunc.m_bSortAlphaBackToFront = true;
+	fSortFunc.v3CameraPosition = pCamera->GetEye();
+	std::sort(s_kVct_pkInstDeadSort.begin(), s_kVct_pkInstDeadSort.end(), fSortFunc);
+#else
 	std::sort(s_kVct_pkInstDeadSort.begin(), s_kVct_pkInstDeadSort.end(), LessCharacterInstancePtrRenderOrder());
+#endif
 	std::for_each(s_kVct_pkInstDeadSort.begin(), s_kVct_pkInstDeadSort.end(), FCharacterInstanceRender());
 }
 
 void CPythonCharacterManager::Render()
 {
+	ResetCullingStats();
+
+
+
 	STATEMANAGER.SetTexture(0, NULL);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG1,	D3DTA_TEXTURE);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG2,	D3DTA_CURRENT);
@@ -516,7 +977,40 @@ struct FCharacterManagerCharacterInstanceRenderToShadowMap
 
 void CPythonCharacterManager::RenderShadowAllInstances()
 {
+#ifdef ENABLE_SHADOW_RENDER_LIMIT
+	if (SHADOW_RENDER_LIMIT_DEFAULT <= 0)
+	{
+		std::for_each(m_kAliveInstMap.begin(), m_kAliveInstMap.end(), FCharacterManagerCharacterInstanceRenderToShadowMap());
+		return;
+	}
+
+	CInstanceBase* pkInstMain = GetMainInstancePtr();
+	int iShadowCount = 0;
+	if (pkInstMain)
+	{
+		pkInstMain->RenderToShadowMap();
+		if (++iShadowCount >= SHADOW_RENDER_LIMIT_DEFAULT)
+			return;
+	}
+
+	static const float SHADOW_MAX_DISTANCE = 3000.0f;
+	for (TCharacterInstanceMap::iterator itor = m_kAliveInstMap.begin();
+		 itor != m_kAliveInstMap.end(); ++itor)
+	{
+		CInstanceBase* pkInst = itor->second;
+		if (pkInst == pkInstMain)
+			continue;
+		if (pkInst->m_dwCachedDistanceFrame == ms_dwFrameCounter &&
+			pkInst->m_fCachedDistanceFromMain > SHADOW_MAX_DISTANCE)
+			continue;
+
+		pkInst->RenderToShadowMap();
+		if (++iShadowCount >= SHADOW_RENDER_LIMIT_DEFAULT)
+			break;
+	}
+#else
 	std::for_each(m_kAliveInstMap.begin(), m_kAliveInstMap.end(), FCharacterManagerCharacterInstanceRenderToShadowMap());
+#endif
 }
 
 struct FCharacterManagerCharacterInstanceRenderCollision
@@ -656,6 +1150,25 @@ CInstanceBase * CPythonCharacterManager::GetInstancePtrByName(const char *name)
 	return NULL;
 }
 
+#ifdef ENABLE_ULTIMATE_REGEN
+bool CPythonCharacterManager::IsMobWithVnumInRange(DWORD dwMobVnum, CInstanceBase* pkReference, float fRange) const
+{
+	if (!pkReference || fRange <= 0.0f)
+		return false;
+
+	for (TCharacterInstanceMap::const_iterator itor = m_kAliveInstMap.begin(); itor != m_kAliveInstMap.end(); ++itor)
+	{
+		CInstanceBase* pkInstance = itor->second;
+		if (!pkInstance || pkInstance->GetRace() != dwMobVnum)
+			continue;
+
+		if (pkReference->GetDistance(pkInstance) <= fRange)
+			return true;
+	}
+
+	return false;
+}
+#endif
 CInstanceBase * CPythonCharacterManager::GetSelectedInstancePtr()
 {
 	return m_pkInstBind;
@@ -898,7 +1411,11 @@ void CPythonCharacterManager::RefreshAllGuildMark()
 		if (!pInstance->IsPC())
 			continue;
 
+#ifdef ENABLE_GUILD_ICON_LEADER
+		pInstance->ChangeGuild(pInstance->GetGuildID(), pInstance->IsGuildLeader());
+#else
 		pInstance->ChangeGuild(pInstance->GetGuildID());
+#endif
 		pInstance->RefreshTextTail();
 	}
 }
@@ -939,6 +1456,7 @@ void CPythonCharacterManager::__Initialize()
 	m_pkInstBind = NULL;
 	m_pkInstPick = NULL;
 	m_v2PickedInstProjPos = D3DXVECTOR2(0.0f, 0.0f);
+
 }
 
 CPythonCharacterManager::CPythonCharacterManager()

@@ -32,6 +32,7 @@ struct SAffects
 };
 
 extern std::string g_strGuildSymbolPathName;
+class CGraphicText;
 
 constexpr DWORD c_Name_Max_Length = 64;
 constexpr DWORD c_FileName_Max_Length = 128;
@@ -48,7 +49,18 @@ constexpr DWORD c_Inventory_Page_Count = 2;
 constexpr DWORD c_ItemSlot_Count = c_Inventory_Page_Size * c_Inventory_Page_Count;
 constexpr DWORD c_Equipment_Count = 12;
 
+
+
 constexpr DWORD c_Equipment_Start = c_ItemSlot_Count;
+
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+const DWORD INVENTORY_OPEN_KEY_VNUM = 72319;
+const DWORD INVENTORY_OPEN_KEY_VNUM2 = 72320;
+const DWORD c_Inventory_Open_Page_Count = 3;
+const DWORD c_Inventory_Locked_Page_Count = c_Inventory_Page_Count-c_Inventory_Open_Page_Count;
+const DWORD c_Inventory_Need_Key_Start = 2;
+const DWORD c_Inventory_Need_Key_Increase = 3;
+#endif
 
 constexpr DWORD c_Equipment_Body	= c_Equipment_Start + CItemData::WEAR_BODY;
 constexpr DWORD c_Equipment_Head	= c_Equipment_Start + CItemData::WEAR_HEAD;
@@ -70,9 +82,7 @@ constexpr DWORD c_Equipment_Belt  = c_Equipment_Start + CItemData::WEAR_BELT;
 #ifdef ENABLE_PENDANT_SYSTEM
 constexpr DWORD c_Equipment_Pendant  = c_Equipment_Start + CItemData::WEAR_PENDANT;
 #endif
-#ifdef ENABLE_GLOVE_SYSTEM
-constexpr DWORD c_Equipment_Glove  = c_Equipment_Start + CItemData::WEAR_GLOVE;
-#endif
+
 
 enum EDragonSoulDeckType
 {
@@ -88,9 +98,6 @@ enum EDragonSoulGradeTypes
 	DRAGON_SOUL_GRADE_RARE,
 	DRAGON_SOUL_GRADE_ANCIENT,
 	DRAGON_SOUL_GRADE_LEGENDARY,
-#ifdef ENABLE_DS_GRADE_MYTH
-	DRAGON_SOUL_GRADE_MYTH,
-#endif
 	DRAGON_SOUL_GRADE_MAX,
 };
 
@@ -103,6 +110,15 @@ enum EDragonSoulStepTypes
 	DRAGON_SOUL_STEP_HIGHEST,
 	DRAGON_SOUL_STEP_MAX,
 };
+
+
+#if defined(ENABLE_SKILLBOOK_COMB_SYSTEM)
+const DWORD c_SkillBook_Comb_Size = 10;
+enum ESkillBookComb
+{
+	SKILLBOOK_COMB_SLOT_MAX = c_SkillBook_Comb_Size
+};
+#endif
 
 #ifdef ENABLE_COSTUME_SYSTEM
 	const DWORD c_Costume_Slot_Start	= c_Equipment_Start + CItemData::WEAR_COSTUME_BODY;
@@ -169,6 +185,12 @@ enum ESlotType
 	SLOT_TYPE_PRIVATE_SHOP,
 	SLOT_TYPE_MALL,
 	SLOT_TYPE_DRAGON_SOUL_INVENTORY,
+#ifdef ENABLE_SWITCHBOT
+	SLOT_TYPE_SWITCHBOT,
+#endif
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+	SLOT_TYPE_OFFLINE_SHOP,
+#endif
 	SLOT_TYPE_MAX,
 };
 
@@ -181,6 +203,9 @@ enum EWindows
 	MALL,
 	DRAGON_SOUL_INVENTORY,
 	BELT_INVENTORY,
+#ifdef ENABLE_SWITCHBOT
+	SWITCHBOT,
+#endif
 	GROUND,
 	WINDOW_TYPE_MAX,
 };
@@ -193,6 +218,34 @@ enum EDSInventoryMaxNum
 
 #pragma pack (push, 1)
 #define WORD_MAX 0xffff
+
+#ifdef ENABLE_SWITCHBOT
+enum ESwitchbotValues
+{
+	SWITCHBOT_SLOT_COUNT = 6,
+	SWITCHBOT_SLOT_COUNT_REAL = 5,
+	SWITCHBOT_ALTERNATIVE_COUNT = 2,
+	MAX_NORM_ATTR_NUM = 5,
+};
+
+enum EAttributeSet
+{
+	ATTRIBUTE_SET_WEAPON,
+	ATTRIBUTE_SET_BODY,
+	ATTRIBUTE_SET_WRIST,
+	ATTRIBUTE_SET_FOOTS,
+	ATTRIBUTE_SET_NECK,
+	ATTRIBUTE_SET_HEAD,
+	ATTRIBUTE_SET_SHIELD,
+	ATTRIBUTE_SET_EAR,
+	ATTRIBUTE_SET_GLOVE,
+	ATTRIBUTE_SET_PENDANT,
+	ATTRIBUTE_SET_PENDANT_SOUL,
+	ATTRIBUTE_SET_ACCE_SKIN,
+	ATTRIBUTE_SET_MAX_NUM
+};
+
+#endif
 
 typedef struct SItemPos
 {
@@ -228,6 +281,11 @@ typedef struct SItemPos
 		case DRAGON_SOUL_INVENTORY:
 			return cell < (DS_INVENTORY_MAX_NUM);
 			break;
+#ifdef ENABLE_SWITCHBOT
+		case SWITCHBOT:
+			return cell < SWITCHBOT_SLOT_COUNT;
+			break;
+#endif
 		default:
 			return false;
 		}
@@ -343,7 +401,7 @@ typedef struct TPlayerItemAttribute
 typedef struct packet_item
 {
     DWORD       vnum;
-    BYTE        count;
+    WORD        count;
 	DWORD		flags;
 	DWORD		anti_flags;
 	long		alSockets[ITEM_SOCKET_SLOT_MAX_NUM];
@@ -353,11 +411,15 @@ typedef struct packet_item
 typedef struct packet_shop_item
 {
     DWORD       vnum;
+#ifdef FULL_YANG
+	GoldType	price;
+#else
     DWORD       price;
+#endif
 #ifdef ENABLE_CHEQUE_SYSTEM
 	DWORD		cheque;
 #endif
-    BYTE        count;
+    WORD        count;
 	BYTE		display_pos;
 	long		alSockets[ITEM_SOCKET_SLOT_MAX_NUM];
     TPlayerItemAttribute aAttr[ITEM_ATTRIBUTE_SLOT_MAX_NUM];
@@ -378,10 +440,20 @@ inline float GetSqrtDistance(int ix1, int iy1, int ix2, int iy2) // By sqrt
 // DEFAULT_FONT
 void DefaultFont_Startup();
 void DefaultFont_Cleanup();
-void DefaultFont_SetName(const char * c_szFontName);
+
+void DefaultFont_SetName(const char * c_szFontName
+#ifdef ENABLE_DYNAMIC_FONTS
+	, bool reload = false
+#endif
+						);
+
+CGraphicText* LoadFontTextResource(const char* c_szFontName);
+void ReloadAllFontTextResources();
 CResource* DefaultFont_GetResource();
 CResource* DefaultItalicFont_GetResource();
 // END_OF_DEFAULT_FONT
+
+
 
 void SetGuildSymbolPath(const char * c_szPathName);
 const char * GetGuildSymbolFileName(DWORD dwGuildID);

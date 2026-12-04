@@ -65,7 +65,13 @@ float CInstanceBase_GetDegreeFromPosition(float x, float y)
 	D3DXVec3Normalize(&vtDir, &vtDir);
 
 	D3DXVECTOR3 vtStan(0, -1, 0);
-	float ret = D3DXToDegree(acosf(D3DXVec3Dot(&vtDir, &vtStan)));
+#ifdef MNC_YON_ACI_NAN_FIX
+    float fMNCDot = D3DXVec3Dot(&vtDir, &vtStan);
+    fMNCDot = fMNCDot > 1.0f ? 1.0f : (fMNCDot < -1.0f ? -1.0f : fMNCDot);
+    float ret = D3DXToDegree(acosf(fMNCDot));
+#else
+    float ret = D3DXToDegree(acosf(D3DXVec3Dot(&vtDir, &vtStan)));
+#endif
 
 	if (vtDir.x < 0.0f)
 		ret = 360.0f - ret;
@@ -154,6 +160,17 @@ void CInstanceBase::StartWalking()
 	{
 		m_adwCRCAffectEffect[AFFECT_KWAESOK] = __EffectContainer_AttachEffect(EFFECT_AFFECT_KWAESOK);
 	}
+#ifdef ENABLE_SPRINT_SHIFT
+	if (IsAffect(AFFECT_SPRINT))
+	{
+		if (m_adwCRCAffectEffect[AFFECT_SPRINT])
+			__DetachEffect(m_adwCRCAffectEffect[AFFECT_SPRINT]);
+		DWORD dwEffect = __EffectContainer_AttachEffect(IsMountingHorse() ? EFFECT_AFFECT_SPRINT_HORSE : EFFECT_AFFECT_SPRINT);
+		m_adwCRCAffectEffect[AFFECT_SPRINT] = dwEffect;
+	}
+#endif
+
+
 }
 
 void CInstanceBase::EndWalking(float fBlendingTime)
@@ -173,6 +190,15 @@ void CInstanceBase::EndWalking(float fBlendingTime)
 		{
 			__EffectContainer_DetachEffect(EFFECT_AFFECT_KWAESOK);
 		}
+#ifdef ENABLE_SPRINT_SHIFT
+		if (IsAffect(AFFECT_SPRINT))
+		{
+			if (m_adwCRCAffectEffect[AFFECT_SPRINT])
+				__DetachEffect(m_adwCRCAffectEffect[AFFECT_SPRINT]);
+			m_adwCRCAffectEffect[AFFECT_SPRINT] = 0;
+		}
+#endif
+
 	}
 }
 

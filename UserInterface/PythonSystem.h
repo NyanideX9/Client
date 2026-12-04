@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Locale_inc.h"
+
 class CPythonSystem : public CSingleton<CPythonSystem>
 {
 	public:
@@ -25,6 +27,19 @@ class CPythonSystem : public CSingleton<CPythonSystem>
 			FREQUENCY_MAX_NUM  = 30,
 			RESOLUTION_MAX_NUM = 100
 		};
+
+#ifdef ENABLE_SKYBOX_CHANGE
+		enum
+		{
+			SKYBOX_PRESET_DEFAULT = 0,
+			SKYBOX_PRESET_MAX_NUM = 9
+		};
+#endif
+
+#if defined(__BL_GPU__)
+	public:
+		const std::string&				GetGPU() const;
+#endif
 
 		typedef struct SResolution
 		{
@@ -57,6 +72,30 @@ class CPythonSystem : public CSingleton<CPythonSystem>
 			bool			is_object_culling;
 			int				iDistance;
 			int				iShadowLevel;
+#if defined(__BL_GPU__)
+			std::string		sGPU;
+#endif
+
+#if defined(ENABLE_FOV_OPTION)
+			float			fFOV;
+#endif
+
+#ifdef ENABLE_STONE_SCALE
+			float			fStoneScale;
+#endif
+
+#ifdef ENABLE_FIRST_PERSON_CAMERA
+			bool			bFirstPersonCamera;
+#endif
+
+#ifdef ENABLE_ANTIALIASING_8X
+			int				iAntialiasing;
+#endif
+
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+			int				iShadowQualityLevel;
+			int				iShadowTargetLevel;
+#endif
 
 			FLOAT			music_volume;
 			BYTE			voice_volume;
@@ -67,6 +106,7 @@ class CPythonSystem : public CSingleton<CPythonSystem>
 			char			SaveID[20];
 
 			bool			bWindowed;
+			bool			bBorderlessWindow;
 			bool			bDecompressDDS;
 			bool			bNoSoundCard;
 			bool			bUseDefaultIME;
@@ -75,11 +115,56 @@ class CPythonSystem : public CSingleton<CPythonSystem>
 			bool			bAlwaysShowName;
 			bool			bShowDamage;
 			bool			bShowSalesText;
+
+#if defined(__BL_FOG_FIX__)
+			bool			bIsFogModeEnabled;
+#endif
+
+
+#if defined(ENABLE_OFFLINE_SHOP_SYSTEM) && defined(ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING)
+			bool			bOfflineShopProgressiveLoading;
+#endif
+#ifdef ENABLE_SKYBOX_CHANGE
+			int				iSkyBoxPreset;
+#endif
+#ifdef ENABLE_TEXTURE_CHANGER
+			int				iTextureChangerPreset;
+			int				iTerrainTextureStyle;
+#endif
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+			bool			bMobDeathDissolve;
+#endif
+#ifdef KULKI_EXPA_OFF_ON
+			bool			bExpBallEffect;
+#endif
+#ifdef ENABLE_EQ_SEARCH
+			bool			bInventorySearch;
+#endif
+#ifdef ENABLE_TWEENY_LIBRARY
+			bool			bWindowAnimation;
+#endif
+#ifdef ENABLE_TEXT_SHADOW
+			bool			bTextShadowMode;
+#endif
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+			bool			bBackgroundBlur;
+#endif
+#ifdef ENABLE_FREETYPE_SWITCH
+			bool			bUseFreeType;
+#endif
 #if defined(WJ_SHOW_MOB_INFO) && defined(ENABLE_SHOW_MOBAIFLAG)
 			bool			bShowMobAIFlag;
 #endif
 #if defined(WJ_SHOW_MOB_INFO) && defined(ENABLE_SHOW_MOBLEVEL)
 			bool			bShowMobLevel;
+#endif
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+			bool			bShowCharacterLevel;
+#endif
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+			bool			bNightMode;
+			bool			bSnowMode;
+			bool			bSnowTextureMode;
 #endif
 		} TConfig;
 
@@ -116,6 +201,9 @@ class CPythonSystem : public CSingleton<CPythonSystem>
 		bool							IsAlwaysShowName();
 		bool							IsShowDamage();
 		bool							IsShowSalesText();
+#if defined(ENABLE_OFFLINE_SHOP_SYSTEM) && defined(ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING)
+		bool							GetOfflineShopProgressiveLoading() const;
+#endif
 		bool							IsUseDefaultIME();
 		bool							IsNoSoundCard();
 		bool							IsAutoTiling();
@@ -125,6 +213,25 @@ class CPythonSystem : public CSingleton<CPythonSystem>
 		void							SetAlwaysShowNameFlag(int iFlag);
 		void							SetShowDamageFlag(int iFlag);
 		void							SetShowSalesTextFlag(int iFlag);
+#if defined(ENABLE_OFFLINE_SHOP_SYSTEM) && defined(ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING)
+		void							SetOfflineShopProgressiveLoading(bool bEnable);
+#endif
+#ifdef ENABLE_SKYBOX_CHANGE
+		void							SetSkyBoxPreset(unsigned int preset);
+		int								GetSkyBoxPreset() const;
+#endif
+#ifdef ENABLE_TWEENY_LIBRARY
+		void							SetWindowAnimation(bool bFlag);
+		bool							GetWindowAnimation() const;
+#endif
+#ifdef ENABLE_TEXT_SHADOW
+		void							SetTextShadowMode(int iFlag);
+		bool							GetTextShadowMode() const;
+#endif
+#ifdef ENABLE_FREETYPE_SWITCH
+		void							SetUseFreeType(bool bFlag);
+		bool							GetUseFreeType() const;
+#endif
 #if defined(WJ_SHOW_MOB_INFO) && defined(ENABLE_SHOW_MOBAIFLAG)
 		bool							IsShowMobAIFlag();
 		void							SetShowMobAIFlagFlag(int iFlag);
@@ -133,6 +240,13 @@ class CPythonSystem : public CSingleton<CPythonSystem>
 		bool							IsShowMobLevel();
 		void							SetShowMobLevelFlag(int iFlag);
 #endif
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+		bool							IsShowCharacterLevel();
+		void							SetShowCharacterLevelFlag(int iFlag);
+#endif
+
+		bool GetBorderlessWindow() const;
+		void SetBorderlessWindow(bool bEnable);
 
 		// Window
 		void							SaveWindowStatus(int iIndex, int iVisible, int iMinimized, int ix, int iy, int iHeight);
@@ -159,9 +273,77 @@ class CPythonSystem : public CSingleton<CPythonSystem>
 		void							SetMusicVolume(float fVolume);
 		void							SetSoundVolumef(float fVolume);
 
-		int								GetDistance();
-		int								GetShadowLevel();
-		void							SetShadowLevel(unsigned int level);
+			int								GetDistance();
+			int								GetShadowLevel();
+			void							SetShadowLevel(unsigned int level);
+
+#if defined(__BL_FOG_FIX__)
+		void							SetFogMode(bool bEnable);
+		bool							GetFogMode() const;
+#endif
+
+#ifdef ENABLE_TEXTURE_CHANGER
+			int							GetTextureChangerPreset() const;
+			void							SetTextureChangerPreset(int iPreset);
+			int							GetTerrainTextureStyle() const;
+			void							SetTerrainTextureStyle(int iStyle);
+#endif
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+			bool							GetMobDeathDissolve() const;
+			void							SetMobDeathDissolve(bool bEnable);
+#endif
+#ifdef KULKI_EXPA_OFF_ON
+			bool							GetExpBallEffect() const;
+			void							SetExpBallEffect(bool bEnable);
+#endif
+#ifdef ENABLE_EQ_SEARCH
+			bool							GetInventorySearch() const;
+			void							SetInventorySearch(bool bEnable);
+#endif
+#if defined(ENABLE_FOV_OPTION)
+			float							GetFOV();
+			void							SetFOV(float fValue);
+#endif
+#ifdef ENABLE_STONE_SCALE
+			float							GetStoneScale();
+			void							SetStoneScale(float fValue);
+#endif
+#ifdef ENABLE_FIRST_PERSON_CAMERA
+			bool							GetFirstPersonCamera() const;
+			void							SetFirstPersonCamera(bool bEnable);
+#endif
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+			bool			GetBackgroundBlur() const;
+			void			SetBackgroundBlur(bool bEnable);
+#endif
+#ifdef ENABLE_ANTIALIASING_8X
+			int								GetAntialiasing();
+			void							SetAntialiasing(int level);
+#endif
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+		int								GetShadowQualityLevel() const;
+		void							SetShadowQualityLevel(int iLevel);
+
+		int								GetShadowTargetLevel() const;
+		void							SetShadowTargetLevel(int iLevel);
+#endif
+
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+		void							SetNightModeOption(bool bEnable);
+		bool							GetNightModeOption() const;
+		
+		void							SetSnowModeOption(bool bEnable);
+		bool							GetSnowModeOption() const;
+
+		void							SetSnowTextureModeOption(bool bEnable);
+		bool							GetSnowTextureModeOption() const;
+#endif
+
+	private:
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+		void							UpdateLegacyShadowLevelFromSplit();
+		void							UpdateSplitShadowLevelsFromLegacy();
+#endif
 
 	protected:
 		TResolution						m_ResolutionList[RESOLUTION_MAX_NUM];

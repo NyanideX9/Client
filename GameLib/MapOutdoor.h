@@ -3,6 +3,7 @@
 #include "../eterLib/SkyBox.h"
 #include "../eterLib/LensFlare.h"
 #include "../eterLib/ScreenFilter.h"
+#include "../UserInterface/Locale_inc.h"
 
 #include "../PRTerrainLib/TerrainType.h"
 #include "../PRTerrainLib/TextureSet.h"
@@ -88,7 +89,9 @@ class CMapOutdoor : public CMapBase
 
 		virtual bool	Update(float fX, float fY, float fZ);
 		virtual void	UpdateAroundAmbience(float fX, float fY, float fZ);
-
+#ifdef ENABLE_AREA_OPTIMIZATION
+		bool			ConsumeAreaChangedFlag();
+#endif
 	public:
 		void			Clear();
 
@@ -98,7 +101,13 @@ class CMapOutdoor : public CMapBase
 		CArea::TCRCWithNumberVector & GetRenderedGraphicThingInstanceNum(DWORD * pdwGraphicThingInstanceNum, DWORD * pdwCRCNum);
 
 		bool			LoadSetting(const char * c_szFileName);
-
+#ifdef ENABLE_TEXTURE_CHANGER
+		void			TextureChange(const char * c_szFileName);
+		bool			ReloadBaseTextureSet(const char * c_szTextureSetDirectory);
+#endif
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+		bool			LoadSetting(bool bSnowTexture);
+#endif
 		void			ApplyLight(DWORD dwVersion, const D3DLIGHT8& c_rkLight);
 		void			SetEnvironmentScreenFilter();
 		void			SetEnvironmentSkyBox();
@@ -243,6 +252,9 @@ class CMapOutdoor : public CMapBase
 	public:
 		BOOL			GetTerrainPointer(BYTE c_ucTerrainNum, CTerrain ** ppTerrain);
 		float			GetTerrainHeight(float fx, float fy);
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		bool			GetTerrainHeight(float fx, float fy, float * pfHeight);
+#endif
 		bool			GetWaterHeight(int iX, int iY, long * plWaterHeight);
 		bool			GetNormal(int ix, int iy, D3DXVECTOR3 * pv3Normal);
 
@@ -275,7 +287,12 @@ class CMapOutdoor : public CMapBase
 		void			__CollectShadowReceiver(D3DXVECTOR3& v3Target, D3DXVECTOR3& v3Light);
 		void			__CollectCollisionPCBlocker(D3DXVECTOR3& v3Eye, D3DXVECTOR3& v3Target, float fDistance);
 		void			__CollectCollisionShadowReceiver(D3DXVECTOR3& v3Target, D3DXVECTOR3& v3Light);
+#ifdef ENABLE_AREA_OPTIMIZATION
+		void			__UpdateAroundAreaList(D3DXVECTOR3& v3Player);
+#else
 		void			__UpdateAroundAreaList();
+#endif
+
 		bool			__IsInShadowReceiverList(CGraphicObjectInstance* pkObjInstTest);
 		bool			__IsInPCBlockerList(CGraphicObjectInstance* pkObjInstTest);
 
@@ -288,7 +305,19 @@ class CMapOutdoor : public CMapBase
 		void			RenderDungeon();
 		void			RenderEffect();
 		void			RenderPCBlocker();
+
+#ifdef DYNAMIC_TREE
+		/* - DYNAMIC_TREE_SHADOWS ------------------------------ */
+		void			RenderTree(unsigned long flags = 0);
+		/* ----------------------------------------------------- */
+
+		/* - DYNAMIC_OBJECT_SHADOWS ---------------------------- */
+		void			RenderObjectShadowsToTexture();
+		/* ----------------------------------------------------- */
+#else
 		void			RenderTree();
+#endif
+
 
 	public:
 		//////////////////////////////////////////////////////////////////////////
@@ -447,6 +476,10 @@ class CMapOutdoor : public CMapBase
 
 		CTextureSet					m_TextureSet;
 
+#ifdef ENABLE_TEXTURE_CHANGER
+		std::string					m_strBaseTextureSetFileName;
+#endif
+
 	protected:
 		CSkyBox						m_SkyBox;
 		CLensFlare					m_LensFlare;
@@ -460,7 +493,9 @@ class CMapOutdoor : public CMapBase
 		D3DXMATRIX m_matViewInverse;
 
 		D3DXMATRIX m_matSplatAlpha;
+
 		D3DXMATRIX m_matStaticShadow;
+
 		D3DXMATRIX m_matDynamicShadow;
 		D3DXMATRIX m_matDynamicShadowScale;
 		D3DXMATRIX m_matLightView;
@@ -709,6 +744,9 @@ class CMapOutdoor : public CMapBase
 		bool			m_bTransparentTree;
 		bool			m_bEnableTerrainOnlyForHeight;
 		bool			m_bEnablePortal;
+#ifdef ENABLE_AREA_OPTIMIZATION
+		bool			m_bAreaChangedThisFrame;
+#endif
 
 	// XMas
 	private:

@@ -124,11 +124,14 @@ bool CDXTCImage::LoadFromFile(const char * filename)
 		return false;
 	}
 
-	return LoadFromMemory((const BYTE*) pvMap);
+	return LoadFromMemory((const BYTE*) pvMap, mappedFile.Size());
 }
 
-bool CDXTCImage::LoadHeaderFromMemory(const BYTE * c_pbMap)
+bool CDXTCImage::LoadHeaderFromMemory(const BYTE * c_pbMap, int iSize)
 {
+	if (iSize > 0 && iSize < static_cast<int>(sizeof(DWORD) + sizeof(DDSURFACEDESC2)))
+		return false;
+
 	//////////////////////////////////////
 	// start reading the file
 	// from Microsoft's mssdk D3DIM example "Compress"
@@ -211,10 +214,15 @@ bool CDXTCImage::LoadHeaderFromMemory(const BYTE * c_pbMap)
 	return true;
 }
 
-//////////////////////////////////////////////////////////////////////
-bool CDXTCImage::LoadFromMemory(const BYTE * c_pbMap)
+bool CDXTCImage::LoadHeaderFromMemory(const BYTE * c_pbMap)
 {
-	if (!LoadHeaderFromMemory(c_pbMap))
+	return LoadHeaderFromMemory(c_pbMap, 0);
+}
+
+//////////////////////////////////////////////////////////////////////
+bool CDXTCImage::LoadFromMemory(const BYTE * c_pbMap, int iSize)
+{
+	if (!LoadHeaderFromMemory(c_pbMap, iSize))
 		return false;
 
 	if (m_dwFlags & DDSD_PITCH)
@@ -255,6 +263,11 @@ bool CDXTCImage::LoadFromMemory(const BYTE * c_pbMap)
 
 	// done reading file
 	return true;
+}
+
+bool CDXTCImage::LoadFromMemory(const BYTE * c_pbMap)
+{
+	return LoadFromMemory(c_pbMap, 0);
 }
 
 bool CDXTCImage::Copy(int miplevel, BYTE * pbDest, long lDestPitch)

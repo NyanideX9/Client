@@ -2,10 +2,10 @@
 
 #include "../eterlib/GrpVertexBuffer.h"
 #include "../eterlib/GrpIndexBuffer.h"
-
+#include "../eterlib/GrpBase.h"
 #include "Mesh.h"
 
-class CGrannyModel : public CReferenceObject
+class CGrannyModel : public CReferenceObject, public CGraphicBase
 {
 	public:
 		typedef struct SMeshNode
@@ -30,7 +30,7 @@ class CGrannyModel : public CReferenceObject
 		int GetVertexCount() const;
 
 		bool CanDeformPNTVertices() const;
-		void DeformPNTVertices(void* dstBaseVertices, D3DXMATRIX* boneMatrices, const std::vector<granny_mesh_binding*>& c_rvct_pgrnMeshBinding) const;
+		void DeformPNTVertices(void* dstBaseVertices, D3DXMATRIX* boneMatrices, int iBoneMatrixCount, const std::vector<granny_mesh_binding*>& c_rvct_pgrnMeshBinding) const;
 
 		int GetIdxCount();
 		int GetMeshCount() const;
@@ -40,6 +40,9 @@ class CGrannyModel : public CReferenceObject
 
 		LPDIRECT3DVERTEXBUFFER8 GetPNTD3DVertexBuffer() const;
 		LPDIRECT3DINDEXBUFFER8 GetD3DIndexBuffer() const;
+		DWORD GetRigidVertexFVF() const { return m_dwFvF; }
+		UINT GetRigidVertexStride() const;
+		bool IsMultiTexCoord() const { return m_bIsMultiTexCoord; }
 
 		const CGrannyModel::TMeshNode*  GetMeshNodeList(CGrannyMesh::EType eMeshType, CGrannyMaterial::EType eMtrlType) const;
 
@@ -47,6 +50,15 @@ class CGrannyModel : public CReferenceObject
 		void UnlockVertices() const;
 
 		const CGrannyMaterialPalette& GetMaterialPalette() const;
+
+#ifdef ENABLE_GPU_SKINNING
+		// GPU Skinning Support
+		LPDIRECT3DVERTEXBUFFER8 GetSkinnedD3DVertexBuffer() const { return m_lpd3dSkinnedVB; }
+		bool CreateSkinnedVertexBuffer();
+		void DestroySkinnedVertexBuffer();
+		bool HasSkinnedVertexBuffer() const { return m_lpd3dSkinnedVB != NULL; }
+#endif
+
 
 	protected:
 		bool LoadMeshs();
@@ -66,6 +78,10 @@ class CGrannyModel : public CReferenceObject
 
 		CGraphicVertexBuffer	m_pntVtxBuf;	// for rigid mesh
 		CGraphicIndexBuffer		m_idxBuf;
+
+#ifdef ENABLE_GPU_SKINNING
+		LPDIRECT3DVERTEXBUFFER8	m_lpd3dSkinnedVB;	// GPU skinning vertex buffer
+#endif
 
 		TMeshNode *				m_meshNodes;
 		TMeshNode *				m_meshNodeLists[CGrannyMesh::TYPE_MAX_NUM][CGrannyMaterial::TYPE_MAX_NUM];
@@ -92,6 +108,7 @@ class CGrannyModel : public CReferenceObject
 		bool __LoadVertices();
 	protected:
 		DWORD m_dwFvF;
+		bool m_bIsMultiTexCoord;
 	// New members to support PNT2 type models
 	//////////////////////////////////////////////////////////////////////////
 };

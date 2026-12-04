@@ -1,23 +1,89 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "PythonPlayerEventHandler.h"
 #include "PythonApplication.h"
 #include "PythonItem.h"
+#include "PythonSystem.h"
 #include "../eterbase/Timer.h"
 
 #include "AbstractPlayer.h"
 #include "../gamelib/GameLibDefines.h"
 
+#ifdef ENABLE_ULTIMATE_REGEN
+#include "../eterPack/EterPackManager.h"
+#include "PythonBackground.h"
+#include "PythonCharacterManager.h"
+#include <rapidjson/document.h>
+#endif
+#ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+enum
+{
+	MAIN_RACE_WARRIOR_M,
+	MAIN_RACE_ASSASSIN_W,
+	MAIN_RACE_SURA_M,
+	MAIN_RACE_SHAMAN_W,
+	MAIN_RACE_WARRIOR_W,
+	MAIN_RACE_ASSASSIN_M,
+	MAIN_RACE_SURA_W,
+	MAIN_RACE_SHAMAN_M,
+
+	MAIN_RACE_MAX_NUM,
+};
+#endif
+
 const DWORD POINT_MAGIC_NUMBER = 0xe73ac1da;
 
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+std::map<int, CGraphicImage*> m_kMap_iEmotionIndex_pkIconImage;
+
+const DWORD c_iSkillIndex_Tongsol = 121;
+const DWORD c_iSkillIndex_Combo = 122;
+const DWORD c_iSkillIndex_Fishing = 123;
+const DWORD c_iSkillIndex_Mining = 124;
+const DWORD c_iSkillIndex_Making = 125;
+const DWORD c_iSkillIndex_Language1 = 126;
+const DWORD c_iSkillIndex_Language2 = 127;
+const DWORD c_iSkillIndex_Language3 = 128;
+const DWORD c_iSkillIndex_Polymorph = 129;
+const DWORD c_iSkillIndex_Riding = 130;
+const DWORD c_iSkillIndex_Summon = 131;
+
+#endif
+
+
+#ifdef FULL_YANG
+void CPythonPlayer::SPlayerStatus::SetPoint(UINT ePoint, GoldType lPoint)
+#else
 void CPythonPlayer::SPlayerStatus::SetPoint(UINT ePoint, long lPoint)
+#endif
 {
 	m_alPoint[ePoint]=lPoint ^ POINT_MAGIC_NUMBER;
 }
 
+#ifdef FULL_YANG
+GoldType CPythonPlayer::SPlayerStatus::GetPoint(UINT ePoint)
+#else
 long CPythonPlayer::SPlayerStatus::GetPoint(UINT ePoint)
+#endif
 {
 	return m_alPoint[ePoint] ^ POINT_MAGIC_NUMBER;
 }
+
+#ifdef FULL_YANG
+void CPythonPlayer::SPlayerStatus::SetGold(GoldType gold)
+{
+	SetPoint(POINT_GOLD, gold);
+}
+
+GoldType CPythonPlayer::SPlayerStatus::GetGold()
+{
+	return GetPoint(POINT_GOLD);
+}
+#endif
+
+
 
 bool CPythonPlayer::AffectIndexToSkillIndex(DWORD dwAffectIndex, DWORD * pdwSkillIndex)
 {
@@ -107,7 +173,7 @@ void CPythonPlayer::NEW_ShowEffect(int dwEID, TPixelPosition kPPosDst)
 	D3DXVECTOR3 kD3DVt3Dir(0.0f, 0.0f, 1.0f);
 
 	CEffectManager& rkEftMgr=CEffectManager::Instance();
-	rkEftMgr.CreateEffect(m_adwEffect[dwEID], kD3DVt3Pos, kD3DVt3Dir);
+	rkEftMgr.CreateEffect(m_adwEffect[dwEID], kD3DVt3Pos, kD3DVt3Dir, CEffectManager::EFFECT_PRIORITY_IMPORTANT);
 }
 
 CInstanceBase* CPythonPlayer::NEW_FindActorPtr(DWORD dwVID)
@@ -144,7 +210,11 @@ void CPythonPlayer::Update()
 			}
 			else
 			{
+#ifdef ENABLE_STEPTIMER_FPS
+				if (static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds()) - m_iLastAlarmTime > 20000)
+#else
 				if (CTimer::Instance().GetCurrentMillisecond() - m_iLastAlarmTime > 20000)
+#endif
 				{
 					AlarmHaveToGo();
 				}
@@ -154,7 +224,11 @@ void CPythonPlayer::Update()
 
 	if (m_isConsumingStamina)
 	{
+#ifdef ENABLE_STEPTIMER_FPS
+		float fElapsedTime = static_cast<float>(DX::StepTimer::instance().GetElapsedSeconds());
+#else
 		float fElapsedTime = CTimer::Instance().GetElapsedSecond();
+#endif
 		m_fCurrentStamina -= (fElapsedTime * m_fConsumeStaminaPerSec);
 
 		SetStatus(POINT_STAMINA, DWORD(m_fCurrentStamina));
@@ -289,6 +363,92 @@ DWORD CPythonPlayer::GetGuildID()
 	return pkInstMain->GetGuildID();
 }
 
+#ifdef ENABLE_ULTIMATE_REGEN
+bool CPythonPlayer::LoadNewRegen()
+{
+	m_vecUltimateRegenEntries.clear();
+
+	const char* c_szLocalePath = LocaleService_GetLocalePath();
+	if (!c_szLocalePath || !*c_szLocalePath)
+	{
+		TraceError("ULTIMATE_REGEN: missing locale path");
+		return false;
+	}
+
+	const std::string stFileName = std::string(c_szLocalePath) + "/new_regen.json";
+	CMappedFile kFile;
+	LPCVOID pvData = NULL;
+	if (!CEterPackManager::Instance().Get(kFile, stFileName.c_str(), &pvData))
+	{
+		TraceError("ULTIMATE_REGEN: cannot load %s", stFileName.c_str());
+		return false;
+	}
+
+	rapidjson::Document kDocument;
+	kDocument.Parse(static_cast<const char*>(pvData), kFile.Size());
+	if (kDocument.HasParseError() || !kDocument.IsObject() || !kDocument.HasMember("entries") || !kDocument["entries"].IsArray())
+	{
+		TraceError("ULTIMATE_REGEN: invalid JSON in %s", stFileName.c_str());
+		return false;
+	}
+
+	const rapidjson::Value& rkEntries = kDocument["entries"];
+	for (rapidjson::SizeType i = 0; i < rkEntries.Size(); ++i)
+	{
+		const rapidjson::Value& rkEntry = rkEntries[i];
+		if (!rkEntry.IsObject() || !rkEntry.HasMember("map_name") || !rkEntry["map_name"].IsString() ||
+			!rkEntry.HasMember("mob_vnum") || !rkEntry["mob_vnum"].IsUint() ||
+			!rkEntry.HasMember("safe_range") || !rkEntry["safe_range"].IsInt())
+		{
+			TraceError("ULTIMATE_REGEN: invalid entries[%u] in %s", static_cast<unsigned int>(i), stFileName.c_str());
+			return false;
+		}
+
+		const int iSafeRange = rkEntry["safe_range"].GetInt();
+		if (iSafeRange < 0 || iSafeRange > 1000000 || rkEntry["mob_vnum"].GetUint() == 0)
+		{
+			TraceError("ULTIMATE_REGEN: invalid range or mob_vnum in entries[%u]", static_cast<unsigned int>(i));
+			return false;
+		}
+
+		if (iSafeRange == 0)
+			continue;
+
+		SUltimateRegenClientEntry kEntry;
+		kEntry.stMapName.assign(rkEntry["map_name"].GetString(), rkEntry["map_name"].GetStringLength());
+		kEntry.dwMobVnum = rkEntry["mob_vnum"].GetUint();
+		kEntry.lSafeRange = iSafeRange;
+		m_vecUltimateRegenEntries.push_back(kEntry);
+	}
+
+	Tracef("ULTIMATE_REGEN: loaded %u client safe-zone entries from %s\n", static_cast<unsigned int>(m_vecUltimateRegenEntries.size()), stFileName.c_str());
+	return true;
+}
+
+bool CPythonPlayer::CheckBossSafeRange()
+{
+	if (m_vecUltimateRegenEntries.empty())
+		return false;
+
+	CInstanceBase* pkInstMain = NEW_GetMainActorPtr();
+	const char* c_szMapName = CPythonBackground::Instance().GetWarpMapName();
+	if (!pkInstMain || !c_szMapName || !*c_szMapName)
+		return false;
+
+	CPythonCharacterManager& rkCharacterManager = CPythonCharacterManager::Instance();
+	for (std::vector<SUltimateRegenClientEntry>::const_iterator itor = m_vecUltimateRegenEntries.begin(); itor != m_vecUltimateRegenEntries.end(); ++itor)
+	{
+		const SUltimateRegenClientEntry& rkEntry = *itor;
+		if (rkEntry.stMapName != c_szMapName)
+			continue;
+
+		if (rkCharacterManager.IsMobWithVnumInRange(rkEntry.dwMobVnum, pkInstMain, static_cast<float>(rkEntry.lSafeRange)))
+			return true;
+	}
+
+	return false;
+}
+#endif
 void CPythonPlayer::SetWeaponPower(DWORD dwMinPower, DWORD dwMaxPower, DWORD dwMinMagicPower, DWORD dwMaxMagicPower, DWORD dwAddPower)
 {
 	m_dwWeaponMinPower=dwMinPower;
@@ -310,32 +470,53 @@ DWORD CPythonPlayer::GetRace()
 	return m_dwRace;
 }
 
+
 DWORD CPythonPlayer::__GetRaceStat()
 {
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
 	switch (GetRace())
 	{
-		case MAIN_RACE_WARRIOR_M:
-		case MAIN_RACE_WARRIOR_W:
-			return GetStatus(POINT_ST);
-			break;
-		case MAIN_RACE_ASSASSIN_M:
-		case MAIN_RACE_ASSASSIN_W:
-			return GetStatus(POINT_DX);
-			break;
-		case MAIN_RACE_SURA_M:
-		case MAIN_RACE_SURA_W:
-			return GetStatus(POINT_ST);
-			break;
-		case MAIN_RACE_SHAMAN_M:
-		case MAIN_RACE_SHAMAN_W:
-			return GetStatus(POINT_IQ);
-			break;
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		case MAIN_RACE_WOLFMAN_M:
-			return GetStatus(POINT_DX);
-			break;
-#endif
+	case NPlayerData::MAIN_RACE_WARRIOR_M:
+	case NPlayerData::MAIN_RACE_WARRIOR_W:
+		return GetStatus(POINT_ST);
+		break;
+	case NPlayerData::MAIN_RACE_ASSASSIN_M:
+	case NPlayerData::MAIN_RACE_ASSASSIN_W:
+		return GetStatus(POINT_DX);
+		break;
+	case NPlayerData::MAIN_RACE_SURA_M:
+	case NPlayerData::MAIN_RACE_SURA_W:
+		return GetStatus(POINT_ST);
+		break;
+	case NPlayerData::MAIN_RACE_SHAMAN_M:
+	case NPlayerData::MAIN_RACE_SHAMAN_W:
+		return GetStatus(POINT_IQ);
+		break;
+
 	}
+#else
+	switch (GetRace())
+	{
+	case MAIN_RACE_WARRIOR_M:
+	case MAIN_RACE_WARRIOR_W:
+		return GetStatus(POINT_ST);
+		break;
+	case MAIN_RACE_ASSASSIN_M:
+	case MAIN_RACE_ASSASSIN_W:
+		return GetStatus(POINT_DX);
+		break;
+	case MAIN_RACE_SURA_M:
+	case MAIN_RACE_SURA_W:
+		return GetStatus(POINT_ST);
+		break;
+	case MAIN_RACE_SHAMAN_M:
+	case MAIN_RACE_SHAMAN_W:
+		return GetStatus(POINT_IQ);
+		break;
+
+
+	}
+#endif
 	return GetStatus(POINT_ST);
 }
 
@@ -396,7 +577,12 @@ void CPythonPlayer::__UpdateBattleStatus()
 	m_playerStatus.SetPoint(POINT_MAX_ATK, __GetTotalAtk(m_dwWeaponMaxPower, m_dwWeaponAddPower));
 }
 
+#ifdef FULL_YANG
+void CPythonPlayer::SetStatus(DWORD dwType, GoldType lValue)
+#else
 void CPythonPlayer::SetStatus(DWORD dwType, long lValue)
+#endif
+
 {
 	if (dwType >= POINT_MAX_NUM)
 	{
@@ -415,7 +601,14 @@ void CPythonPlayer::SetStatus(DWORD dwType, long lValue)
 			// basically, just for the /level command to refresh locally
 			pkPlayer->SetLevel(lValue);
 #endif
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+			if (CPythonSystem::Instance().IsShowCharacterLevel())
+				pkPlayer->UpdateTextTailLevel(lValue);
+			else
+				pkPlayer->UpdateTextTailLevel(0);
+#else
 			pkPlayer->UpdateTextTailLevel(lValue);
+#endif
 		}
 	}
 
@@ -449,8 +642,26 @@ int CPythonPlayer::GetStatus(DWORD dwType)
 		return 0;
 	}
 
+#ifdef FULL_YANG
+	return static_cast<int>(m_playerStatus.GetPoint(dwType));
+#else
 	return m_playerStatus.GetPoint(dwType);
+#endif
 }
+
+#ifdef FULL_YANG
+void CPythonPlayer::SetGold(GoldType value)
+{
+	m_playerStatus.SetGold(value);
+}
+
+GoldType CPythonPlayer::GetGold()
+{
+return m_playerStatus.GetGold();
+}
+#endif
+
+
 
 const char* CPythonPlayer::GetName()
 {
@@ -530,6 +741,10 @@ const TItemData * CPythonPlayer::GetItemData(TItemPos Cell) const
 		return &m_playerStatus.aItem[Cell.cell];
 	case DRAGON_SOUL_INVENTORY:
 		return &m_playerStatus.aDSItem[Cell.cell];
+#ifdef ENABLE_SWITCHBOT
+	case SWITCHBOT:
+		return &m_playerStatus.aSwitchbotItem[Cell.cell];
+#endif
 	default:
 		return NULL;
 	}
@@ -559,6 +774,11 @@ void CPythonPlayer::SetItemData(TItemPos Cell, const TItemData & c_rkItemInst)
 	case DRAGON_SOUL_INVENTORY:
 		m_playerStatus.aDSItem[Cell.cell] = c_rkItemInst;
 		break;
+#ifdef ENABLE_SWITCHBOT
+	case SWITCHBOT:
+		m_playerStatus.aSwitchbotItem[Cell.cell] = c_rkItemInst;
+		break;
+#endif
 	}
 }
 
@@ -632,12 +852,12 @@ void CPythonPlayer::GetItemAttribute(TItemPos Cell, DWORD dwAttrSlotIndex, BYTE 
 	*psValue = GetItemData(Cell)->aAttr[dwAttrSlotIndex].sValue;
 }
 
-void CPythonPlayer::SetItemCount(TItemPos Cell, BYTE byCount)
+void CPythonPlayer::SetItemCount(TItemPos Cell, WORD wCount)
 {
 	if (!Cell.IsValidCell())
 		return;
 
-	(const_cast <TItemData *>(GetItemData(Cell)))->count = byCount;
+	(const_cast <TItemData *>(GetItemData(Cell)))->count = wCount;
 	PyCallClassMemberFunc(m_ppyGameWindow, "RefreshInventory", Py_BuildValue("()"));
 }
 
@@ -936,6 +1156,16 @@ int CPythonPlayer::GetSkillLevel(DWORD dwSlotIndex)
 	return m_playerStatus.aSkill[dwSlotIndex].iLevel;
 }
 
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+int CPythonPlayer::GetSkillRemainBook(DWORD dwSlotIndex)
+{
+	if (dwSlotIndex >= SKILL_MAX_NUM)
+		return 0;
+
+	return m_playerStatus.aSkill[dwSlotIndex].iBooks;
+}
+#endif
+
 float CPythonPlayer::GetSkillCurrentEfficientPercentage(DWORD dwSlotIndex)
 {
 	if (dwSlotIndex >= SKILL_MAX_NUM)
@@ -960,9 +1190,16 @@ void CPythonPlayer::SetSkillLevel(DWORD dwSlotIndex, DWORD dwSkillLevel)
 
 	m_playerStatus.aSkill[dwSlotIndex].iGrade = -1;
 	m_playerStatus.aSkill[dwSlotIndex].iLevel = dwSkillLevel;
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+	m_playerStatus.aSkill[dwSlotIndex].iBooks = 0;
+#endif
 }
 
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+void CPythonPlayer::SetSkillLevel_(DWORD dwSkillIndex, DWORD dwSkillGrade, DWORD dwSkillLevel, DWORD dwBooks)
+#else
 void CPythonPlayer::SetSkillLevel_(DWORD dwSkillIndex, DWORD dwSkillGrade, DWORD dwSkillLevel)
+#endif
 {
 	DWORD dwSlotIndex;
 	if (!GetSkillSlotIndex(dwSkillIndex, &dwSlotIndex))
@@ -970,6 +1207,10 @@ void CPythonPlayer::SetSkillLevel_(DWORD dwSkillIndex, DWORD dwSkillGrade, DWORD
 
 	if (dwSlotIndex >= SKILL_MAX_NUM)
 		return;
+
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+	m_playerStatus.aSkill[dwSlotIndex].iBooks = 0;
+#endif
 
 	switch (dwSkillGrade)
 	{
@@ -980,14 +1221,23 @@ void CPythonPlayer::SetSkillLevel_(DWORD dwSkillIndex, DWORD dwSkillGrade, DWORD
 		case 1:
 			m_playerStatus.aSkill[dwSlotIndex].iGrade = dwSkillGrade;
 			m_playerStatus.aSkill[dwSlotIndex].iLevel = dwSkillLevel-20+1;
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+			m_playerStatus.aSkill[dwSlotIndex].iBooks = dwBooks;
+#endif
 			break;
 		case 2:
 			m_playerStatus.aSkill[dwSlotIndex].iGrade = dwSkillGrade;
 			m_playerStatus.aSkill[dwSlotIndex].iLevel = dwSkillLevel-30+1;
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+			m_playerStatus.aSkill[dwSlotIndex].iBooks = dwBooks;
+#endif
 			break;
 		case 3:
 			m_playerStatus.aSkill[dwSlotIndex].iGrade = dwSkillGrade;
 			m_playerStatus.aSkill[dwSlotIndex].iLevel = dwSkillLevel-40+1;
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+			m_playerStatus.aSkill[dwSlotIndex].iBooks = dwBooks;
+#endif
 			break;
 	}
 
@@ -1055,7 +1305,11 @@ float CPythonPlayer::GetSkillElapsedCoolTime(DWORD dwSlotIndex)
 	if (dwSlotIndex >= SKILL_MAX_NUM)
 		return 0.0f;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	return static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds()) - m_playerStatus.aSkill[dwSlotIndex].fLastUsedTime;
+#else
 	return CTimer::Instance().GetCurrentSecond() - m_playerStatus.aSkill[dwSlotIndex].fLastUsedTime;
+#endif
 }
 
 void CPythonPlayer::__ActivateSkillSlot(DWORD dwSlotIndex)
@@ -1122,6 +1376,19 @@ DWORD CPythonPlayer::GetPlayTime()
 	return m_dwPlayTime;
 }
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+void CPythonPlayer::SetCurrentOfflineShopMoney(long long dwMoney)
+{
+	m_dwCurrentOfflineShopMoney = dwMoney;
+}
+
+long long CPythonPlayer::GetCurrentOfflineShopMoney()
+{
+	return m_dwCurrentOfflineShopMoney;
+}
+#endif
+
+
 #define ENABLE_NO_PICKUP_LIMIT
 void CPythonPlayer::SendClickItemPacket(DWORD dwIID)
 {
@@ -1130,7 +1397,11 @@ void CPythonPlayer::SendClickItemPacket(DWORD dwIID)
 
 #ifndef ENABLE_NO_PICKUP_LIMIT
 	static DWORD s_dwNextTCPTime = 0;
+#ifdef ENABLE_STEPTIMER_FPS
+	DWORD dwCurTime=static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 	DWORD dwCurTime=ELTimer_GetMSec();
+#endif
 	if (dwCurTime >= s_dwNextTCPTime)
 #endif
 	{
@@ -1177,7 +1448,11 @@ void CPythonPlayer::__SendClickActorPacket(CInstanceBase& rkInstVictim)
 
 	static DWORD s_dwNextTCPTime = 0;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	DWORD dwCurTime=static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 	DWORD dwCurTime=ELTimer_GetMSec();
+#endif
 
 	if (dwCurTime >= s_dwNextTCPTime)
 	{
@@ -1232,7 +1507,11 @@ void CPythonPlayer::SetDungeonDestinationPosition(int ix, int iy)
 
 void CPythonPlayer::AlarmHaveToGo()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	m_iLastAlarmTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 	m_iLastAlarmTime = CTimer::Instance().GetCurrentMillisecond();
+#endif
 
 	/////
 
@@ -1250,7 +1529,7 @@ void CPythonPlayer::AlarmHaveToGo()
 	PixelPosition.y *= -1.0f;
 
 	CEffectManager::Instance().RegisterEffect("d:/ymir work/effect/etc/compass/appear_middle.mse");
-	CEffectManager::Instance().CreateEffect("d:/ymir work/effect/etc/compass/appear_middle.mse", PixelPosition, v3Rotation);
+	CEffectManager::Instance().CreateEffect("d:/ymir work/effect/etc/compass/appear_middle.mse", PixelPosition, v3Rotation, CEffectManager::EFFECT_PRIORITY_IMPORTANT);
 }
 
 // Party
@@ -1651,6 +1930,9 @@ CPythonPlayer::CPythonPlayer(void)
 	m_kMap_dwAffectIndexToSkillIndex.emplace(int(CInstanceBase::AFFECT_KWAESOK), 110);
 	m_kMap_dwAffectIndexToSkillIndex.emplace(int(CInstanceBase::AFFECT_GICHEON), 96);
 	m_kMap_dwAffectIndexToSkillIndex.emplace(int(CInstanceBase::AFFECT_JEUNGRYEOK), 111);
+#ifdef ENABLE_SPRINT_SHIFT
+	m_kMap_dwAffectIndexToSkillIndex.emplace(int(CInstanceBase::AFFECT_SPRINT), 132);
+#endif
 	m_kMap_dwAffectIndexToSkillIndex.emplace(int(CInstanceBase::AFFECT_PABEOP), 66);
 	m_kMap_dwAffectIndexToSkillIndex.emplace(int(CInstanceBase::AFFECT_FALLEN_CHEONGEUN), 19);
 	/////
@@ -1658,10 +1940,6 @@ CPythonPlayer::CPythonPlayer(void)
 	m_kMap_dwAffectIndexToSkillIndex.emplace(int(CInstanceBase::AFFECT_MUYEONG), 78);
 	m_kMap_dwAffectIndexToSkillIndex.emplace(int(CInstanceBase::AFFECT_HEUKSIN), 79);
 
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	m_kMap_dwAffectIndexToSkillIndex.emplace(int(CInstanceBase::AFFECT_RED_POSSESSION), 174);
-	m_kMap_dwAffectIndexToSkillIndex.emplace(int(CInstanceBase::AFFECT_BLUE_POSSESSION), 175);
-#endif
 
 	m_ppyGameWindow = NULL;
 

@@ -215,7 +215,7 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 		CActorInstance();
 		virtual ~CActorInstance();
 
-		void INSTANCEBASE_Transform();
+		void INSTANCEBASE_Transform(bool bUpdateLODLevel);
 		void INSTANCEBASE_Deform();
 
 		void Destroy();
@@ -295,6 +295,7 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 		void  DettachEffect(DWORD dwEID);
 		DWORD AttachEffectByName(DWORD dwParentPartIndex, const char * c_pszBoneName, const char * c_pszEffectFileName);
 		DWORD AttachEffectByID(DWORD dwParentPartIndex, const char * c_pszBoneName, DWORD dwEffectID, const D3DXVECTOR3 * c_pv3Position = NULL);
+		DWORD AttachEffectByID(DWORD dwParentPartIndex, const char * c_pszBoneName, DWORD dwEffectID, const D3DXVECTOR3 * c_pv3Position, int iEffectPriority);
 		DWORD AttachSmokeEffect(DWORD eSmoke);
 
 		/////////////////////////////////////////////////////////////////////////////////////
@@ -328,6 +329,10 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 		virtual bool TestCollisionWithDynamicSphere(const CDynamicSphereInstance & dsi);
 
 		void UpdateAdvancingPointInstance();
+
+#ifdef FIX_SHAMAN_SKILL
+		void UpdateSplashArea();
+#endif
 
 		BOOL IsClickableDistanceDestInstance(CActorInstance & rkInstDst, float fDistance);
 
@@ -460,6 +465,9 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 		void		SetBlendRenderMode();
 		void		SetAlphaValue(float fAlpha);
 		float		GetAlphaValue();
+		bool		IsBlendingAlpha() const { return m_kBlendAlpha.m_isBlending; }
+		bool		IsAlphaBlendOverdue() const;
+		void		CompleteAlphaBlend();
 		void		BlendAlphaValue(float fDstAlpha, float fDuration);
 		void		SetSpecularInfo(BOOL bEnable, int iPart, float fAlpha);
 		void		SetSpecularInfoForce(BOOL bEnable, int iPart, float fAlpha);
@@ -474,6 +482,25 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 		void		SetModulateRenderMode();
 
 		void		SetRenderMode(int iRenderMode);
+		int			GetRenderMode() const { return m_iRenderMode; }
+
+#ifdef ENABLE_RENDER_MODE_GROUPING
+#ifdef ENABLE_GPU_SKINNING
+		void		RenderSkinnedMeshesOnly();
+		void		RenderRigidMeshesOnly();
+		void		BlendRenderSkinnedMeshesOnly();
+		void		BlendRenderRigidMeshesOnly();
+#endif // ENABLE_GPU_SKINNING
+#endif // ENABLE_RENDER_MODE_GROUPING
+
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+	// Fade-out "by patches" on death (alpha-test with a noise texture)
+	void StartDissolve(float fDuration);
+	bool IsDissolving() const;
+	bool IsDissolveFinished();
+	void __EnsureDissolveNoiseTexture();
+	void __RenderDissolve(uint32_t dwAlphaRef);
+#endif
 
 		void		RenderTrace();
 		void		RenderCollisionData();
@@ -554,9 +581,15 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 		CFlyTarget m_kBackupFlyTarget;
 		std::deque<CFlyTarget> m_kQue_kFlyTarget;
 
+#ifdef ENABLE_EMOTION_HIDE_WEAPON
+	public:
+		WORD GetCurrentMotionIndex() const { return __GetCurrentMotionIndex(); }
+#endif
+
 	protected:
 		bool		__IsInSplashTime();
 
+		void		__Update(bool bUpdateLODLevel);
 		void		OnUpdate();
 		void		OnRender();
 
@@ -577,10 +610,6 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 		void ProcessMotionEventSound(const CRaceMotionData::TMotionEventData * c_pData);
 		void ProcessMotionEventFly(const CRaceMotionData::TMotionEventData * c_pData);
 		void ProcessMotionEventWarp(const CRaceMotionData::TMotionEventData * c_pData);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		void ProcessMotionEventUnk11(DWORD dwcurFrame, int iIndex, const CRaceMotionData::TMotionEventData * c_pData);
-		void ProcessMotionEventUnk12(DWORD dwcurFrame, int iIndex, const CRaceMotionData::TMotionEventData * c_pData);
-#endif
 
 		void AddMovement(float fx, float fy, float fz);
 
@@ -608,6 +637,10 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 		void __ProcessDataAttackSuccess(const NRaceData::TAttackData & c_rAttackData, CActorInstance & rVictim, const D3DXVECTOR3 & c_rv3Position, UINT uiSkill = 0, BOOL isSendPacket = TRUE);
 		void __ProcessMotionEventAttackSuccess(DWORD dwMotionKey, BYTE byEventIndex, CActorInstance & rVictim);
 		void __ProcessMotionAttackSuccess(DWORD dwMotionKey, CActorInstance & rVictim);
+
+#ifdef __ENABLE_SHAMAN_ATTACK_FIX__
+		float __GetInvisibleTimeAdjust(const UINT uiSkill, const NRaceData::TAttackData& c_rAttackData);
+#endif
 
 		void __HitStone(CActorInstance& rVictim);
 		void __HitGood(CActorInstance& rVictim);
@@ -665,7 +698,8 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 		bool		__IsComboAttacking();
 		void		__CancelComboAttack();
 
-		WORD		__GetCurrentMotionIndex();
+//		WORD		__GetCurrentMotionIndex();
+		WORD		__GetCurrentMotionIndex() const;
 		DWORD		__GetCurrentMotionKey();
 
 		int			__GetLoopCount();
@@ -788,6 +822,14 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 		D3DXCOLOR					m_AddColor;
 		float						m_fAlphaValue;
 
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+	// Dissolve ("by patches") state
+	bool m_isDissolving;
+	float m_fDissolveStartTime;
+	float m_fDissolveDuration;
+	static LPDIRECT3DTEXTURE8 ms_lpDissolveNoiseTexture;
+#endif
+
 		// Part
 		DWORD						m_adwPartItemID[CRaceData::PART_MAX_NUM];
 
@@ -860,6 +902,7 @@ class CActorInstance : public IActorInstance, public IFlyTargetableObject
 
 			DWORD m_iOldRenderMode;
 			bool m_isBlending;
+			DWORD m_dwWallStartMs;
 		} m_kBlendAlpha;
 
 		void __BlendAlpha_Initialize();

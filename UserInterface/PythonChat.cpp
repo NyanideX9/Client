@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "PythonChat.h"
 
 #include "AbstractApplication.h"
@@ -9,6 +12,10 @@ int CPythonChat::TChatSet::ms_iChatModeSize = CHAT_TYPE_MAX_NUM;
 
 const float c_fStartDisappearingTime = 5.0f;
 const int c_iMaxLineCount = 5;
+#ifdef ENABLE_GLOBAL_CHAT
+//22.06.2026 fix flag global chat
+const int c_iChatFlagTextOffset = 18;
+#endif
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -32,6 +39,14 @@ CPythonChat::SChatLine* CPythonChat::SChatLine::New()
 
 void CPythonChat::SChatLine::Delete(CPythonChat::SChatLine* pkChatLine)
 {
+#ifdef ENABLE_GLOBAL_CHAT
+	//22.06.2026 fix flag global chat
+	if (pkChatLine->ImageInstance)
+	{
+		CGraphicImageInstance::Delete(pkChatLine->ImageInstance);
+		pkChatLine->ImageInstance = NULL;
+	}
+#endif
 	pkChatLine->Instance.Destroy();
 	ms_kPool.Free(pkChatLine);
 }
@@ -74,9 +89,20 @@ CPythonChat::SChatLine::SChatLine()
 {
 	for (int i = 0; i < CHAT_LINE_COLOR_ARRAY_MAX_NUM; ++i)
 		aColor[i] = 0xff0000ff;
+#ifdef ENABLE_GLOBAL_CHAT
+	//Recode 11.01.2026 - Initialize pointer
+	ImageInstance = NULL;
+#endif
 }
 CPythonChat::SChatLine::~SChatLine()
 {
+#ifdef ENABLE_GLOBAL_CHAT
+	if (ImageInstance)
+	{
+		CGraphicImageInstance::Delete(ImageInstance);
+		ImageInstance = NULL;
+	}
+#endif
 	Instance.Destroy();
 }
 
@@ -98,7 +124,12 @@ void CPythonChat::UpdateViewMode(DWORD dwID)
 	if (!pChatSet)
 		return;
 
-	TChatLineList * pLineList = &(pChatSet->m_ShowingChatLineList);
+	#ifdef natek_fix43
+		TChatLineList * pLineList = (dwID == CHAT_SET_LOG_WINDOW) ? &(pChatSet->m_ShowingChatLogLineList) : &(pChatSet->m_ShowingChatLineList);
+	#else
+		TChatLineList * pLineList = &(pChatSet->m_ShowingChatLineList);
+	#endif
+
 	int iLineIndex = pLineList->size();
 	int iHeight = -(int(pLineList->size()+1) * pChatSet->m_iStep);
 
@@ -133,9 +164,18 @@ void CPythonChat::UpdateViewMode(DWORD dwID)
 		iHeight += pChatSet->m_iStep;
 		--iLineIndex;
 
-		pChatLine->Instance.SetPosition(pChatSet->m_ix, pChatSet->m_iy + iHeight);
+		int iTextX = pChatSet->m_ix;
+#ifdef ENABLE_GLOBAL_CHAT
+		if (pChatLine->ImageInstance)
+			iTextX += c_iChatFlagTextOffset;
+#endif
+		pChatLine->Instance.SetPosition(iTextX, pChatSet->m_iy + iHeight);
 		pChatLine->Instance.SetColor(rColor);
 		pChatLine->Instance.Update();
+#ifdef ENABLE_GLOBAL_CHAT
+		if(pChatLine->ImageInstance)
+			pChatLine->ImageInstance->SetPosition(pChatSet->m_ix, pChatSet->m_iy + iHeight + 2);
+#endif
 	}
 }
 
@@ -154,7 +194,12 @@ void CPythonChat::UpdateEditMode(DWORD dwID)
 	if (c_iAlphaLine > 0)
 		fAlphaStep = 1.0f / float(c_iAlphaLine);
 
+#ifdef natek_fix43
+	TChatLineList * pLineList = (dwID == CHAT_SET_LOG_WINDOW) ? &(pChatSet->m_ShowingChatLogLineList) : &(pChatSet->m_ShowingChatLineList);
+#else
 	TChatLineList * pLineList = &(pChatSet->m_ShowingChatLineList);
+#endif
+
 	int iHeight = -(int(pLineList->size()+1) * pChatSet->m_iStep);
 
 	for (TChatLineList::iterator itor = pLineList->begin(); itor != pLineList->end(); ++itor)
@@ -174,9 +219,18 @@ void CPythonChat::UpdateEditMode(DWORD dwID)
 		}
 
 		iHeight += pChatSet->m_iStep;
-		pChatLine->Instance.SetPosition(pChatSet->m_ix, pChatSet->m_iy + iHeight);
+		int iTextX = pChatSet->m_ix;
+#ifdef ENABLE_GLOBAL_CHAT
+		if (pChatLine->ImageInstance)
+			iTextX += c_iChatFlagTextOffset;
+#endif
+		pChatLine->Instance.SetPosition(iTextX, pChatSet->m_iy + iHeight);
 		pChatLine->Instance.SetColor(rColor);
 		pChatLine->Instance.Update();
+#ifdef ENABLE_GLOBAL_CHAT
+		if(pChatLine->ImageInstance)
+			pChatLine->ImageInstance->SetPosition(pChatSet->m_ix, pChatSet->m_iy + iHeight + 2);
+#endif
 	}
 }
 
@@ -186,7 +240,11 @@ void CPythonChat::UpdateLogMode(DWORD dwID)
 	if (!pChatSet)
 		return;
 
+#ifdef natek_fix43
+	TChatLineList * pLineList = (dwID == CHAT_SET_LOG_WINDOW) ? &(pChatSet->m_ShowingChatLogLineList) : &(pChatSet->m_ShowingChatLineList);
+#else
 	TChatLineList * pLineList = &(pChatSet->m_ShowingChatLineList);
+#endif
 	int iHeight = 0;
 
 	for (TChatLineList::reverse_iterator itor = pLineList->rbegin(); itor != pLineList->rend(); ++itor)
@@ -194,9 +252,18 @@ void CPythonChat::UpdateLogMode(DWORD dwID)
 		TChatLine * pChatLine = (*itor);
 
 		iHeight -= pChatSet->m_iStep;
-		pChatLine->Instance.SetPosition(pChatSet->m_ix, pChatSet->m_iy + iHeight);
+		int iTextX = pChatSet->m_ix;
+#ifdef ENABLE_GLOBAL_CHAT
+		if (pChatLine->ImageInstance)
+			iTextX += c_iChatFlagTextOffset;
+#endif
+		pChatLine->Instance.SetPosition(iTextX, pChatSet->m_iy + iHeight);
 		pChatLine->Instance.SetColor(pChatLine->GetColorRef(dwID));
 		pChatLine->Instance.Update();
+#ifdef ENABLE_GLOBAL_CHAT
+		if(pChatLine->ImageInstance)
+			pChatLine->ImageInstance->SetPosition(pChatSet->m_ix, pChatSet->m_iy + iHeight + 2);
+#endif
 	}
 }
 
@@ -219,7 +286,11 @@ void CPythonChat::Update(DWORD dwID)
 			break;
 	}
 
+#ifdef ENABLE_STEPTIMER_FPS
+	DWORD dwcurTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 	DWORD dwcurTime = CTimer::Instance().GetCurrentMillisecond();
+#endif
 	for (TWaitChatList::iterator itor = m_WaitChatList.begin(); itor != m_WaitChatList.end();)
 	{
 		TWaitChat & rWaitChat = *itor;
@@ -247,6 +318,11 @@ void CPythonChat::Render(DWORD dwID)
 	{
 		CGraphicTextInstance & rInstance = (*itor)->Instance;
 		rInstance.Render();
+#ifdef ENABLE_GLOBAL_CHAT
+		CGraphicImageInstance *& imInstance = (*itor)->ImageInstance;
+		if (imInstance)
+			imInstance->Render();
+#endif
 	}
 }
 
@@ -373,6 +449,39 @@ int CPythonChat::GetLineStep(DWORD dwID)
 
 	return pChatSet->m_iStep;
 }
+#ifdef natek_fix42
+bool CPythonChat::GetChatMode(DWORD dwID, int* piChatMode)
+{
+	if (!piChatMode)
+		return false;
+
+	TChatSet* pChatSet = GetChatSetPtr(dwID);
+	if (!pChatSet)
+		return false;
+
+	static const BYTE s_abChatMode[] =
+	{
+		CHAT_TYPE_TALKING,
+		CHAT_TYPE_INFO,
+		CHAT_TYPE_NOTICE,
+		CHAT_TYPE_PARTY,
+		CHAT_TYPE_GUILD,
+		CHAT_TYPE_SHOUT,
+	};
+
+	int iChatMode = 0;
+
+	for (int i = 0; i < _countof(s_abChatMode); ++i)
+	{
+		if (pChatSet->CheckMode(s_abChatMode[i]))
+			iChatMode |= 1 << s_abChatMode[i];
+	}
+
+	*piChatMode = iChatMode;
+	return iChatMode != 0;
+}
+#endif
+
 
 CPythonChat::TChatLineList * CPythonChat::GetChatLineListPtr(DWORD dwID)
 {
@@ -381,6 +490,12 @@ CPythonChat::TChatLineList * CPythonChat::GetChatLineListPtr(DWORD dwID)
 		return NULL;
 
 	TChatSet & rChatSet = itor->second;
+
+#ifdef natek_fix43
+	if (dwID == CHAT_SET_LOG_WINDOW)
+		return &(rChatSet.m_ShowingChatLogLineList);
+#endif
+
 	return &(rChatSet.m_ShowingChatLineList);
 }
 
@@ -396,6 +511,15 @@ CPythonChat::TChatSet * CPythonChat::GetChatSetPtr(DWORD dwID)
 
 void CPythonChat::ArrangeShowingChat(DWORD dwID)
 {
+
+#ifdef natek_fix43
+	if (dwID == CHAT_SET_LOG_WINDOW)
+	{
+		ArrangeShowingChatLog(dwID);
+		return;
+	}
+#endif
+
 	TChatSet * pChatSet = GetChatSetPtr(dwID);
 	if (!pChatSet)
 		return;
@@ -433,7 +557,49 @@ void CPythonChat::ArrangeShowingChat(DWORD dwID)
 	}
 }
 
+#ifdef natek_fix43
+void CPythonChat::ArrangeShowingChatLog(DWORD dwID)
+{
+	TChatSet * pChatSet = GetChatSetPtr(dwID);
+	if (!pChatSet)
+		return;
+
+	pChatSet->m_ShowingChatLogLineList.clear();
+
+	TChatLineDeque TempChatLineDeque;
+	for (TChatLineDeque::iterator itor = m_ChatLineDeque.begin(); itor != m_ChatLineDeque.end(); ++itor)
+	{
+		TChatLine * pChatLine = *itor;
+		if (pChatSet->CheckMode(pChatLine->iType))
+			TempChatLineDeque.push_back(pChatLine);
+	}
+
+	int icurLineCount = TempChatLineDeque.size();
+	int iVisibleLineCount = min(icurLineCount, (pChatSet->m_iHeight + pChatSet->m_iStep) / pChatSet->m_iStep);
+	int iEndLine = iVisibleLineCount + int(float(icurLineCount - iVisibleLineCount - 1) * pChatSet->m_fEndPos);
+
+	int iHeight = 12;
+	for (int i = min(icurLineCount-1, iEndLine); i >= 0; --i)
+	{
+		if (!pChatSet->CheckMode(TempChatLineDeque[i]->iType))
+			continue;
+
+		if (pChatSet->m_iHeight + pChatSet->m_iStep <= iHeight)
+			break;
+
+		pChatSet->m_ShowingChatLogLineList.push_front(TempChatLineDeque[i]);
+
+		iHeight += pChatSet->m_iStep;
+	}
+}
+#endif
+
 void CPythonChat::AppendChat(int iType, const char * c_szChat)
+{
+	AppendChat(iType, c_szChat, 0);
+}
+
+void CPythonChat::AppendChat(int iType, const char * c_szChat, BYTE bEmpire)
 {
 	// DEFAULT_FONT
 	//static CResource * s_pResource = CResourceManager::Instance().GetResourcePointer(g_strDefaultFontName.c_str());
@@ -461,29 +627,86 @@ void CPythonChat::AppendChat(int iType, const char * c_szChat)
 	m_ChatLineDeque.push_back(pChatLine);
 	if (m_ChatLineDeque.size() > CHAT_LINE_MAX_NUM)
 	{
-		SChatLine * pChatLine = m_ChatLineDeque.front();
-		SChatLine::Delete(pChatLine);
-		m_ChatLineDeque.pop_front();
+		SChatLine * pDeleteChatLine = m_ChatLineDeque.front();
+
+#ifdef natek_fix43
+	for (TChatSetMap::iterator itor = m_ChatSetMap.begin(); itor != m_ChatSetMap.end(); ++itor)
+	{
+		TChatSet * pChatSet = &(itor->second);
+		pChatSet->m_ShowingChatLineList.remove(pDeleteChatLine);
+		pChatSet->m_ShowingChatLogLineList.remove(pDeleteChatLine);
 	}
+#endif
+
+	SChatLine::Delete(pDeleteChatLine);
+	m_ChatLineDeque.pop_front();
+}
 
 	for (TChatSetMap::iterator itor = m_ChatSetMap.begin(); itor != m_ChatSetMap.end(); ++itor)
 	{
 		TChatSet * pChatSet = &(itor->second);
-		//pChatLine->SetColor(itor->first, GetChatColor(iType));
+
+	#ifdef natek_fix43
+		if (itor->first == CHAT_SET_LOG_WINDOW)
+		{
+			ArrangeShowingChat(itor->first);
+			continue;
+		}
+	#endif
 
 		if (BOARD_STATE_EDIT == pChatSet->m_iBoardState)
 		{
 			ArrangeShowingChat(itor->first);
 		}
-		else// if (BOARD_STATE_VIEW == pChatSet->m_iBoardState)
+		else
 		{
 			pChatSet->m_ShowingChatLineList.push_back(pChatLine);
 			if (pChatSet->m_ShowingChatLineList.size() > CHAT_LINE_MAX_NUM)
-			{
 				pChatSet->m_ShowingChatLineList.pop_front();
-			}
 		}
 	}
+
+#ifdef ENABLE_GLOBAL_CHAT
+	//22.06.2026 fix flag global chat
+	const char* c_szFlagPath = NULL;
+
+	// Sprawdzamy surowy wskaźnik zamiast tworzyć std::string (szybciej)
+	if (iType == CHAT_TYPE_SHOUT)
+	{
+		switch (bEmpire)
+		{
+			case 1:
+				c_szFlagPath = "d:/ymir work/ui/game/flag/shinsoo.tga";
+				break;
+
+			case 2:
+				c_szFlagPath = "d:/ymir work/ui/game/flag/chunjo.tga";
+				break;
+
+			case 3:
+				c_szFlagPath = "d:/ymir work/ui/game/flag/jinno.tga";
+				break;
+		}
+	}
+	// Opcjonalnie: obsługa flagi "none" (jeśli server wysyła inny kod lub chcesz domyślną)
+	// else 
+	// 	c_szFlagPath = "d:/ymir work/ui/game/flag/none.tga"; 
+
+	if (c_szFlagPath)
+	{
+		// Pobieramy wskaźnik z Cache. Jeśli plik nie istnieje, GetResourcePointer zwróci NULL.
+		// Nie musimy robić powolnego IsFileExist.
+		CGraphicImage* pFlagImage = (CGraphicImage*)CResourceManager::Instance().GetResourcePointer(c_szFlagPath);
+
+		if (pFlagImage)
+		{
+			pChatLine->ImageInstance = CGraphicImageInstance::New();
+			pChatLine->ImageInstance->SetImagePointer(pFlagImage);
+		}
+	}
+#endif
+
+
 }
 
 void CPythonChat::AppendChatWithDelay(int iType, const char * c_szChat, int iDelay)
@@ -491,7 +714,11 @@ void CPythonChat::AppendChatWithDelay(int iType, const char * c_szChat, int iDel
 	TWaitChat WaitChat;
 	WaitChat.iType = iType;
 	WaitChat.strChat = c_szChat;
+#ifdef ENABLE_STEPTIMER_FPS
+	WaitChat.dwAppendingTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds()) + iDelay;
+#else
 	WaitChat.dwAppendingTime = CTimer::Instance().GetCurrentMillisecond() + iDelay;
+#endif
 	m_WaitChatList.push_back(WaitChat);
 }
 
@@ -530,6 +757,14 @@ BOOL CPythonChat::IsIgnoreCharacter(const char * c_szName)
 
 CWhisper * CPythonChat::CreateWhisper(const char * c_szName)
 {
+
+#ifdef natek_fix21
+	TWhisperMap::iterator itor = m_WhisperMap.find(c_szName);
+
+	if (itor != m_WhisperMap.end())
+		return itor->second;
+#endif
+
 	CWhisper * pWhisper = CWhisper::New();
 	m_WhisperMap.insert(TWhisperMap::value_type(c_szName, pWhisper));
 	return pWhisper;
@@ -603,12 +838,22 @@ void CPythonChat::Close()
 	for (; itor != m_ChatSetMap.end(); ++itor)
 	{
 		TChatSet & rChatSet = itor->second;
+
 		TChatLineList * pLineList = &(rChatSet.m_ShowingChatLineList);
-		for (TChatLineList::iterator itor = pLineList->begin(); itor != pLineList->end(); ++itor)
+		for (TChatLineList::iterator itLine = pLineList->begin(); itLine != pLineList->end(); ++itLine)
 		{
-			TChatLine * pChatLine = (*itor);
+			TChatLine * pChatLine = (*itLine);
 			pChatLine->fAppendedTime = 0.0f;
 		}
+
+#ifdef natek_fix43
+		pLineList = &(rChatSet.m_ShowingChatLogLineList);
+		for (TChatLineList::iterator itLine = pLineList->begin(); itLine != pLineList->end(); ++itLine)
+		{
+			TChatLine * pChatLine = (*itLine);
+			pChatLine->fAppendedTime = 0.0f;
+		}
+#endif
 	}
 }
 
@@ -616,8 +861,22 @@ void CPythonChat::Destroy()
 {
 	__DestroyWhisperMap();
 
+#ifdef natek_fix43
+	for (TChatSetMap::iterator itor = m_ChatSetMap.begin(); itor != m_ChatSetMap.end(); ++itor)
+	{
+		itor->second.m_ShowingChatLineList.clear();
+		itor->second.m_ShowingChatLogLineList.clear();
+	}
+#endif
+
 	m_ShowingChatLineList.clear();
 	m_ChatSetMap.clear();
+
+#ifdef natek_fix43
+	for (TChatLineDeque::iterator itor = m_ChatLineDeque.begin(); itor != m_ChatLineDeque.end(); ++itor)
+		SChatLine::Delete(*itor);
+#endif
+
 	m_ChatLineDeque.clear();
 
 	SChatLine::DestroySystem();
@@ -638,13 +897,16 @@ void CPythonChat::__Initialize()
 	m_akD3DXClrChat[CHAT_TYPE_WHISPER]		= D3DXCOLOR(0xff4AE14A);
 	m_akD3DXClrChat[CHAT_TYPE_BIG_NOTICE]	= D3DXCOLOR(1.0f, 0.902f, 0.730f, 1.0f);
 	m_akD3DXClrChat[CHAT_TYPE_MONARCH_NOTICE]	= D3DXCOLOR(1.0f, 0.902f, 0.730f, 1.0f);
-#ifdef ENABLE_DICE_SYSTEM
-	m_akD3DXClrChat[CHAT_TYPE_DICE_INFO]	= D3DXCOLOR(0xFFcc00cc);
-#endif
+
 }
 
 CPythonChat::CPythonChat()
 {
+#ifdef ENABLE_MEMORY_POOLING
+	SChatLine::ms_kPool.Create(128);
+	CWhisper::ms_kPool.Create(8);
+	CWhisper::SChatLine::ms_kPool.Create(64);
+#endif
 	__Initialize();
 }
 

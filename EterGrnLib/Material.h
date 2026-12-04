@@ -2,7 +2,11 @@
 
 #include <granny.h>
 #include <windows.h>
+#ifdef DIRECTX9
+#include <MicrosoftDirectX/d3d9.h>
+#else
 #include <d3d8.h>
+#endif
 
 #include "../eterlib/ReferenceObject.h"
 #include "../eterlib/Ref.h"
@@ -61,6 +65,14 @@ class CGrannyMaterial : public CReferenceObject
 		LPDIRECT3DTEXTURE8		GetD3DTexture(int iStage) const;
 
 		bool					IsTwoSided() const		{ return m_bTwoSideRender; }
+		BOOL					IsSpecularEnable() const	{ return m_bSpecularEnable; }
+		float					GetSpecularPower() const	{ return m_fSpecularPower; }
+		BYTE					GetSphereMapIndex() const	{ return m_bSphereMapIndex; }
+		static const D3DXMATRIX&	GetSpecularMatrix()		{ return ms_matSpecular; }
+		static CGraphicImageInstance* GetSphereMapInstance(BYTE idx)
+		{
+			return idx < SPHEREMAP_NUM ? &ms_akSphereMapInstance[idx] : NULL;
+		}
 
 	protected:
 		CGraphicImage *			__GetImagePointer(const char * c_szFileName);

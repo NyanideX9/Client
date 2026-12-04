@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include <algorithm>
 #include "../eterBase/Timer.h"
 
@@ -155,7 +158,11 @@ void CLightManager::ReleaseLightID(TLightID LightID)
 
 void CLightManager::Update()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	ms_fCurTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+#else
 	ms_fCurTime = CTimer::Instance().GetCurrentSecond();
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////

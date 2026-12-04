@@ -2,8 +2,29 @@
 #include "NetworkActorManager.h"
 #include "PythonCharacterManager.h"
 #include "PythonItem.h"
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+#include "PythonNetworkStream.h"
+#include "PythonSystem.h"
+#include "../gamelib/RaceManager.h"
+#endif
+#include "PythonTextTail.h"
 
 #include "AbstractPlayer.h"
+
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+namespace
+{
+	const DWORD OFFLINE_SHOP_RACE_MIN = 30000;
+	const DWORD OFFLINE_SHOP_RACE_MAX = 30008;
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+	const DWORD OFFLINE_SHOP_SPAWN_TIME_BUDGET_MS = 1;
+	const int OFFLINE_SHOP_NEAR_BOOTSTRAP_COUNT = 1;
+	const int OFFLINE_SHOP_NEAR_BOOTSTRAP_PER_FRAME = 20;
+	const int OFFLINE_SHOP_STREAM_SPAWN_COUNT_BUDGET = 20;
+	const int OFFLINE_SHOP_STREAM_FRAME_COOLDOWN = 1;
+#endif
+}
+#endif
 
 void SNetworkActorData::UpdatePosition()
 {
@@ -91,7 +112,13 @@ void SNetworkActorData::__copy__(const SNetworkActorData& src)
 	m_dwMountVnum = src.m_dwMountVnum;
 
 	m_dwGuildID = src.m_dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	m_isGuildLeader = src.m_isGuildLeader;
+#endif
 	m_dwLevel = src.m_dwLevel;
+#ifdef ENABLE_CZAS_RUDY
+	m_dwOreDespawnRemainSec = src.m_dwOreDespawnRemainSec;
+#endif
 	m_stName = src.m_stName;
 }
 // END_OF_NETWORK_ACTOR_DATA_COPY
@@ -127,8 +154,16 @@ SNetworkActorData::SNetworkActorData()
 	m_sAlignment=0;
 	m_byPKMode=0;
 	m_dwMountVnum=0;
+	m_dwGuildID=0;
+	m_dwLevel=0;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	m_isGuildLeader = false;
+#endif
 
 	m_stName="";
+#ifdef ENABLE_CZAS_RUDY
+	m_dwOreDespawnRemainSec = 0;
+#endif
 
 	m_kAffectFlags.Clear();
 }
@@ -138,14 +173,212 @@ SNetworkActorData::SNetworkActorData()
 CNetworkActorManager::CNetworkActorManager()
 {
 	m_dwMainVID=0;
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+	m_iOfflineShopSpawnFrameCooldown = 0;
+	m_iOfflineShopBootstrapSpawnCount = 0;
+#endif
 }
 
 CNetworkActorManager::~CNetworkActorManager()
 {
 }
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+bool CNetworkActorManager::IsOfflineShopRace(DWORD dwRace)
+{
+	return dwRace >= OFFLINE_SHOP_RACE_MIN && dwRace <= OFFLINE_SHOP_RACE_MAX;
+}
+#endif
+
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+bool CNetworkActorManager::__IsOfflineShopProgressiveLoadingEnabled() const
+{
+	return CPythonSystem::Instance().GetOfflineShopProgressiveLoading();
+}
+
+bool CNetworkActorManager::__ShouldProgressivelyLoadOfflineShop(const SNetworkActorData& c_rkNetActorData)
+{
+	if (!__IsOfflineShopProgressiveLoadingEnabled())
+		return false;
+
+	if (!IsOfflineShopRace(c_rkNetActorData.m_dwRace))
+		return false;
+
+	if (__IsMainActorVID(c_rkNetActorData.m_dwVID))
+		return false;
+
+	if (__GetCharacterManager().GetInstancePtr(c_rkNetActorData.m_dwVID))
+		return false;
+
+	return true;
+}
+
+bool CNetworkActorManager::__PrepareOfflineShopRace(DWORD dwRace)
+{
+	if (m_kPreparedOfflineShopRaceSet.end() != m_kPreparedOfflineShopRaceSet.find(dwRace))
+		return true;
+
+	CRaceData* pRaceData = NULL;
+	if (!CRaceManager::Instance().GetRaceDataPointer(dwRace, &pRaceData))
+		return false;
+
+	m_kPreparedOfflineShopRaceSet.insert(dwRace);
+	return true;
+}
+
+void CNetworkActorManager::__EnqueueOfflineShopActor(const SNetworkActorData& c_rkNetActorData)
+{
+	if (!__ShouldProgressivelyLoadOfflineShop(c_rkNetActorData))
+		return;
+
+	m_kPendingOfflineShopVIDSet.insert(c_rkNetActorData.m_dwVID);
+}
+
+void CNetworkActorManager::__RemovePendingOfflineShopActor(DWORD dwVID)
+{
+	m_kPendingOfflineShopVIDSet.erase(dwVID);
+}
+
+void CNetworkActorManager::__ClearPendingOfflineShopActors()
+{
+	m_kPendingOfflineShopVIDSet.clear();
+	m_kPreparedOfflineShopRaceSet.clear();
+	m_iOfflineShopSpawnFrameCooldown = 0;
+	m_iOfflineShopBootstrapSpawnCount = 0;
+}
+
+long long CNetworkActorManager::__GetDistanceSqToMainActor(const SNetworkActorData& c_rkNetActorData) const
+{
+	long long llDx = static_cast<long long>(c_rkNetActorData.m_lCurX) - static_cast<long long>(m_lMainPosX);
+	long long llDy = static_cast<long long>(c_rkNetActorData.m_lCurY) - static_cast<long long>(m_lMainPosY);
+	return llDx * llDx + llDy * llDy;
+}
+
+bool CNetworkActorManager::__PickNearestPendingOfflineShopActor(DWORD* pdwVID)
+{
+	bool bFound = false;
+	DWORD dwBestVID = 0;
+	long long llBestDistanceSq = 0;
+
+	for (std::set<DWORD>::iterator it = m_kPendingOfflineShopVIDSet.begin(); it != m_kPendingOfflineShopVIDSet.end(); )
+	{
+		DWORD dwVID = *it;
+		std::map<DWORD, SNetworkActorData>::iterator itActor = m_kNetActorDict.find(dwVID);
+		if (m_kNetActorDict.end() == itActor)
+		{
+			std::set<DWORD>::iterator itErase = it++;
+			m_kPendingOfflineShopVIDSet.erase(itErase);
+			continue;
+		}
+
+		SNetworkActorData& rkNetActorData = itActor->second;
+		if (!__ShouldProgressivelyLoadOfflineShop(rkNetActorData) || !__IsVisibleActor(rkNetActorData))
+		{
+			std::set<DWORD>::iterator itErase = it++;
+			m_kPendingOfflineShopVIDSet.erase(itErase);
+			continue;
+		}
+
+		long long llDistanceSq = __GetDistanceSqToMainActor(rkNetActorData);
+		if (!bFound || llDistanceSq < llBestDistanceSq)
+		{
+			bFound = true;
+			dwBestVID = dwVID;
+			llBestDistanceSq = llDistanceSq;
+		}
+
+		++it;
+	}
+
+	if (!bFound)
+		return false;
+
+	*pdwVID = dwBestVID;
+	return true;
+}
+
+void CNetworkActorManager::__ProcessOfflineShopSpawnQueue()
+{
+	if (!__IsOfflineShopProgressiveLoadingEnabled())
+	{
+		__ClearPendingOfflineShopActors();
+		return;
+	}
+
+	if (m_kPendingOfflineShopVIDSet.empty())
+		return;
+
+	const bool bBootstrapMode = m_iOfflineShopBootstrapSpawnCount < OFFLINE_SHOP_NEAR_BOOTSTRAP_COUNT;
+	if (!bBootstrapMode && m_iOfflineShopSpawnFrameCooldown > 0)
+	{
+		--m_iOfflineShopSpawnFrameCooldown;
+		return;
+	}
+
+	const int iSpawnCountBudget = bBootstrapMode ? OFFLINE_SHOP_NEAR_BOOTSTRAP_PER_FRAME : OFFLINE_SHOP_STREAM_SPAWN_COUNT_BUDGET;
+	const DWORD dwStartTime = ELTimer_GetMSec();
+	int iSpawnCount = 0;
+
+	while (!m_kPendingOfflineShopVIDSet.empty())
+	{
+		DWORD dwVID = 0;
+		if (!__PickNearestPendingOfflineShopActor(&dwVID))
+			break;
+
+		std::map<DWORD, SNetworkActorData>::iterator itActor = m_kNetActorDict.find(dwVID);
+		if (m_kNetActorDict.end() == itActor)
+		{
+			__RemovePendingOfflineShopActor(dwVID);
+			continue;
+		}
+
+		SNetworkActorData& rkNetActorData = itActor->second;
+		if (!__ShouldProgressivelyLoadOfflineShop(rkNetActorData) || !__IsVisibleActor(rkNetActorData))
+		{
+			__RemovePendingOfflineShopActor(dwVID);
+			continue;
+		}
+
+		if (m_kPreparedOfflineShopRaceSet.end() == m_kPreparedOfflineShopRaceSet.find(rkNetActorData.m_dwRace))
+		{
+			if (!__PrepareOfflineShopRace(rkNetActorData.m_dwRace))
+			{
+				__RemovePendingOfflineShopActor(dwVID);
+				CPythonNetworkStream::Instance().ClearPendingOfflineShopSign(dwVID);
+				m_kNetActorDict.erase(itActor);
+			}
+
+			break;
+		}
+
+		__RemovePendingOfflineShopActor(dwVID);
+		if (!__AppendCharacterManagerActor(rkNetActorData))
+		{
+			CPythonNetworkStream::Instance().ClearPendingOfflineShopSign(dwVID);
+			m_kNetActorDict.erase(dwVID);
+		}
+
+		++iSpawnCount;
+		if (bBootstrapMode)
+			++m_iOfflineShopBootstrapSpawnCount;
+
+		if (iSpawnCount >= iSpawnCountBudget)
+			break;
+
+		if (ELTimer_GetMSec() - dwStartTime >= OFFLINE_SHOP_SPAWN_TIME_BUDGET_MS)
+			break;
+	}
+
+	if (!bBootstrapMode && iSpawnCount > 0)
+		m_iOfflineShopSpawnFrameCooldown = OFFLINE_SHOP_STREAM_FRAME_COOLDOWN;
+}
+#endif
+
 void CNetworkActorManager::Destroy()
 {
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+	__ClearPendingOfflineShopActors();
+#endif
 	m_kNetActorDict.clear();
 
 	m_dwMainVID=0;
@@ -159,6 +392,9 @@ void CNetworkActorManager::SetMainActorVID(DWORD dwVID)
 	m_lMainPosX=0;
 	m_lMainPosY=0;
 
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+	__ClearPendingOfflineShopActors();
+#endif
 	m_kNetActorDict.clear();
 }
 
@@ -183,9 +419,22 @@ void CNetworkActorManager::__OLD_Update()
 		if (!pkInstFind)
 		{
 			if (__IsVisibleActor(rkNetActorData))
+			{
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+				if (__ShouldProgressivelyLoadOfflineShop(rkNetActorData))
+				{
+					__EnqueueOfflineShopActor(rkNetActorData);
+					continue;
+				}
+#endif
 				__AppendCharacterManagerActor(rkNetActorData);
+			}
 		}
 	}
+
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+	__ProcessOfflineShopSpawnQueue();
+#endif
 }
 
 CInstanceBase* CNetworkActorManager::__FindActor(SNetworkActorData& rkNetActorData, LONG lDstX, LONG lDstY)
@@ -195,7 +444,16 @@ CInstanceBase* CNetworkActorManager::__FindActor(SNetworkActorData& rkNetActorDa
 	if (!pkInstFind)
 	{
 		if (__IsVisiblePos(lDstX, lDstY))
+		{
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+			if (__ShouldProgressivelyLoadOfflineShop(rkNetActorData))
+			{
+				__EnqueueOfflineShopActor(rkNetActorData);
+				return NULL;
+			}
+#endif
 			return __AppendCharacterManagerActor(rkNetActorData);
+		}
 
 		return NULL;
 	}
@@ -210,7 +468,16 @@ CInstanceBase* CNetworkActorManager::__FindActor(SNetworkActorData& rkNetActorDa
 	if (!pkInstFind)
 	{
 		if (__IsVisibleActor(rkNetActorData))
+		{
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+			if (__ShouldProgressivelyLoadOfflineShop(rkNetActorData))
+			{
+				__EnqueueOfflineShopActor(rkNetActorData);
+				return NULL;
+			}
+#endif
 			return __AppendCharacterManagerActor(rkNetActorData);
+		}
 
 		return NULL;
 	}
@@ -226,6 +493,9 @@ void CNetworkActorManager::__RemoveAllGroundItems()
 
 void CNetworkActorManager::__RemoveAllActors()
 {
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+	__ClearPendingOfflineShopActors();
+#endif
 	m_kNetActorDict.clear();
 
 	CPythonCharacterManager & rkChrMgr = CPythonCharacterManager::Instance();
@@ -234,6 +504,12 @@ void CNetworkActorManager::__RemoveAllActors()
 
 void CNetworkActorManager::__RemoveDynamicActors()
 {
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+	for (std::set<DWORD>::iterator it = m_kPendingOfflineShopVIDSet.begin(); it != m_kPendingOfflineShopVIDSet.end(); ++it)
+		m_kNetActorDict.erase(*it);
+	m_kPendingOfflineShopVIDSet.clear();
+#endif
+
 	//copy it
 	std::vector<DWORD> dwCharacterVIDList;
 
@@ -252,6 +528,9 @@ void CNetworkActorManager::__RemoveDynamicActors()
 		CActorInstance* rkActorEach=pkInstEach->GetGraphicThingInstancePtr();
 		if (rkActorEach->IsPC() || rkActorEach->IsNPC() || rkActorEach->IsEnemy() || rkActorEach->IsStone()) // @fixme034 (missing IsStone())
 		{
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+			__RemovePendingOfflineShopActor(dwCharacterVIDList[i]);
+#endif
 			rkChrMgr.DeleteInstance(dwCharacterVIDList[i]);
 			auto it = m_kNetActorDict.find(dwCharacterVIDList[i]);
 			if (it != m_kNetActorDict.end())
@@ -347,6 +626,9 @@ CInstanceBase* CNetworkActorManager::__AppendCharacterManagerActor(SNetworkActor
 	kCreateData.m_bType=rkNetActorData.m_bType;
 	kCreateData.m_dwLevel=rkNetActorData.m_dwLevel;
 	kCreateData.m_dwGuildID=rkNetActorData.m_dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	kCreateData.m_isGuildLeader=rkNetActorData.m_isGuildLeader;
+#endif
 	kCreateData.m_dwEmpireID=rkNetActorData.m_dwEmpireID;
 	kCreateData.m_dwVID=rkNetActorData.m_dwVID;
 	kCreateData.m_dwMountVnum=rkNetActorData.m_dwMountVnum;
@@ -393,6 +675,18 @@ CInstanceBase* CNetworkActorManager::__AppendCharacterManagerActor(SNetworkActor
 	CInstanceBase* pNewInstance = rkChrMgr.CreateInstance(kCreateData);
 	if (!pNewInstance)
 		return NULL;
+
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+	if (IsOfflineShopRace(rkNetActorData.m_dwRace))
+		CPythonNetworkStream::Instance().OnOfflineShopInstanceCreated(dwVID, rkNetActorData.m_dwRace);
+#endif
+
+#ifdef ENABLE_CZAS_RUDY
+	if (rkNetActorData.m_dwOreDespawnRemainSec > 0)
+		pNewInstance->SetOreMiningRemainSeconds(rkNetActorData.m_dwOreDespawnRemainSec);
+	else
+		pNewInstance->ClearOreMiningRemainSeconds();
+#endif
 
 	if (kCreateData.m_isMain)
 	{
@@ -444,13 +738,29 @@ void CNetworkActorManager::AppendActor(const SNetworkActorData& c_rkNetActorData
 
 	if (__IsVisibleActor(rkNetActorData))
 	{
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+		if (__ShouldProgressivelyLoadOfflineShop(rkNetActorData))
+		{
+			__EnqueueOfflineShopActor(rkNetActorData);
+			return;
+		}
+#endif
 		if (!__AppendCharacterManagerActor(rkNetActorData))
+		{
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+			if (IsOfflineShopRace(rkNetActorData.m_dwRace))
+				CPythonNetworkStream::Instance().ClearPendingOfflineShopSign(rkNetActorData.m_dwVID);
+#endif
 			m_kNetActorDict.erase(c_rkNetActorData.m_dwVID);
+		}
 	}
 }
 
 void CNetworkActorManager::RemoveActor(DWORD dwVID)
 {
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+	__RemovePendingOfflineShopActor(dwVID);
+#endif
 	std::map<DWORD, SNetworkActorData>::iterator f=m_kNetActorDict.find(dwVID);
 	if (m_kNetActorDict.end()==f)
 	{
@@ -491,17 +801,39 @@ void CNetworkActorManager::UpdateActor(const SNetworkUpdateActorData& c_rkNetUpd
 #ifdef ENABLE_QUIVER_SYSTEM
 		pkInstFind->SetArrow(c_rkNetUpdateActorData.m_dwArrow);
 #endif
+#ifdef ENABLE_GUILD_ICON_LEADER
+		pkInstFind->ChangeGuild(c_rkNetUpdateActorData.m_dwGuildID, c_rkNetUpdateActorData.m_isGuildLeader);
+#else
 		pkInstFind->ChangeGuild(c_rkNetUpdateActorData.m_dwGuildID);
+#endif
 		pkInstFind->SetAffectFlagContainer(c_rkNetUpdateActorData.m_kAffectFlags);
 		pkInstFind->SetMoveSpeed(c_rkNetUpdateActorData.m_dwMovSpd);
 		pkInstFind->SetAttackSpeed(c_rkNetUpdateActorData.m_dwAtkSpd);
 		pkInstFind->SetAlignment(c_rkNetUpdateActorData.m_sAlignment);
 		pkInstFind->SetPKMode(c_rkNetUpdateActorData.m_byPKMode);
 		pkInstFind->SetStateFlags(c_rkNetUpdateActorData.m_dwStateFlags);
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+		if (pkInstFind->IsPC())
+		{
+#ifdef ENABLE_TEXT_LEVEL_REFRESH
+			pkInstFind->SetLevel(c_rkNetUpdateActorData.m_dwLevel);
+#endif
+			if (c_rkNetUpdateActorData.m_dwLevel)
+				pkInstFind->UpdateTextTailLevel(c_rkNetUpdateActorData.m_dwLevel);
+			else
+				CPythonTextTail::Instance().DetachLevel(pkInstFind->GetVirtualID());
+		}
+#endif
 	}
 
 	rkNetActorData.m_kAffectFlags=c_rkNetUpdateActorData.m_kAffectFlags;
 	rkNetActorData.m_dwGuildID=c_rkNetUpdateActorData.m_dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	rkNetActorData.m_isGuildLeader=c_rkNetUpdateActorData.m_isGuildLeader;
+#endif
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+	rkNetActorData.m_dwLevel=c_rkNetUpdateActorData.m_dwLevel;
+#endif
 	rkNetActorData.m_dwMovSpd=c_rkNetUpdateActorData.m_dwMovSpd;
 	rkNetActorData.m_dwAtkSpd=c_rkNetUpdateActorData.m_dwAtkSpd;
 	rkNetActorData.m_dwArmor=c_rkNetUpdateActorData.m_dwArmor;

@@ -204,6 +204,11 @@ BOOL CAttributeInstance::IsEmpty() const
 	return TRUE;
 }
 
+BOOL CAttributeInstance::IsHeightData() const
+{
+	return !m_v3HeightDataVector.empty();
+}
+
 void CAttributeInstance::Clear()
 {
 	m_fHeightRadius = 0.0f;

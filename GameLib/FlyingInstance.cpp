@@ -1,4 +1,7 @@
 #include "Stdafx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterLib/GrpMath.h"
 #include "../effectLib/EffectManager.h"
 
@@ -40,6 +43,9 @@ void CFlyingInstance::__Initialize()
 	m_iPierceCount=0;
 
 	m_fStartTime=0.0f;
+#ifdef ENABLE_STEPTIMER_FPS
+	m_fLastTime=0.0f;
+#endif
 	m_fRemainRange=0.0f;
 
 	m_bTargetHitted = FALSE;
@@ -89,7 +95,7 @@ void CFlyingInstance::BuildAttachInstance()
 						aei.pFlyTrace = CFlyTrace::New();
 						aei.pFlyTrace->Create(rfad);
 					}
-					rem.CreateEffectInstance(aei.dwEffectInstanceIndex,dwCRC);
+					rem.CreateEffectInstance(aei.dwEffectInstanceIndex,dwCRC,CEffectManager::EFFECT_PRIORITY_IMPORTANT);
 
 					m_vecAttachEffectInstance.push_back(aei);
 				}
@@ -187,14 +193,24 @@ void CFlyingInstance::AdjustDirectionForHoming(const D3DXVECTOR3 & v3TargetPosit
 	D3DXQuaternionMultiply(&m_qRot, &m_qRot, &q);
 }
 
+#ifdef ENABLE_STEPTIMER_FPS
+void CFlyingInstance::UpdateAttachInstance(float fElapsedTime)
+#else
 void CFlyingInstance::UpdateAttachInstance()
+#endif
 {
 	// Update Attach Rotation
 	D3DXQUATERNION q;
 	D3DXQuaternionRotationYawPitchRoll(&q,
+#ifdef ENABLE_STEPTIMER_FPS
+		D3DXToRadian(m_pData->m_v3AngVel.y)*fElapsedTime,
+		D3DXToRadian(m_pData->m_v3AngVel.x)*fElapsedTime,
+		D3DXToRadian(m_pData->m_v3AngVel.z)*fElapsedTime);
+#else
 		D3DXToRadian(m_pData->m_v3AngVel.y)*CTimer::Instance().GetElapsedSecond(),
 		D3DXToRadian(m_pData->m_v3AngVel.x)*CTimer::Instance().GetElapsedSecond(),
 		D3DXToRadian(m_pData->m_v3AngVel.z)*CTimer::Instance().GetElapsedSecond());
+#endif
 
 	D3DXQuaternionMultiply(&m_qAttachRotation, &m_qAttachRotation, &q);
 	D3DXQuaternionMultiply(&q, &m_qAttachRotation, &m_qRot);
@@ -234,7 +250,11 @@ void CFlyingInstance::UpdateAttachInstance()
 				break;
 			case CFlyingData::FLY_ATTACH_TYPE_SINE:
 				{
+#ifdef ENABLE_STEPTIMER_FPS
+					float angle = (static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds()) - m_fStartTime)*2*3.1415926535897931f/rfad.fPeriod;
+#else
 					float angle = (CTimer::Instance().GetCurrentSecond() - m_fStartTime)*2*3.1415926535897931f/rfad.fPeriod;
+#endif
 					D3DXVECTOR3 p(
 						-sinf(D3DXToRadian(rfad.fRoll))*rfad.fAmplitude*sinf(angle),
 						0.0f,
@@ -252,7 +272,11 @@ void CFlyingInstance::UpdateAttachInstance()
 				break;
 			case CFlyingData::FLY_ATTACH_TYPE_EXP:
 				{
+#ifdef ENABLE_STEPTIMER_FPS
+					float dt = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds()) - m_fStartTime;
+#else
 					float dt = CTimer::Instance().GetCurrentSecond() - m_fStartTime;
+#endif
 					float angle = dt/rfad.fPeriod;
 					D3DXVECTOR3 p(
 						-sinf(D3DXToRadian(rfad.fRoll))*rfad.fAmplitude*exp(-angle)*angle,
@@ -345,8 +369,17 @@ bool CFlyingInstance::Update()
 	if (!m_bAlive)
 		return false;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	float fElapsedTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds()) - m_fLastTime;
+	m_fLastTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+	const float fCurrentTime = m_fLastTime;
+#else
+	float fElapsedTime = CTimer::Instance().GetElapsedSecond();
+	const float fCurrentTime = CTimer::Instance().GetCurrentSecond();
+#endif
+
 	if (m_pData->m_bIsHoming &&
-		m_pData->m_fHomingStartTime + m_fStartTime < CTimer::Instance().GetCurrentSecond())
+		m_pData->m_fHomingStartTime + m_fStartTime < fCurrentTime)
 	{
 		if (m_FlyTarget.IsObject())
 			AdjustDirectionForHoming(m_FlyTarget.GetFlyTargetPosition());
@@ -354,15 +387,19 @@ bool CFlyingInstance::Update()
 
 	D3DXVECTOR3 v3LastPosition = m_v3Position;
 
-	m_v3Velocity += m_v3Accel*CTimer::Instance().GetElapsedSecond();
-	m_v3Velocity.z+=m_pData->m_fGravity * CTimer::Instance().GetElapsedSecond();
-	D3DXVECTOR3 v3Movement = m_v3Velocity * CTimer::Instance().GetElapsedSecond();
+	m_v3Velocity += m_v3Accel*fElapsedTime;
+	m_v3Velocity.z+=m_pData->m_fGravity * fElapsedTime;
+	D3DXVECTOR3 v3Movement = m_v3Velocity * fElapsedTime;
 	float _fMoveDistance = D3DXVec3Length(&v3Movement);
 	float fCollisionSphereRadius = max(_fMoveDistance*2, m_pData->m_fCollisionSphereRadius);
 	m_fRemainRange -= _fMoveDistance;
 	m_v3Position += v3Movement;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	UpdateAttachInstance(fElapsedTime);
+#else
 	UpdateAttachInstance();
+#endif
 
 	if (m_fRemainRange<0)
 	{
@@ -525,7 +562,7 @@ void CFlyingInstance::__Bomb()
 		return;
 
 	DWORD dwEmptyIndex = rkEftMgr.GetEmptyIndex();
-	rkEftMgr.CreateEffectInstance(dwEmptyIndex,m_pData->m_dwBombEffectID);
+	rkEftMgr.CreateEffectInstance(dwEmptyIndex,m_pData->m_dwBombEffectID,CEffectManager::EFFECT_PRIORITY_IMPORTANT);
 
 	D3DXMATRIX m;
 //	D3DXMatrixRotationQuaternion(&m,&m_qRot);
@@ -566,7 +603,12 @@ void CFlyingInstance::__SetDataPointer(CFlyingData * pData, const D3DXVECTOR3 & 
 	m_v3Position = (v3StartPosition);
 	m_bAlive = (true);
 
+#ifdef ENABLE_STEPTIMER_FPS
+	m_fStartTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+	m_fLastTime = m_fStartTime;
+#else
 	m_fStartTime = CTimer::Instance().GetCurrentSecond();
+#endif
 
 	D3DXQuaternionRotationYawPitchRoll(&m_qRot,D3DXToRadian(pData->m_fRollAngle-90.0f),0.0f,D3DXToRadian(pData->m_fConeAngle));
 	if (pData->m_bSpreading)
@@ -585,7 +627,11 @@ void CFlyingInstance::__SetDataPointer(CFlyingData * pData, const D3DXVECTOR3 & 
 	m_qAttachRotation = D3DXQUATERNION(0.0f,0.0f,0.0f,1.0f);
 
 	BuildAttachInstance();
+#ifdef ENABLE_STEPTIMER_FPS
+	UpdateAttachInstance(0.0f);
+#else
 	UpdateAttachInstance();
+#endif
 
 	m_iPierceCount = pData->m_iPierceCount;
 }

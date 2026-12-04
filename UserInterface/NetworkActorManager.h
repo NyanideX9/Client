@@ -2,6 +2,10 @@
 
 #include "InstanceBase.h"
 
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+#include <set>
+#endif
+
 struct SNetworkActorData
 {
 	std::string m_stName;
@@ -39,12 +43,25 @@ struct SNetworkActorData
 
 	DWORD	m_dwOwnerVID;
 
+
+#ifdef ENABLE_ALIGN_RENEWAL
+	int		m_sAlignment;
+#else
 	short	m_sAlignment;
+#endif
+
+
 	BYTE	m_byPKMode;
 	DWORD	m_dwMountVnum;
 
 	DWORD	m_dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	bool	m_isGuildLeader;
+#endif
 	DWORD	m_dwLevel;
+#ifdef ENABLE_CZAS_RUDY
+	DWORD	m_dwOreDespawnRemainSec;
+#endif
 
 	SNetworkActorData();
 
@@ -87,6 +104,12 @@ struct SNetworkUpdateActorData
 {
 	DWORD m_dwVID;
 	DWORD m_dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	bool m_isGuildLeader;
+#endif
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+	DWORD m_dwLevel;
+#endif
 	DWORD m_dwArmor;
 	DWORD m_dwWeapon;
 	DWORD m_dwHair;
@@ -98,7 +121,15 @@ struct SNetworkUpdateActorData
 #endif
 	DWORD m_dwMovSpd;
 	DWORD m_dwAtkSpd;
-	short m_sAlignment;
+
+
+#ifdef ENABLE_ALIGN_RENEWAL
+	int		m_sAlignment;
+#else
+	short		m_sAlignment;
+#endif
+
+
 	BYTE m_byPKMode;
 	DWORD m_dwMountVnum;
 	DWORD m_dwStateFlags;
@@ -107,6 +138,12 @@ struct SNetworkUpdateActorData
 	SNetworkUpdateActorData()
 	{
 		m_dwGuildID=0;
+#ifdef ENABLE_GUILD_ICON_LEADER
+		m_isGuildLeader=false;
+#endif
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+		m_dwLevel=0;
+#endif
 		m_dwVID=0;
 		m_dwArmor=0;
 		m_dwWeapon=0;
@@ -138,6 +175,10 @@ class CNetworkActorManager : public CReferenceObject
 		void Destroy();
 
 		void SetMainActorVID(DWORD dwVID);
+
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+		static bool IsOfflineShopRace(DWORD dwRace);
+#endif
 
 		void RemoveActor(DWORD dwVID);
 		void AppendActor(const SNetworkActorData& c_rkNetActorData);
@@ -171,6 +212,18 @@ class CNetworkActorManager : public CReferenceObject
 
 		CPythonCharacterManager& __GetCharacterManager();
 
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+		bool __IsOfflineShopProgressiveLoadingEnabled() const;
+		bool __ShouldProgressivelyLoadOfflineShop(const SNetworkActorData& c_rkNetActorData);
+		bool __PrepareOfflineShopRace(DWORD dwRace);
+		void __EnqueueOfflineShopActor(const SNetworkActorData& c_rkNetActorData);
+		void __RemovePendingOfflineShopActor(DWORD dwVID);
+		void __ClearPendingOfflineShopActors();
+		bool __PickNearestPendingOfflineShopActor(DWORD* pdwVID);
+		void __ProcessOfflineShopSpawnQueue();
+		long long __GetDistanceSqToMainActor(const SNetworkActorData& c_rkNetActorData) const;
+#endif
+
 	protected:
 		DWORD m_dwMainVID;
 
@@ -178,5 +231,11 @@ class CNetworkActorManager : public CReferenceObject
 		LONG m_lMainPosY;
 
 		std::map<DWORD, SNetworkActorData> m_kNetActorDict;
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+		std::set<DWORD> m_kPendingOfflineShopVIDSet;
+		std::set<DWORD> m_kPreparedOfflineShopRaceSet;
+		int m_iOfflineShopSpawnFrameCooldown;
+		int m_iOfflineShopBootstrapSpawnCount;
+#endif
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

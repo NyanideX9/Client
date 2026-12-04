@@ -1,12 +1,84 @@
 #include "StdAfx.h"
 #include "PythonItem.h"
 
+#include <algorithm>
+#include <cctype>
+
 #include "../gamelib/ItemManager.h"
 #include "../gamelib/GameLibDefines.h"
 #include "InstanceBase.h"
 #include "AbstractApplication.h"
+#include "../UserInterface/Packet.h"
 
 extern int TWOHANDED_WEWAPON_ATT_SPEED_DECREASE_VALUE;
+
+#ifdef ENABLE_SEARCH_SHOP
+namespace
+{
+	char LowerItemSearchChar(char c)
+	{
+		return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+	}
+
+	std::string GetLoweredItemSearchString(const char * c_szText)
+	{
+		std::string stText = c_szText ? c_szText : "";
+		std::transform(stText.begin(), stText.end(), stText.begin(), LowerItemSearchChar);
+		return stText;
+	}
+}
+
+PyObject * itemGetItemsByName(PyObject * poSelf, PyObject * poArgs)
+{
+	char * szItemName;
+	if (!PyTuple_GetString(poArgs, 0, &szItemName))
+		return Py_BadArgument();
+
+	std::string stSearchedName = GetLoweredItemSearchString(szItemName);
+	if (stSearchedName.empty())
+		return PyList_New(0);
+
+	CItemManager::TItemMap & rItemMap = CItemManager::Instance().GetItems();
+	PyObject * poList = PyList_New(0);
+	if (!poList)
+		return Py_BuildException("cannot create item search result list");
+
+	int iResultCount = 0;
+	const int c_iMaxResultCount = 80;
+
+	for (CItemManager::TItemMap::iterator it = rItemMap.begin(); it != rItemMap.end(); ++it)
+	{
+		CItemData * pItemData = it->second;
+		if (!pItemData)
+			continue;
+
+		const CItemData::TItemTable * pTable = pItemData->GetTable();
+		if (!pTable)
+			continue;
+
+		std::string stItemName = GetLoweredItemSearchString(pTable->szLocaleName);
+		if (stItemName.find(stSearchedName) == std::string::npos)
+			continue;
+
+		PyObject * poItemVnum = PyInt_FromLong(pTable->dwVnum);
+		if (!poItemVnum)
+			break;
+
+		if (PyList_Append(poList, poItemVnum) != 0)
+		{
+			Py_DECREF(poItemVnum);
+			break;
+		}
+
+		Py_DECREF(poItemVnum);
+
+		if (++iResultCount >= c_iMaxResultCount)
+			break;
+	}
+
+	return poList;
+}
+#endif
 
 PyObject * itemSetUseSoundFileName(PyObject * poSelf, PyObject * poArgs)
 {
@@ -46,7 +118,28 @@ PyObject * itemSelectItem(PyObject * poSelf, PyObject * poArgs)
 
 	if (!CItemManager::Instance().SelectItemData(iIndex))
 	{
+
+#ifdef ABORT_TRACEBACK_UPDATE
+	PyThreadState* tstate = PyThreadState_GET();
+	if (tstate)
+	{
+		for (PyFrameObject* frame = tstate->frame; frame; frame = frame->f_back)
+		{
+			PyCodeObject* f_code = frame->f_code;
+			if (!f_code || !f_code->co_filename || !f_code->co_name)
+				continue;
+
+			const char* filename = PyString_AsString(f_code->co_filename);
+			const char* funcname = PyString_AsString(f_code->co_name);
+			TraceError("filename=%s, name=%s", filename, funcname);
+		}
+	}
+#endif
+
+
+#ifndef ENABLE_OFFLINE_SHOP_SYSTEM
 		TraceError("Cannot find item by %d", iIndex);
+#endif
 		CItemManager::Instance().SelectItemData(60001);
 	}
 
@@ -115,7 +208,8 @@ PyObject * itemGetItemSize(PyObject * poSelf, PyObject * poArgs)
 	if (!pItemData)
 		return Py_BuildException("no selected item data");
 
-	return Py_BuildValue("(ii)", 1, pItemData->GetSize());
+	const int iHeight = pItemData->IsFlag(CItemData::ITEM_FLAG_STACKABLE) ? 1 : pItemData->GetSize();
+	return Py_BuildValue("(ii)", 1, iHeight);
 }
 
 PyObject * itemGetItemType(PyObject * poSelf, PyObject * poArgs)
@@ -500,7 +594,25 @@ PyObject* itemLoadItemTable(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
-#include "../UserInterface/Packet.h"
+#ifdef ENABLE_ITEMSHOP
+PyObject * itemGetItemNames(PyObject * poSelf, PyObject * poArgs)
+{
+	CItemManager::TItemMap m_ItemMap = CItemManager::Instance().GetItems();
+	CItemManager::TItemMap::iterator f = m_ItemMap.begin();
+	PyObject* dict = PyTuple_New(m_ItemMap.size());
+	int i = 0;
+	while (m_ItemMap.end() != f)
+	{
+		PyObject* item = PyDict_New();
+		PyDict_SetItemString(item, "vnum", Py_BuildValue("i", f->second->GetIndex()));
+		PyDict_SetItemString(item, "name", Py_BuildValue("s", f->second->GetName()));
+		PyTuple_SetItem(dict, i++, item);
+		f++;
+	}
+	return dict;
+}
+#endif
+
 
 typedef struct SApplyInfo
 {
@@ -538,7 +650,7 @@ int GetApplyPoint(int iApply)
 		{ POINT_STEAL_HP,		        },   // APPLY_STEAL_HP,		23
 		{ POINT_STEAL_SP,		        },   // APPLY_STEAL_SP,		24
 		{ POINT_MANA_BURN_PCT,	        },   // APPLY_MANA_BURN_PCT,	25
-		{ POINT_DAMAGE_SP_RECOVER,	        },   // APPLY_DAMAGE_SP_RECOVER,26
+		{ POINT_DAMAGE_SP_RECOVER,	        },   // APPLY_DAMAGE_SP_RECOVER,	26
 		{ POINT_BLOCK,		        },   // APPLY_BLOCK,		27
 		{ POINT_DODGE,		        },   // APPLY_DODGE,		28
 		{ POINT_RESIST_SWORD,		},   // APPLY_RESIST_SWORD,	29
@@ -556,7 +668,7 @@ int GetApplyPoint(int iApply)
 		{ POINT_POISON_REDUCE,	        },   // APPLY_POISON_REDUCE,	41
 		{ POINT_KILL_SP_RECOVER,	        },   // APPLY_KILL_SP_RECOVER,	42
 		{ POINT_EXP_DOUBLE_BONUS,	        },   // APPLY_EXP_DOUBLE_BONUS,	43
-		{ POINT_GOLD_DOUBLE_BONUS,	        },   // APPLY_GOLD_DOUBLE_BONUS,44
+		{ POINT_GOLD_DOUBLE_BONUS,	        },   // APPLY_GOLD_DOUBLE_BONUS,	44
 		{ POINT_ITEM_DROP_BONUS,	        },   // APPLY_ITEM_DROP_BONUS,	45
 		{ POINT_POTION_BONUS,		},   // APPLY_POTION_BONUS,	46
 		{ POINT_KILL_HP_RECOVERY,	        },   // APPLY_KILL_HP_RECOVER,	47
@@ -575,7 +687,7 @@ int GetApplyPoint(int iApply)
 		{ POINT_ATTBONUS_ASSASSIN		},   // APPLY_ATTBONUS_ASSASSIN 60
 		{ POINT_ATTBONUS_SURA		},   // APPLY_ATTBONUS_SURA     61
 		{ POINT_ATTBONUS_SHAMAN		},   // APPLY_ATTBONUS_SHAMAN   62
-		{ POINT_ATTBONUS_MONSTER		},   //	APPLY_ATTBONUS_MONSTER  63
+		{ POINT_ATTBONUS_MONSTER		},   // APPLY_ATTBONUS_MONSTER  63
 		{ POINT_ATT_BONUS		},   // 64 // APPLY_MALL_ATTBONUS
 		{ POINT_MALL_DEFBONUS		},   // 65
 		{ POINT_MALL_EXPBONUS		},   // 66 APPLY_MALL_EXPBONUS
@@ -585,17 +697,11 @@ int GetApplyPoint(int iApply)
 		{ POINT_MAX_SP_PCT			},		// 70
 		{ POINT_SKILL_DAMAGE_BONUS		},	// 71
 		{ POINT_NORMAL_HIT_DAMAGE_BONUS	},	// 72
-
-		// DEFEND_BONUS_ATTRIBUTES
 		{ POINT_SKILL_DEFEND_BONUS		},	// 73
 		{ POINT_NORMAL_HIT_DEFEND_BONUS	},	// 74
-		// END_OF_DEFEND_BONUS_ATTRIBUTES
-
 		{ POINT_PC_BANG_EXP_BONUS	},		// 75
 		{ POINT_PC_BANG_DROP_BONUS	},		// 76
-
 		{ POINT_NONE,		},
-
 		{ POINT_RESIST_WARRIOR,		},
 		{ POINT_RESIST_ASSASSIN,	},
 		{ POINT_RESIST_SURA,		},
@@ -611,68 +717,68 @@ int GetApplyPoint(int iApply)
 		{ POINT_RESIST_CRITICAL,		},   // APPLY_ANTI_CRITICAL_PCT,	90
 		{ POINT_RESIST_PENETRATE,		},   // APPLY_ANTI_PENETRATE_PCT,	91
 
-	#ifdef ENABLE_WOLFMAN_CHARACTER
-		{ POINT_BLEEDING_REDUCE,		},	// APPLY_BLEEDING_REDUCE, 		92
-		{ POINT_BLEEDING_PCT,			},	// APPLY_BLEEDING_PCT, 			93
-		{ POINT_ATTBONUS_WOLFMAN,		},
-		{ POINT_RESIST_WOLFMAN,			},
-		{ POINT_RESIST_CLAW,			},
-	#else
-		{ POINT_NONE,					},	// APPLY_BLEEDING_REDUCE, 		92
-		{ POINT_NONE,					},	// APPLY_BLEEDING_PCT, 			93
+		{ POINT_NONE,					},	// APPLY_BLEEDING_REDUCE, 92
+		{ POINT_NONE,					},	// APPLY_BLEEDING_PCT, 93
 		{ POINT_NONE,					},
 		{ POINT_NONE,					},
 		{ POINT_NONE,					},
-	#endif
 
-	#ifdef ENABLE_ACCE_COSTUME_SYSTEM
-		{ POINT_ACCEDRAIN_RATE,			},	// APPLY_ACCEDRAIN_RATE,		97
-	#else
-		{ POINT_NONE,			},			// APPLY_ACCEDRAIN_RATE,		97
-	#endif
+#ifdef ENABLE_ACCE_COSTUME_SYSTEM
+		{ POINT_ACCEDRAIN_RATE,			},	// APPLY_ACCEDRAIN_RATE, 97
+#else
+		{ POINT_NONE,			},			// APPLY_ACCEDRAIN_RATE, 97
+#endif
+#ifdef ENABLE_MAGIC_REDUCTION_SYSTEM
+		{ POINT_RESIST_MAGIC_REDUCTION,	},	// APPLY_RESIST_MAGIC_REDUCTION, 98
+#else
+		{ POINT_NONE,					},	// APPLY_RESIST_MAGIC_REDUCTION, 98
+#endif
+		{ POINT_ENCHANT_ELECT,			},	// APPLY_ENCHANT_ELECT, 99
+		{ POINT_ENCHANT_FIRE,			},	// APPLY_ENCHANT_FIRE, 100
+		{ POINT_ENCHANT_ICE,			},	// APPLY_ENCHANT_ICE, 101
+		{ POINT_ENCHANT_WIND,			},	// APPLY_ENCHANT_WIND, 102
+		{ POINT_ENCHANT_EARTH,			},	// APPLY_ENCHANT_EARTH, 103
+		{ POINT_ENCHANT_DARK,			},	// APPLY_ENCHANT_DARK, 104
+		{ POINT_ATTBONUS_CZ,			},	// APPLY_ATTBONUS_CZ, 105
+		{ POINT_ATTBONUS_INSECT,		},	// APPLY_ATTBONUS_INSECT, 106
+		{ POINT_ATTBONUS_DESERT,		},	// APPLY_ATTBONUS_DESERT, 107
+		{ POINT_ATTBONUS_SWORD,			},	// APPLY_ATTBONUS_SWORD, 108
+		{ POINT_ATTBONUS_TWOHAND,		},	// APPLY_ATTBONUS_TWOHAND, 109
+		{ POINT_ATTBONUS_DAGGER,		},	// APPLY_ATTBONUS_DAGGER, 110
+		{ POINT_ATTBONUS_BELL,			},	// APPLY_ATTBONUS_BELL, 111
+		{ POINT_ATTBONUS_FAN,			},	// APPLY_ATTBONUS_FAN, 112
+		{ POINT_ATTBONUS_BOW,			},	// APPLY_ATTBONUS_BOW, 113
 
-	#ifdef ENABLE_MAGIC_REDUCTION_SYSTEM
-		{ POINT_RESIST_MAGIC_REDUCTION,	},	// APPLY_RESIST_MAGIC_REDUCTION,98
-	#else
-		{ POINT_NONE,					},	// APPLY_RESIST_MAGIC_REDUCTION,98
-	#endif
+		{ POINT_NONE,					},	// APPLY_ATTBONUS_CLAW, 114
 
-		{ POINT_ENCHANT_ELECT,			},	// APPLY_ENCHANT_ELECT,99
-		{ POINT_ENCHANT_FIRE,			},	// APPLY_ENCHANT_FIRE,100
-		{ POINT_ENCHANT_ICE,			},	// APPLY_ENCHANT_ICE,101
-		{ POINT_ENCHANT_WIND,			},	// APPLY_ENCHANT_WIND,102
-		{ POINT_ENCHANT_EARTH,			},	// APPLY_ENCHANT_EARTH,103
-		{ POINT_ENCHANT_DARK,			},	// APPLY_ENCHANT_DARK,104
-
-		{ POINT_ATTBONUS_CZ,			},	// APPLY_ATTBONUS_CZ,105
-		{ POINT_ATTBONUS_INSECT,		},	// APPLY_ATTBONUS_INSECT,106
-		{ POINT_ATTBONUS_DESERT,		},	// APPLY_ATTBONUS_DESERT,107
-		{ POINT_ATTBONUS_SWORD,			},	// APPLY_ATTBONUS_SWORD,108
-		{ POINT_ATTBONUS_TWOHAND,		},	// APPLY_ATTBONUS_TWOHAND,109
-		{ POINT_ATTBONUS_DAGGER,		},	// APPLY_ATTBONUS_DAGGER,110
-		{ POINT_ATTBONUS_BELL,			},	// APPLY_ATTBONUS_BELL,111
-		{ POINT_ATTBONUS_FAN,			},	// APPLY_ATTBONUS_FAN,112
-		{ POINT_ATTBONUS_BOW,			},	// APPLY_ATTBONUS_BOW,113
-	#ifdef ENABLE_WOLFMAN_CHARACTER
-		{ POINT_ATTBONUS_CLAW,			},	// APPLY_ATTBONUS_CLAW,114
-	#else
-		{ POINT_NONE,					},	// APPLY_ATTBONUS_CLAW,114
-	#endif
-
-		{ POINT_RESIST_HUMAN,			},	// APPLY_RESIST_HUMAN,115
-		{ POINT_RESIST_MOUNT_FALL,		},	// APPLY_RESIST_MOUNT_FALL,116
-		{ POINT_NONE,					},	// APPLY_UNK117 (unimplemented)
-	#ifdef ENABLE_MOUNT_COSTUME_EX_SYSTEM
-		{ POINT_MOUNT,					},	// APPLY_MOUNT,118
-	#else
-		{ POINT_NONE,					},	// APPLY_MOUNT,118
-	#endif
+		{ POINT_RESIST_HUMAN,			},	// APPLY_RESIST_HUMAN, 115
+		{ POINT_RESIST_MOUNT_FALL,		},	// APPLY_RESIST_MOUNT_FALL, 116
+		{ POINT_NONE,					},	// APPLY_UNK117
+#ifdef ENABLE_MOUNT_COSTUME_EX_SYSTEM
+		{ POINT_MOUNT,					},	// APPLY_MOUNT, 118
+#else
+		{ POINT_NONE,					},	// APPLY_MOUNT, 118
+#endif
 	};
 
 	if (iApply >= aApplyInfo.size())
 		return -1;
 
 	return aApplyInfo[iApply].bPointType;
+}
+
+int GetApply(int iPoint)
+{
+	if (iPoint < 0)
+		return -1;
+
+	for (int iApply = 0; iApply < CItemData::MAX_APPLY_NUM; ++iApply)
+	{
+		if (GetApplyPoint(iApply) == iPoint)
+			return iApply;
+	}
+
+	return -1;
 }
 
 PyObject* itemGetApplyPoint(PyObject* poSelf, PyObject* poArgs)
@@ -684,61 +790,75 @@ PyObject* itemGetApplyPoint(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildValue("i", GetApplyPoint(iApply));
 }
 
-void initItem()
+PyObject* itemGetApply(PyObject* poSelf, PyObject* poArgs)
 {
+	int iPoint = -1;
+	if (!PyTuple_GetInteger(poArgs, 0, &iPoint))
+		return Py_BadArgument();
+
+	return Py_BuildValue("i", GetApply(iPoint));
+}
+
+
+
+	void initItem()
+	{
 	static PyMethodDef s_methods[] =
 	{
-		{ "SetUseSoundFileName",			itemSetUseSoundFileName,				METH_VARARGS },
-		{ "SetDropSoundFileName",			itemSetDropSoundFileName,				METH_VARARGS },
-		{ "SelectItem",						itemSelectItem,							METH_VARARGS },
+#ifdef ENABLE_SEARCH_SHOP
+		{ "GetItemsByName",                itemGetItemsByName,                 METH_VARARGS },
+#endif
+		{ "SetUseSoundFileName",            itemSetUseSoundFileName,              METH_VARARGS },
+		{ "SetDropSoundFileName",           itemSetDropSoundFileName,             METH_VARARGS },
+		{ "SelectItem",                     itemSelectItem,                       METH_VARARGS },
+		{ "GetItemName",                    itemGetItemName,                      METH_VARARGS },
+		{ "GetItemDescription",             itemGetItemDescription,               METH_VARARGS },
+		{ "GetItemSummary",                 itemGetItemSummary,                   METH_VARARGS },
+		{ "GetIconImage",                   itemGetIconImage,                     METH_VARARGS },
+		{ "GetIconImageFileName",           itemGetIconImageFileName,             METH_VARARGS },
+		{ "GetItemSize",                    itemGetItemSize,                      METH_VARARGS },
+		{ "GetItemType",                    itemGetItemType,                      METH_VARARGS },
+		{ "GetItemSubType",                 itemGetItemSubType,                   METH_VARARGS },
+		{ "GetIBuyItemPrice",               itemGetIBuyItemPrice,                 METH_VARARGS },
+		{ "GetISellItemPrice",              itemGetISellItemPrice,                METH_VARARGS },
+		{ "IsAntiFlag",                     itemIsAntiFlag,                       METH_VARARGS },
+		{ "IsFlag",                         itemIsFlag,                           METH_VARARGS },
+		{ "IsWearableFlag",                 itemIsWearableFlag,                   METH_VARARGS },
+		{ "Is1GoldItem",                    itemIs1GoldItem,                      METH_VARARGS },
+		{ "GetLimit",                       itemGetLimit,                         METH_VARARGS },
+		{ "GetAffect",                      itemGetAffect,                        METH_VARARGS },
+		{ "GetValue",                       itemGetValue,                         METH_VARARGS },
+		{ "GetSocket",                      itemGetSocket,                        METH_VARARGS },
+		{ "GetIconInstance",                itemGetIconInstance,                  METH_VARARGS },
+		{ "GetUseType",                     itemGetUseType,                       METH_VARARGS },
+		{ "DeleteIconInstance",             itemDeleteIconInstance,               METH_VARARGS },
+		{ "IsEquipmentVID",                 itemIsEquipmentVID,                   METH_VARARGS },
+		{ "IsRefineScroll",                 itemIsRefineScroll,                   METH_VARARGS },
+		{ "IsDetachScroll",                 itemIsDetachScroll,                   METH_VARARGS },
+		{ "IsKey",                          itemIsKey,                            METH_VARARGS },
+		{ "IsMetin",                        itemIsMetin,                          METH_VARARGS },
+		{ "CanAddToQuickSlotItem",          itemCanAddToQuickSlotItem,            METH_VARARGS },
+		{ "Update",                         itemUpdate,                           METH_VARARGS },
+		{ "Render",                         itemRender,                           METH_VARARGS },
+		{ "CreateItem",                     itemCreateItem,                       METH_VARARGS },
+		{ "DeleteItem",                     itemDeleteItem,                       METH_VARARGS },
+		{ "Pick",                           itemPick,                             METH_VARARGS },
+		{ "LoadItemTable",                  itemLoadItemTable,                    METH_VARARGS },
 
-		{ "GetItemName",					itemGetItemName,						METH_VARARGS },
-		{ "GetItemDescription",				itemGetItemDescription,					METH_VARARGS },
-		{ "GetItemSummary",					itemGetItemSummary,						METH_VARARGS },
-		{ "GetIconImage",					itemGetIconImage,						METH_VARARGS },
-		{ "GetIconImageFileName",			itemGetIconImageFileName,				METH_VARARGS },
-		{ "GetItemSize",					itemGetItemSize,						METH_VARARGS },
-		{ "GetItemType",					itemGetItemType,						METH_VARARGS },
-		{ "GetItemSubType",					itemGetItemSubType,						METH_VARARGS },
-		{ "GetIBuyItemPrice",				itemGetIBuyItemPrice,					METH_VARARGS },
-		{ "GetISellItemPrice",				itemGetISellItemPrice,					METH_VARARGS },
-		{ "IsAntiFlag",						itemIsAntiFlag,							METH_VARARGS },
-		{ "IsFlag",							itemIsFlag,								METH_VARARGS },
-		{ "IsWearableFlag",					itemIsWearableFlag,						METH_VARARGS },
-		{ "Is1GoldItem",					itemIs1GoldItem,						METH_VARARGS },
-		{ "GetLimit",						itemGetLimit,							METH_VARARGS },
-		{ "GetAffect",						itemGetAffect,							METH_VARARGS },
-		{ "GetValue",						itemGetValue,							METH_VARARGS },
-		{ "GetSocket",						itemGetSocket,							METH_VARARGS },
-		{ "GetIconInstance",				itemGetIconInstance,					METH_VARARGS },
-		{ "GetUseType",						itemGetUseType,							METH_VARARGS },
-		{ "DeleteIconInstance",				itemDeleteIconInstance,					METH_VARARGS },
-		{ "IsEquipmentVID",					itemIsEquipmentVID,						METH_VARARGS },
-		{ "IsRefineScroll",					itemIsRefineScroll,						METH_VARARGS },
-		{ "IsDetachScroll",					itemIsDetachScroll,						METH_VARARGS },
-		{ "IsKey",							itemIsKey,								METH_VARARGS },
-		{ "IsMetin",						itemIsMetin,							METH_VARARGS },
-		{ "CanAddToQuickSlotItem",			itemCanAddToQuickSlotItem,				METH_VARARGS },
+		{ "GetApplyPoint",                  itemGetApplyPoint,                    METH_VARARGS },
+		{ "GetApply",                       itemGetApply,                         METH_VARARGS },
 
-		{ "Update",							itemUpdate,								METH_VARARGS },
-		{ "Render",							itemRender,								METH_VARARGS },
-		{ "CreateItem",						itemCreateItem,							METH_VARARGS },
-		{ "DeleteItem",						itemDeleteItem,							METH_VARARGS },
-		{ "Pick",							itemPick,								METH_VARARGS },
-
-		{ "LoadItemTable",					itemLoadItemTable,						METH_VARARGS },
-
-		{ "GetApplyPoint",					itemGetApplyPoint,						METH_VARARGS },
-
-#ifdef ENABLE_SEALBIND_SYSTEM
-		{ "IsSealScroll",					itemIsSealScroll,						METH_VARARGS },
-		{ "GetDefaultSealDate",				itemGetDefaultSealDate,					METH_VARARGS },
-		{ "GetUnlimitedSealDate",			itemGetUnlimitedSealDate,				METH_VARARGS },
+#ifdef ENABLE_ITEMSHOP
+		{ "GetNames",						itemGetItemNames,						METH_VARARGS },
 #endif
 
-		{ NULL,								NULL,									NULL		 },
+#ifdef ENABLE_SEALBIND_SYSTEM
+		{ "IsSealScroll",                   itemIsSealScroll,                     METH_VARARGS },
+		{ "GetDefaultSealDate",             itemGetDefaultSealDate,               METH_VARARGS },
+		{ "GetUnlimitedSealDate",           itemGetUnlimitedSealDate,             METH_VARARGS },
+#endif
+		{ NULL,                              NULL,                                 NULL },
 	};
-
 	PyObject * poModule = Py_InitModule("item", s_methods);
 
 	PyModule_AddIntConstant(poModule, "USESOUND_ACCESSORY",			CPythonItem::USESOUND_ACCESSORY);
@@ -773,9 +893,6 @@ void initItem()
 #endif
 #ifdef ENABLE_PENDANT_SYSTEM
 	PyModule_AddIntConstant(poModule, "EQUIPMENT_PENDANT",			c_Equipment_Pendant);
-#endif
-#ifdef ENABLE_GLOVE_SYSTEM
-	PyModule_AddIntConstant(poModule, "EQUIPMENT_GLOVE",			c_Equipment_Glove);
 #endif
 
 	PyModule_AddIntConstant(poModule, "ITEM_TYPE_NONE",				CItemData::ITEM_TYPE_NONE);
@@ -866,9 +983,7 @@ void initItem()
 	PyModule_AddIntConstant(poModule, "WEAPON_FAN",					CItemData::WEAPON_FAN);
 	PyModule_AddIntConstant(poModule, "WEAPON_ARROW",				CItemData::WEAPON_ARROW);
 	PyModule_AddIntConstant(poModule, "WEAPON_MOUNT_SPEAR",			CItemData::WEAPON_MOUNT_SPEAR);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "WEAPON_CLAW",				CItemData::WEAPON_CLAW);
-#endif
+
 #ifdef ENABLE_QUIVER_SYSTEM
 	PyModule_AddIntConstant(poModule, "WEAPON_QUIVER",				CItemData::WEAPON_QUIVER);
 #endif
@@ -894,6 +1009,10 @@ void initItem()
 	PyModule_AddIntConstant(poModule, "USE_DETACHMENT",				CItemData::USE_DETACHMENT);
 	PyModule_AddIntConstant(poModule, "USE_TIME_CHARGE_PER",		CItemData::USE_TIME_CHARGE_PER);
 	PyModule_AddIntConstant(poModule, "USE_TIME_CHARGE_FIX",		CItemData::USE_TIME_CHARGE_FIX);
+
+#ifdef LOTERIA_MOJA
+	PyModule_AddIntConstant(poModule, "USE_FORTUNE_CARD",		CItemData::USE_FORTUNE_CARD);
+#endif
 
 	PyModule_AddIntConstant(poModule, "MATERIAL_DS_REFINE_NORMAL",	CItemData::MATERIAL_DS_REFINE_NORMAL);
 	PyModule_AddIntConstant(poModule, "MATERIAL_DS_REFINE_BLESSED",	CItemData::MATERIAL_DS_REFINE_BLESSED);
@@ -922,9 +1041,7 @@ void initItem()
 	PyModule_AddIntConstant(poModule, "ITEM_ANTIFLAG_ASSASSIN",		CItemData::ITEM_ANTIFLAG_ASSASSIN);
 	PyModule_AddIntConstant(poModule, "ITEM_ANTIFLAG_SURA",			CItemData::ITEM_ANTIFLAG_SURA);
 	PyModule_AddIntConstant(poModule, "ITEM_ANTIFLAG_SHAMAN",		CItemData::ITEM_ANTIFLAG_SHAMAN);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "ITEM_ANTIFLAG_WOLFMAN",		CItemData::ITEM_ANTIFLAG_WOLFMAN);
-#endif
+
 	PyModule_AddIntConstant(poModule, "ITEM_ANTIFLAG_GET",			CItemData::ITEM_ANTIFLAG_GET);
 	PyModule_AddIntConstant(poModule, "ITEM_ANTIFLAG_DROP",			CItemData::ITEM_ANTIFLAG_DROP);
 	PyModule_AddIntConstant(poModule, "ITEM_ANTIFLAG_SELL",			CItemData::ITEM_ANTIFLAG_SELL);
@@ -972,9 +1089,7 @@ void initItem()
 	PyModule_AddIntConstant(poModule, "ANTIFLAG_STACK",				CItemData::ITEM_ANTIFLAG_STACK);
 	PyModule_AddIntConstant(poModule, "ANTIFLAG_MYSHOP",			CItemData::ITEM_ANTIFLAG_MYSHOP);
 	PyModule_AddIntConstant(poModule, "ANTIFLAG_SAFEBOX",			CItemData::ITEM_ANTIFLAG_SAFEBOX);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "ANTIFLAG_WOLFMAN",			CItemData::ITEM_ANTIFLAG_WOLFMAN);
-#endif
+
 	PyModule_AddIntConstant(poModule, "ITEM_ANTIFLAG_CHANGELOOK",	CItemData::ITEM_ANTIFLAG_CHANGELOOK);
 	PyModule_AddIntConstant(poModule, "ITEM_ANTIFLAG_REINFORCE",	CItemData::ITEM_ANTIFLAG_REINFORCE);
 	PyModule_AddIntConstant(poModule, "ITEM_ANTIFLAG_ENCHANT",		CItemData::ITEM_ANTIFLAG_ENCHANT);
@@ -999,9 +1114,6 @@ void initItem()
 #ifdef ENABLE_PENDANT_SYSTEM
 	PyModule_AddIntConstant(poModule, "WEARABLE_PENDANT",			CItemData::WEARABLE_PENDANT);
 #endif
-#ifdef ENABLE_GLOVE_SYSTEM
-	PyModule_AddIntConstant(poModule, "WEARABLE_GLOVE",				CItemData::WEARABLE_GLOVE);
-#endif
 
 	PyModule_AddIntConstant(poModule, "ARMOR_BODY",					CItemData::ARMOR_BODY);
 	PyModule_AddIntConstant(poModule, "ARMOR_HEAD",					CItemData::ARMOR_HEAD);
@@ -1013,9 +1125,7 @@ void initItem()
 #ifdef ENABLE_PENDANT_SYSTEM
 	PyModule_AddIntConstant(poModule, "ARMOR_PENDANT",				CItemData::ARMOR_PENDANT);
 #endif
-#ifdef ENABLE_GLOVE_SYSTEM
-	PyModule_AddIntConstant(poModule, "ARMOR_GLOVE",				CItemData::ARMOR_GLOVE);
-#endif
+
 
 	PyModule_AddIntConstant(poModule, "ITEM_APPLY_MAX_NUM",			CItemData::ITEM_APPLY_MAX_NUM);
 	PyModule_AddIntConstant(poModule, "ITEM_SOCKET_MAX_NUM",		CItemData::ITEM_SOCKET_MAX_NUM);
@@ -1114,13 +1224,7 @@ void initItem()
 	PyModule_AddIntConstant(poModule, "APPLY_RESIST_DARK",	CItemData::APPLY_RESIST_DARK );
 	PyModule_AddIntConstant(poModule, "APPLY_ANTI_CRITICAL_PCT",	CItemData::APPLY_ANTI_CRITICAL_PCT );
 	PyModule_AddIntConstant(poModule, "APPLY_ANTI_PENETRATE_PCT",	CItemData::APPLY_ANTI_PENETRATE_PCT );
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "APPLY_BLEEDING_PCT",	CItemData::APPLY_BLEEDING_PCT );
-	PyModule_AddIntConstant(poModule, "APPLY_BLEEDING_REDUCE",	CItemData::APPLY_BLEEDING_REDUCE );
-	PyModule_AddIntConstant(poModule, "APPLY_ATTBONUS_WOLFMAN",	CItemData::APPLY_ATT_BONUS_TO_WOLFMAN );
-	PyModule_AddIntConstant(poModule, "APPLY_RESIST_WOLFMAN",	CItemData::APPLY_RESIST_WOLFMAN );
-	PyModule_AddIntConstant(poModule, "APPLY_RESIST_CLAW",	CItemData::APPLY_RESIST_CLAW );
-#endif
+
 
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 	PyModule_AddIntConstant(poModule, "APPLY_ACCEDRAIN_RATE",			CItemData::APPLY_ACCEDRAIN_RATE);
@@ -1145,9 +1249,7 @@ void initItem()
 	PyModule_AddIntConstant(poModule, "APPLY_ATTBONUS_BELL", CItemData::APPLY_ATTBONUS_BELL);
 	PyModule_AddIntConstant(poModule, "APPLY_ATTBONUS_FAN", CItemData::APPLY_ATTBONUS_FAN);
 	PyModule_AddIntConstant(poModule, "APPLY_ATTBONUS_BOW", CItemData::APPLY_ATTBONUS_BOW);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "APPLY_ATTBONUS_CLAW", CItemData::APPLY_ATTBONUS_CLAW);
-#endif
+
 	PyModule_AddIntConstant(poModule, "APPLY_RESIST_HUMAN", CItemData::APPLY_RESIST_HUMAN);
 	PyModule_AddIntConstant(poModule, "APPLY_RESIST_MOUNT_FALL", CItemData::APPLY_RESIST_MOUNT_FALL);
 	PyModule_AddIntConstant(poModule, "APPLY_MOUNT", CItemData::APPLY_MOUNT);

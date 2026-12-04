@@ -53,6 +53,24 @@ void CResource::Load()
 		m_dwLoadCostMiliiSecond = ELTimer_GetMSec() - dwStart;
 		//Tracef("CResource::Load %s (%d bytes) in %d ms\n", c_szFileName, file.Size(), m_dwLoadCostMiliiSecond);
 
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+		if (IsType(StringToType("CGraphicThing")))
+		{
+			if (CResourceManager::Instance().LoadGraphicThing(dynamic_cast<CGraphicThing*>(this), file.Size(), fileData, c_szFileName))
+			{
+				me_state = STATE_EXIST;
+			}
+			else
+			{
+				Tracef("CResource::Load Error %s\n", c_szFileName);
+				me_state = STATE_ERROR;
+			}
+
+			return;
+		}
+#endif
+
+
 		if (OnLoad(file.Size(), fileData))
 		{
 			me_state = STATE_EXIST;

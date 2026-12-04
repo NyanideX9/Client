@@ -155,10 +155,18 @@ bool CDibBar::Create(HDC hdc, DWORD dwWidth, DWORD dwHeight)
 	return true;
 }
 
-CDibBar::CDibBar()
+CDibBar::CDibBar() :
+	m_dwWidth(0),
+	m_dwHeight(0)
 {
 }
 CDibBar::~CDibBar()
 {
+#ifdef ENABLE_FIX_MEMORY_LEAKS
+	for (std::vector<CBlockTexture *>::iterator itor = m_kVec_pkBlockTexture.begin(); itor != m_kVec_pkBlockTexture.end(); ++itor)
+		delete *itor;
+
+	m_kVec_pkBlockTexture.clear();
+#endif
 }
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

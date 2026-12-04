@@ -2,6 +2,7 @@
 
 #include <vector>
 #include "../eterlib/GrpImageInstance.h"
+#include "../UserInterface/Locale_inc.h"
 
 #include "Type.h"
 
@@ -68,6 +69,13 @@ class CParticleProperty
 
 		BOOL m_bAttachFlag;
 		BOOL m_bStretchFlag;
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		BOOL m_bTerrainDeformationEnable;
+		int m_iTerrainDeformationSegmentCount;
+		float m_fTerrainDeformationEpsilon;
+		BOOL m_bTerrainDeformationKeepLocalZOffset;
+#endif
 
 		TTimeEventTableFloat m_TimeEventGravity;
 		TTimeEventTableFloat m_TimeEventAirResistance;

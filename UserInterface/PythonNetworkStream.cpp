@@ -10,26 +10,47 @@
 #include "MarkManager.h"
 
 #include "ProcessCRC.h"
+#include "LoginFlowProfiler.h"
+#ifdef TELEMETRIA_TELEPORT
+#include "../EterBase/TeleportTiming.h"
+#endif
 
 // MARK_BUG_FIX
 static DWORD gs_nextDownloadMarkTime = 0;
 // END_OF_MARK_BUG_FIX
 
+#ifdef __ENABLE_LARGE_DYNAMIC_PACKET__
+enum
+{
+	STATIC_SIZE_PACKET	= 0,
+	DYNAMIC_SIZE_PACKET,
+	LARGE_DYNAMIC_SIZE_PACKET,
+};
+#endif
+
 // Packet ---------------------------------------------------------------------------
 class CMainPacketHeaderMap : public CNetworkPacketHeaderMap
 {
-	public:
-		enum
-		{
-			STATIC_SIZE_PACKET = false,
-			DYNAMIC_SIZE_PACKET = true,
-		};
+#ifndef __ENABLE_LARGE_DYNAMIC_PACKET__
+public:
+	enum
+	{
+		STATIC_SIZE_PACKET = false,
+		DYNAMIC_SIZE_PACKET = true,
+	};
+#endif
 
 	public:
 		CMainPacketHeaderMap()
 		{
 			Set(HEADER_GC_EMPIRE,				CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCEmpire), STATIC_SIZE_PACKET));
 			Set(HEADER_GC_WARP,					CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCWarp), STATIC_SIZE_PACKET));
+#ifdef ENABLE_FAST_WARP
+			Set(HEADER_GC_FAST_WARP,			CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCFastWarp), STATIC_SIZE_PACKET));
+#endif
+#ifdef ENABLE_ANTY_EXP
+			Set(HEADER_GC_ANTY_EXP,				CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCAntyExp), STATIC_SIZE_PACKET));
+#endif
 			Set(HEADER_GC_SKILL_COOLTIME_END,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCSkillCoolTimeEnd), STATIC_SIZE_PACKET));
 			Set(HEADER_GC_QUEST_INFO,			CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCQuestInfo), DYNAMIC_SIZE_PACKET));
 			Set(HEADER_GC_REQUEST_MAKE_GUILD,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCBlank), STATIC_SIZE_PACKET));
@@ -119,6 +140,9 @@ class CMainPacketHeaderMap : public CNetworkPacketHeaderMap
 
 			Set(HEADER_GC_MESSENGER,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCMessenger), DYNAMIC_SIZE_PACKET));
 			Set(HEADER_GC_GUILD,		CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCGuild), DYNAMIC_SIZE_PACKET));
+#ifdef ENABLE_GUILD_REQUEST
+			Set(HEADER_GC_GUILD_REQUEST, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCGuildRequest), DYNAMIC_SIZE_PACKET));
+#endif
 
 			Set(HEADER_GC_PARTY_INVITE,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCPartyInvite), STATIC_SIZE_PACKET));
 			Set(HEADER_GC_PARTY_ADD,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCPartyAdd), STATIC_SIZE_PACKET));
@@ -168,20 +192,75 @@ class CMainPacketHeaderMap : public CNetworkPacketHeaderMap
 			Set(HEADER_GC_MALL_SET, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCItemSet), STATIC_SIZE_PACKET));
 			Set(HEADER_GC_MALL_DEL, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCItemDel), STATIC_SIZE_PACKET));
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+			Set(HEADER_GC_OFFLINE_SHOP,			CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCShop), DYNAMIC_SIZE_PACKET));
+			Set(HEADER_GC_OFFLINE_SHOP_SIGN,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCShopSign), STATIC_SIZE_PACKET));
+#endif
+
 			Set(HEADER_GC_LOVER_INFO, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCLoverInfo), STATIC_SIZE_PACKET));
 			Set(HEADER_GC_LOVE_POINT_UPDATE, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCLovePointUpdate), STATIC_SIZE_PACKET));
 
 			Set(HEADER_GC_DIG_MOTION, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCDigMotion), STATIC_SIZE_PACKET));
 			Set(HEADER_GC_DAMAGE_INFO, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCDamageInfo), STATIC_SIZE_PACKET));
 
+
 			Set(HEADER_GC_HYBRIDCRYPT_KEYS,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCHybridCryptKeys), DYNAMIC_SIZE_PACKET));
 			Set(HEADER_GC_HYBRIDCRYPT_SDB,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCHybridSDB), DYNAMIC_SIZE_PACKET));
 			Set(HEADER_GC_SPECIFIC_EFFECT,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCSpecificEffect), STATIC_SIZE_PACKET));
 			Set(HEADER_GC_DRAGON_SOUL_REFINE,		CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCDragonSoulRefine), STATIC_SIZE_PACKET));
 
+#ifdef DROP_WIKI
+			Set(HEADER_GC_TARGET_DROP, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCTargetDrop), STATIC_SIZE_PACKET));
+#endif
+
+
+#ifdef ENABLE_ITEMSHOP
+			// 1.1: Naglowek ItemShop ma zmienny rozmiar, dlatego odbior musi go zarejestrowac przed faza GAME.
+			Set(HEADER_GC_ITEMSHOP,			CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCItemShop), DYNAMIC_SIZE_PACKET));
+#endif
+
+#ifdef LOTERIA_MOJA
+			Set(HEADER_GC_FORTUNE_INFO,	CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketFortuneItemsInfo), STATIC_SIZE_PACKET));
+			Set(HEADER_GC_FORTUNE_REWARD, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCFortuneReward), STATIC_SIZE_PACKET));
+#endif
+
+#ifdef ENABLE_SERVER_LOTTERY
+			Set(HEADER_GC_SERVER_LOTTERY, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCServerLotteryHeader), DYNAMIC_SIZE_PACKET));
+#endif
+#ifdef ENABLE_SOUL_STONE_EXCHANGE
+			Set(HEADER_GC_SOUL_STONE_EXCHANGE, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCSoulStoneExchange), STATIC_SIZE_PACKET));
+#endif
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+			Set(HEADER_GC_WEEKLY_RANK, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCSendWeeklyRank), STATIC_SIZE_PACKET));
+			Set(HEADER_GC_WEEKLY_PAGE, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCSelectWeeklyPage), STATIC_SIZE_PACKET));
+#endif
+#ifdef ENABLE_SAVED_LOCATIONS
+			Set(HEADER_GC_LOCATION_APPEND, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCLocationAppend), STATIC_SIZE_PACKET));
+#endif
+
+#ifdef ENABLE_LRN_LOCATION_SYSTEM
+			Set(HEADER_GC_SEND_LOCATION_DATA, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCSendLocationData), STATIC_SIZE_PACKET));
+#endif
+
+
+
+#ifdef ENABLE_SWITCHBOT
+			Set(HEADER_GC_SWITCHBOT, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCSwitchbot), DYNAMIC_SIZE_PACKET));
+#endif
+
+#ifdef ENABLE_STATYSTYKI
+		Set(HEADER_GC_SPECIAL_FLAG,
+			CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketGCSpecialFlag), STATIC_SIZE_PACKET));
+#endif
+
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 			Set(HEADER_GC_ACCE, CNetworkPacketHeaderMap::TPacketType(sizeof(TPacketAcce), STATIC_SIZE_PACKET));
 #endif
+
+#ifdef ENABLE_TRASH_SYSTEM
+		Set(HEADER_GC_TRASH, CNetworkPacketHeaderMap::TPacketType(sizeof(TTrashPacketGC), DYNAMIC_SIZE_PACKET));
+#endif
+
 		}
 };
 
@@ -350,6 +429,11 @@ void CPythonNetworkStream::SetPhaseWindow(UINT ePhaseWnd, PyObject* poPhaseWnd)
 		return;
 
 	m_apoPhaseWnd[ePhaseWnd]=poPhaseWnd;
+
+#ifdef ENABLE_STATYSTYKI
+	if (PHASE_WINDOW_GAME == ePhaseWnd)
+		__SendSpecialFlagsToGameWindow();
+#endif
 }
 
 void CPythonNetworkStream::ClearPhaseWindow(UINT ePhaseWnd, PyObject* poPhaseWnd)
@@ -375,6 +459,19 @@ bool CPythonNetworkStream::IsSelectedEmpire()
 
 	return false;
 }
+
+#ifdef ENABLE_WINDOW_RESIZE
+void CPythonNetworkStream::ResizeUI()
+{
+	if ("Game" != m_strPhase)
+		return;
+
+	if (!m_apoPhaseWnd[PHASE_WINDOW_GAME])
+		return;
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_UpdateUI", Py_BuildValue("()"));
+}
+#endif
 
 UINT CPythonNetworkStream::GetAccountCharacterSlotDatau(UINT iSlot, UINT eType)
 {
@@ -415,6 +512,13 @@ UINT CPythonNetworkStream::GetAccountCharacterSlotDatau(UINT iSlot, UINT eType)
 		case ACCOUNT_CHARACTER_SLOT_HAIR:
 			return rkSimplePlayerInfo.wHairPart;
 			break;
+
+#if defined(BL_SORT_LASTPLAYTIME)
+		case ACCOUNT_CHARACTER_SLOT_LAST_PLAYTIME:
+			return rkSimplePlayerInfo.dwLastPlayTime;
+			break;
+#endif
+
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 		case ACCOUNT_CHARACTER_SLOT_ACCE:
 			return rkSimplePlayerInfo.wAccePart;
@@ -478,6 +582,18 @@ void CPythonNetworkStream::ConnectGameServer(UINT iChrSlot)
 
 	m_dwSelectedCharacterIndex = iChrSlot;
 
+#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Begin("wejscie", "");
+#endif
+
+#ifdef ENABLE_LOGIN_FLOW_PROFILING
+	if (CLoginFlowProfiler::IsSelectToGameActive())
+		CLoginFlowProfiler::Mark("SELECT_GAME_CONNECT_BEGIN");
+#endif
+
+#ifdef ENABLE_FIRST_FAST_LOADING
+	m_isFirstFastLoadingFromSelect = true;
+#endif
 	__DirectEnterMode_Set(iChrSlot);
 
 	TSimplePlayerInformation&	rkSimplePlayerInfo=m_akSimplePlayerInfo[iChrSlot];
@@ -545,7 +661,11 @@ bool CPythonNetworkStream::CheckPacket(TPacketHeader * pRetHeader)
 	}
 
 	// Code for dynamic size packet
+#ifdef __ENABLE_LARGE_DYNAMIC_PACKET__
+	if (PacketType.iPacketType == DYNAMIC_SIZE_PACKET)
+#else
 	if (PacketType.isDynamicSizePacket)
+#endif
 	{
 		TDynamicSizePacketHeader DynamicSizePacketHeader;
 
@@ -560,6 +680,23 @@ bool CPythonNetworkStream::CheckPacket(TPacketHeader * pRetHeader)
 			return false;
 		}
 	}
+
+#ifdef __ENABLE_LARGE_DYNAMIC_PACKET__
+	else if (PacketType.iPacketType == LARGE_DYNAMIC_SIZE_PACKET) {
+		TLargeDynamicSizePacketHeader largeDynamicSizePacketHeader;
+		if (!Peek(sizeof(TLargeDynamicSizePacketHeader), &largeDynamicSizePacketHeader))
+			return false;
+
+		if (!PeekNoFetch(largeDynamicSizePacketHeader.size))
+		{
+			Tracef("CPythonNetworkStream::CheckPacket - Not enough LARGE dynamic packet size: header %d packet size: %d\n",
+				largeDynamicSizePacketHeader.header,
+				largeDynamicSizePacketHeader.size);
+			return false;
+		}
+	}
+#endif
+
 	else
 	{
 		if (!PeekNoFetch(PacketType.iPacketSize))
@@ -615,22 +752,35 @@ bool CPythonNetworkStream::RecvPhasePacket()
 			break;
 
 		case PHASE_SELECT:
+			LOGIN_FLOW_MARK("PHASE_SELECT_RECEIVED");
 			SetSelectPhase();
 			#ifdef ENABLE_DISCORD_RPC
 			Discord_Update(false);
 			#endif
+			LOGIN_FLOW_MARK("BUILD_PROCESS_CRC_BEGIN");
 			BuildProcessCRC();
+			LOGIN_FLOW_MARK("BUILD_PROCESS_CRC_END");
 
 			// MARK_BUG_FIX
+			LOGIN_FLOW_MARK("DOWNLOAD_MARK_BEGIN");
 			__DownloadMark();
+			LOGIN_FLOW_MARK("DOWNLOAD_MARK_END");
 			// END_OF_MARK_BUG_FIX
 			break;
 
 		case PHASE_LOADING:
+			#ifdef ENABLE_LOGIN_FLOW_PROFILING
+			if (CLoginFlowProfiler::IsSelectToGameActive())
+				CLoginFlowProfiler::Mark("SELECT_GAME_LOADING_PHASE_RECEIVED");
+			#endif
 			SetLoadingPhase();
 			break;
 
 		case PHASE_GAME:
+			#ifdef ENABLE_LOGIN_FLOW_PROFILING
+			if (CLoginFlowProfiler::IsSelectToGameActive())
+				CLoginFlowProfiler::Mark("SELECT_GAME_GAME_PHASE_RECEIVED");
+			#endif
 			SetGamePhase();
 			#ifdef ENABLE_DISCORD_RPC
 			Discord_Update(true);
@@ -679,6 +829,9 @@ bool CPythonNetworkStream::RecvDefaultPacket(int header)
 
 bool CPythonNetworkStream::OnProcess()
 {
+#ifdef ENABLE_FAST_WARP
+	ProcessFastWarp();
+#endif
 	if (m_isStartGame)
 	{
 		m_isStartGame = FALSE;
@@ -725,6 +878,13 @@ void CPythonNetworkStream::SetOffLinePhase()
 
 	m_dwSelectedCharacterIndex = 0;
 
+#ifdef ENABLE_FIRST_FAST_LOADING
+	__FirstFastLoading_Initialize();
+#endif
+#ifdef ENABLE_FAST_WARP
+	m_isFastSameCoreWarpLoading = false;
+	CancelFastWarpPreload();
+#endif
 	__DirectEnterMode_Initialize();
 	__BettingGuildWar_Initialize();
 }
@@ -802,12 +962,43 @@ void CPythonNetworkStream::__DirectEnterMode_Initialize()
 {
 	m_kDirectEnterMode.m_isSet=false;
 	m_kDirectEnterMode.m_dwChrSlotIndex=0;
+#ifdef ENABLE_SORT_HERO_TIME
+	m_kDirectEnterMode.m_dwPlayerID=0;
+#endif
 }
+
+#ifdef ENABLE_FIRST_FAST_LOADING
+void CPythonNetworkStream::__FirstFastLoading_Initialize()
+{
+	m_isFirstFastLoadingFromSelect = false;
+}
+
+bool CPythonNetworkStream::IsFirstFastLoadingFromSelect()
+{
+	return m_isFirstFastLoadingFromSelect;
+}
+#endif
+
+#ifdef ENABLE_FAST_WARP
+bool CPythonNetworkStream::IsFastSameCoreWarpLoading()
+{
+	return m_isFastSameCoreWarpLoading;
+}
+#endif
 
 void CPythonNetworkStream::__DirectEnterMode_Set(UINT uChrSlotIndex)
 {
 	m_kDirectEnterMode.m_isSet=true;
 	m_kDirectEnterMode.m_dwChrSlotIndex=uChrSlotIndex;
+#ifdef ENABLE_SORT_HERO_TIME
+	if (uChrSlotIndex >= PLAYER_PER_ACCOUNT4)
+	{
+		m_kDirectEnterMode.m_dwPlayerID=0;
+		return;
+	}
+
+	m_kDirectEnterMode.m_dwPlayerID=m_akSimplePlayerInfo[uChrSlotIndex].dwID;
+#endif
 }
 
 bool CPythonNetworkStream::__DirectEnterMode_IsSet()
@@ -894,8 +1085,24 @@ CPythonNetworkStream::CPythonNetworkStream()
 	m_isStartGame = FALSE;
 	m_isEnableChatInsultFilter = FALSE;
 	m_bComboSkillFlag = FALSE;
+#ifdef ENABLE_AREA_OPTIMIZATION
+	m_bRefreshHeightsAfterWarp = false;
+	m_fWarpPosX = 0.0f;
+	m_fWarpPosY = 0.0f;
+	m_iRefreshHeightsAfterWarpFramesLeft = 0;
+#endif
+#ifdef ENABLE_SPRINT_SHIFT
+	m_bSprintSkillFlag = FALSE;
+#endif
+
 	m_strPhase = "OffLine";
 
+#ifdef ENABLE_FIRST_FAST_LOADING
+	__FirstFastLoading_Initialize();
+#endif
+#ifdef ENABLE_FAST_WARP
+	m_isFastSameCoreWarpLoading = false;
+#endif
 	__InitializeGamePhase();
 	__InitializeMarkAuth();
 
@@ -906,10 +1113,27 @@ CPythonNetworkStream::CPythonNetworkStream()
 	m_poSerCommandParserWnd = NULL;
 
 	SetOffLinePhase();
+#ifdef ENABLE_FAST_WARP
+	m_fastWarpThread = std::thread(&CPythonNetworkStream::FastWarpWorkerLoop, this);
+#endif
 }
 
 CPythonNetworkStream::~CPythonNetworkStream()
 {
+#ifdef ENABLE_FAST_WARP
+	{
+		std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+		m_fastWarpState.m_bShutdown = true;
+		m_fastWarpState.m_bPreloadRequested = false;
+	}
+	m_fastWarpCondition.notify_one();
+	if (m_fastWarpThread.joinable())
+		m_fastWarpThread.join();
+	for (std::vector<SFastWarpPreloadBuffer>::iterator it = m_fastWarpState.m_kLoadedBuffers.begin();
+		it != m_fastWarpState.m_kLoadedBuffers.end(); ++it)
+		delete [] it->m_pData;
+	m_fastWarpState.m_kLoadedBuffers.clear();
+#endif
 	Tracen("PythonNetworkMainStream Clear");
 }
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

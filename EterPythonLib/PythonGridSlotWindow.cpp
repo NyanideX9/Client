@@ -337,6 +337,21 @@ BOOL CGridSlotWindow::CheckMoving(DWORD dwSlotNumber, DWORD dwItemIndex, const s
 	if (m_dwSlotStyle != SLOT_STYLE_PICK_UP)
 		return TRUE;
 
+#ifdef natek_fix15
+	for (std::list<TSlot*>::const_iterator itor = c_rSlotList.begin(); itor != c_rSlotList.end(); ++itor)
+	{
+		TSlot * pSlot = *itor;
+
+		if (!pSlot)
+			continue;
+
+		if (0 != pSlot->dwItemIndex || pSlot->dwCenterSlotNumber != pSlot->dwSlotNumber)
+		{
+			if (dwItemIndex != pSlot->dwItemIndex || c_rSlotList.size() != 1)
+				return FALSE;
+		}
+	}
+#else
 	for (std::list<TSlot*>::const_iterator itor = c_rSlotList.begin(); itor != c_rSlotList.end(); ++itor)
 	{
 		TSlot * pSlot = *itor;
@@ -350,7 +365,7 @@ BOOL CGridSlotWindow::CheckMoving(DWORD dwSlotNumber, DWORD dwItemIndex, const s
 			}
 		}
 	}
-
+#endif
 	return true;
 }
 

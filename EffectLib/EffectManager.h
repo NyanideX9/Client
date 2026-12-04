@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../UserInterface/Locale_inc.h"
 #include "EffectInstance.h"
 
 class CEffectManager : public CScreen, public CSingleton<CEffectManager>
@@ -14,6 +15,13 @@ class CEffectManager : public CScreen, public CSingleton<CEffectManager>
 			EFFECT_TYPE_SIMPLE_LIGHT		= 4,
 
 			EFFECT_TYPE_MAX_NUM				= 4,
+		};
+
+		enum EEffectPriority
+		{
+			EFFECT_PRIORITY_NORMAL,
+			EFFECT_PRIORITY_IMPORTANT,
+			EFFECT_PRIORITY_CRITICAL,
 		};
 
 		typedef std::map<DWORD, CEffectData*> TEffectDataMap;
@@ -40,10 +48,10 @@ class CEffectManager : public CScreen, public CSingleton<CEffectManager>
 		void DeleteAllInstances();
 
 		// Usage
-		int CreateEffect(DWORD dwID, const D3DXVECTOR3 & c_rv3Position, const D3DXVECTOR3 & c_rv3Rotation);
-		int CreateEffect(const char * c_szFileName, const D3DXVECTOR3 & c_rv3Position, const D3DXVECTOR3 & c_rv3Rotation);
+		int CreateEffect(DWORD dwID, const D3DXVECTOR3 & c_rv3Position, const D3DXVECTOR3 & c_rv3Rotation, int iPriority = EFFECT_PRIORITY_NORMAL);
+		int CreateEffect(const char * c_szFileName, const D3DXVECTOR3 & c_rv3Position, const D3DXVECTOR3 & c_rv3Rotation, int iPriority = EFFECT_PRIORITY_NORMAL);
 
-		void CreateEffectInstance(DWORD dwInstanceIndex, DWORD dwID);
+		void CreateEffectInstance(DWORD dwInstanceIndex, DWORD dwID, int iPriority = EFFECT_PRIORITY_NORMAL);
 		BOOL SelectEffectInstance(DWORD dwInstanceIndex);
 		bool DestroyEffectInstance(DWORD dwInstanceIndex);
 		void DeactiveEffectInstance(DWORD dwInstanceIndex);
@@ -52,6 +60,19 @@ class CEffectManager : public CScreen, public CSingleton<CEffectManager>
 		void SetEffectInstancePosition(const D3DXVECTOR3 & c_rv3Position);
 		void SetEffectInstanceRotation(const D3DXVECTOR3 & c_rv3Rotation);
 		void SetEffectInstanceGlobalMatrix(const D3DXMATRIX & c_rmatGlobal);
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		typedef bool (*FTerrainHeightQuery)(float fx, float fy, float * pfHeight);
+		typedef DWORD (*FTerrainRevisionQuery)();
+		typedef float (*FTerrainCellScaleQuery)();
+
+		static void SetTerrainHeightProvider(FTerrainHeightQuery pHeightQuery, FTerrainRevisionQuery pRevisionQuery, FTerrainCellScaleQuery pCellScaleQuery);
+		static void ClearTerrainHeightProvider();
+		static bool HasTerrainHeightProvider();
+		static bool QueryTerrainHeight(float fx, float fy, float * pfHeight);
+		static DWORD GetTerrainHeightProviderRevision();
+		static float GetTerrainHeightProviderCellScale();
+#endif
 
 		void ShowEffect();
 		void HideEffect();
@@ -72,19 +93,50 @@ class CEffectManager : public CScreen, public CSingleton<CEffectManager>
 
 		int GetRenderingEffectCount();
 
+#ifdef ENABLE_EFFECT_LIMIT
+		static void SetEffectLimit(int iLimit) { ms_iEffectLimit = iLimit > 0 ? iLimit : 0; }
+		static int GetEffectLimit() { return ms_iEffectLimit; }
+		static int GetActiveEffectCount() { return ms_iActiveEffectCount; }
+		static void SetMainPlayerPosition(const D3DXVECTOR3& v3Pos) { ms_v3PlayerPosition = v3Pos; }
+		static float GetDistanceFromPlayer(const D3DXVECTOR3& v3Pos);
+		static bool CanCreateEffect(const D3DXVECTOR3& v3Pos, int iPriority = EFFECT_PRIORITY_NORMAL);
+		static void IncreaseActiveEffectCount() { ++ms_iActiveEffectCount; }
+		static void DecreaseActiveEffectCount() { if (ms_iActiveEffectCount > 0) --ms_iActiveEffectCount; }
+#endif
+
 	protected:
 		void __Initialize();
 
 		void __DestroyEffectInstanceMap();
-		void __DestroyEffectCacheMap();
 		void __DestroyEffectDataMap();
+
+#ifdef ENABLE_EFFECT_LIMIT
+		static int __GetEffectLimitForPriority(int iPriority);
+		static bool __CanCreateEffect(int iPriority);
+#endif
 
 	protected:
 		bool m_isDisableSortRendering;
 		TEffectDataMap					m_kEftDataMap;
 		TEffectInstanceMap				m_kEftInstMap;
-		TEffectInstanceMap				m_kEftCacheMap;
 
 		CEffectInstance *				m_pSelectedEffectInstance;
+
+#ifdef ENABLE_EFFECT_RENDER_OPTIMIZATION
+		std::vector<CEffectInstance*>	m_kVct_pkEftInstVisible;
+#endif
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		static FTerrainHeightQuery		ms_pTerrainHeightQuery;
+		static FTerrainRevisionQuery		ms_pTerrainRevisionQuery;
+		static FTerrainCellScaleQuery	ms_pTerrainCellScaleQuery;
+#endif
+
+#ifdef ENABLE_EFFECT_LIMIT
+		static int						ms_iEffectLimit;
+		static int						ms_iActiveEffectCount;
+		static D3DXVECTOR3				ms_v3PlayerPosition;
+		static DWORD					ms_dwUpdateFrameCounter;
+#endif
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

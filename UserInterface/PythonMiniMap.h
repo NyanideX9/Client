@@ -191,6 +191,9 @@ class CPythonMiniMap : public CScreen, public CSingleton<CPythonMiniMap>
 		TInstanceMarkPositionVector		m_OtherPCPositionVector;
 		TInstanceMarkPositionVector		m_NPCPositionVector;
 		TInstanceMarkPositionVector		m_MonsterPositionVector;
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+		TInstanceMarkPositionVector		m_OfflineShopPositionVector;
+#endif
 		TInstanceMarkPositionVector		m_WarpPositionVector;
 		std::map<DWORD, SObserver>		m_kMap_dwVID_kObserver;
 
@@ -246,5 +249,14 @@ class CPythonMiniMap : public CScreen, public CSingleton<CPythonMiniMap>
 		std::vector<TSignalPoint>				m_SignalPointVector;
 
 		PyObject*							m_poHandler;
+#if defined(__BL_MINIMAP_SMOOTH_ZOOM__)
+	private:
+		void __StartZoomProcess(float fTargetScale);
+		bool __IsZoomProcess() const;
+
+	private:
+		float m_fTargetBeginScale, m_fTargetEndScale;
+		DWORD m_dwZoomBeginTime, m_dwZoomEndTime;
+#endif
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

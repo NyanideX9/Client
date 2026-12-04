@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "PythonPlayer.h"
 #include "PythonPlayerEventHandler.h"
 #include "PythonApplication.h"
@@ -119,7 +122,11 @@ void CPythonPlayer::SetTarget(DWORD dwVID, BOOL bForceChange)
 		return;
 	}
 
+#ifdef ENABLE_STEPTIMER_FPS
+	DWORD dwCurrentTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 	DWORD dwCurrentTime = CTimer::Instance().GetCurrentMillisecond();
+#endif
 
 	if (__IsSameTargetVID(dwVID))
 	{
@@ -245,7 +252,12 @@ void CPythonPlayer::OpenCharacterMenu(DWORD dwVictimActorID)
 //	if (pkInstMain == pkInstTarget)
 //		return;
 
+#ifdef ENABLE_TARGET_HP_SYSTEM
+	 DWORD vid = pkInstTarget->GetVirtualID();
+#else
 	PyCallClassMemberFunc(m_ppyGameWindow, "SetPCTargetBoard", Py_BuildValue("(is)", pkInstTarget->GetVirtualID(), pkInstTarget->GetNameString()));
+#endif
+
 }
 
 void CPythonPlayer::__OnClickItem(CInstanceBase& rkInstMain, DWORD dwItemID)
@@ -328,6 +340,16 @@ void CPythonPlayer::__OnPressActor(CInstanceBase& rkInstMain, DWORD dwPickedActo
 				return;
 	}
 
+#ifdef natek_fix24
+	if (isAuto)
+	{
+		if (rkInstMain.IsAttackableInstance(rkInstVictim))
+		{
+			__SetAutoAttackTargetActorID(rkInstVictim.GetVirtualID());
+			isAutoAttackActive = true;
+		}
+	}
+#else
 	// @fixme014 BEGIN (moved below all the checks)
 	if (isAuto)
 	{
@@ -335,6 +357,9 @@ void CPythonPlayer::__OnPressActor(CInstanceBase& rkInstMain, DWORD dwPickedActo
 			__SetAutoAttackTargetActorID(rkInstVictim.GetVirtualID());
 	}
 	// @fixme014 END
+#endif
+
+
 
 	if (!rkInstMain.NEW_IsClickableDistanceDestInstance(rkInstVictim))
 	{
@@ -499,11 +524,19 @@ bool CPythonPlayer::NEW_CancelFishing()
 	if (pkInstMain->IsFishing())
 	{
 		static DWORD s_dwLastCancelTime = 0;
+#ifdef ENABLE_STEPTIMER_FPS
+		if (static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds()) < s_dwLastCancelTime + 500)
+#else
 		if (CTimer::Instance().GetCurrentMillisecond() < s_dwLastCancelTime + 500)
+#endif
 			return false;
 
 		CPythonNetworkStream::Instance().SendFishingPacket(0);
+#ifdef ENABLE_STEPTIMER_FPS
+		s_dwLastCancelTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 		s_dwLastCancelTime = CTimer::Instance().GetCurrentMillisecond();
+#endif
 		return true;
 	}
 
@@ -787,7 +820,13 @@ float CPythonPlayer::GetDegreeFromPosition(int ix, int iy, int iHalfWidth, int i
 	D3DXVec3Normalize(&vtDir, &vtDir);
 
 	D3DXVECTOR3 vtStan(0, -1, 0);
-	float ret = D3DXToDegree(acosf(D3DXVec3Dot(&vtDir, &vtStan)));
+#ifdef MNC_YON_ACI_NAN_FIX
+    float fMNCDot = D3DXVec3Dot(&vtDir, &vtStan);
+    fMNCDot = fMNCDot > 1.0f ? 1.0f : (fMNCDot < -1.0f ? -1.0f : fMNCDot);
+    float ret = D3DXToDegree(acosf(fMNCDot));
+#else
+    float ret = D3DXToDegree(acosf(D3DXVec3Dot(&vtDir, &vtStan)));
+#endif
 
 	if (vtDir.x < 0.0f)
 		ret = 360.0f - ret;

@@ -5,12 +5,19 @@
 #include "resource.h"
 #include "Version.h"
 
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+#include "PythonPlayerSettingsModule.h"
+#endif
+
 #ifdef _DEBUG
 #include <crtdbg.h>
 #endif
 
 #include "../eterPack/EterPackManager.h"
 #include "../eterLib/Util.h"
+#ifdef ENABLE_FREETYPE_SWITCH
+#include "../eterLib/FontManager.h"
+#endif
 #include "../CWebBrowser/CWebBrowser.h"
 #include "../eterBase/CPostIt.h"
 
@@ -543,11 +550,15 @@ bool PackInitialize(const char * c_pszFolder)
 		return false;
 	}
 
+#if defined(LOAD_FROM_D_FIX)
+	Tracef("Note: LOAD_FROM_D_FIX enabled. PackFirst mode forced. [pack]\n");
+#else
 #ifdef NDEBUG // @warme601 _DISTRIBUTE -> NDEBUG
 	Tracef("Note: PackFirst mode enabled. [pack]\n");
 #else
 	bPackFirst = FALSE;
 	Tracef("Note: PackFirst mode not enabled. [file]\n");
+#endif
 #endif
 
 	CTextFileLoader::SetCacheMode();
@@ -598,6 +609,10 @@ bool RunMainScript(CPythonLauncher& pyLauncher, const char* lpCmdLine)
 	initChat();
 	initTextTail();
 	initnet();
+	#ifdef ENABLE_ITEMSHOP
+	// 1.1: Rejestruje most C++/Python dla binarnych danych ItemShop.
+	inititemshop();
+	#endif
 	initMiniMap();
 	initProfiler();
 	initEvent();
@@ -613,9 +628,18 @@ bool RunMainScript(CPythonLauncher& pyLauncher, const char* lpCmdLine)
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 	initAcce();
 #endif
+
+#ifdef ENABLE_TRASH_SYSTEM
+	initTrash();
+#endif
+
 	initsafebox();
 	initguild();
 	initServerStateChecker();
+#ifdef ENABLE_SWITCHBOT
+	initSwitchbot();
+#endif
+
 #ifdef __USE_CYTHON__
 	// don't add this line if you're implementing cython via .pyd:
 	// initrootlibManager();
@@ -752,8 +776,20 @@ bool Main(HINSTANCE hInstance, LPSTR lpCmdLine)
 	OpenLogFile(false); // false == uses syserr.txt only
 #endif
 
+#ifdef ENABLE_FREETYPE_SWITCH
+	if (!CFontManager::Instance().Initialize())
+	{
+		LogBox("FreeType initialization failed");
+		return false;
+	}
+#endif
+
 	static CLZO				lzo;
 	static CEterPackManager	EterPackManager;
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+	static CPythonPlayerSettingsModule PlayerSettings;
+#endif
 
 	if (!PackInitialize("pack"))
 	{
@@ -798,6 +834,9 @@ bool Main(HINSTANCE hInstance, LPSTR lpCmdLine)
 	app->Destroy();
 	delete app;
 
+#ifdef ENABLE_FREETYPE_SWITCH
+	CFontManager::Instance().Destroy();
+#endif
 	return ret;
 }
 

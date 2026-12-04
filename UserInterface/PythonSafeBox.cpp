@@ -37,6 +37,17 @@ void CPythonSafeBox::DelItemData(DWORD dwSlotIndex)
 	ZeroMemory(&rInstance, sizeof(rInstance));
 }
 
+#ifdef FULL_YANG
+void CPythonSafeBox::SetMoney(GoldType dwMoney)
+{
+	m_dwMoney = dwMoney;
+}
+
+GoldType CPythonSafeBox::GetMoney()
+{
+	return m_dwMoney;
+}
+#else
 void CPythonSafeBox::SetMoney(DWORD dwMoney)
 {
 	m_dwMoney = dwMoney;
@@ -46,7 +57,7 @@ DWORD CPythonSafeBox::GetMoney()
 {
 	return m_dwMoney;
 }
-
+#endif
 int CPythonSafeBox::GetCurrentSafeBoxSize()
 {
 	return m_ItemInstanceVector.size();
@@ -237,7 +248,12 @@ PyObject * safeboxGetItemAttribute(PyObject * poSelf, PyObject * poArgs)
 
 PyObject * safeboxGetMoney(PyObject * poSelf, PyObject * poArgs)
 {
+
+#ifdef FULL_YANG
+	return PyLong_FromLongLong(CPythonSafeBox::Instance().GetMoney());
+#else
 	return Py_BuildValue("i", CPythonSafeBox::Instance().GetMoney());
+#endif
 }
 
 PyObject * safeboxGetMallItemID(PyObject * poSelf, PyObject * poArgs)

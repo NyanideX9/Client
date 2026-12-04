@@ -20,7 +20,12 @@ class CPythonGuild : public CSingleton<CPythonGuild>
 			DWORD dwCurrentExperience;
 			DWORD dwCurrentMemberCount;
 			DWORD dwMaxMemberCount;
+#ifdef FULL_YANG
+			GoldType dwGuildMoney;
+#else
 			DWORD dwGuildMoney;
+#endif
+
 			BOOL bHasLand;
 		} TGuildInfo;
 
@@ -71,7 +76,11 @@ class CPythonGuild : public CSingleton<CPythonGuild>
 		void Destroy();
 
 		void EnableGuild();
+#ifdef FULL_YANG
+		void SetGuildMoney(GoldType dwMoney);
+#else
 		void SetGuildMoney(DWORD dwMoney);
+#endif
 		void SetGuildEXP(BYTE byLevel, DWORD dwEXP);
 		void SetGradeData(BYTE byGradeNumber, const TGuildGradeData & rGuildGradeData);
 		void SetGradeName(BYTE byGradeNumber, const char * c_szName);

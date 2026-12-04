@@ -50,6 +50,9 @@ void CInputKeyboard::ResetKeyboard()
 {
 	memset(ms_diks, 0, sizeof(ms_diks));
 	memset(ms_bPressedKey, 0, sizeof(ms_bPressedKey));
+#ifdef KEYBOARD_LOADING_FIX
+	ms_bKeyboardEnabled = false;
+#endif
 }
 
 bool CInputKeyboard::InitializeKeyboard(HWND hWnd)
@@ -92,6 +95,9 @@ void CInputKeyboard::UpdateKeyboard()
 
 	if (FAILED(hr))
 	{
+#ifdef KEYBOARD_LOADING_FIX
+		if (ms_bKeyboardEnabled == true)
+#endif
 		hr = ms_lpKeyboard->Acquire();
 
 		//if (hr == DIERR_OTHERAPPHASPRIO || hr == DIERR_NOTACQUIRED);
@@ -126,4 +132,40 @@ bool CInputKeyboard::IsPressed(int iIndex)
 {
 	return ms_bPressedKey[iIndex];
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+
+#ifdef KEYBOARD_LOADING_FIX
+void CInputKeyboard::ToggleUsedKeyboard(bool enable)
+{
+
+	if (!ms_lpKeyboard)
+		return;
+	ms_bKeyboardEnabled = enable;
+
+	bool isCheck;
+
+	if (ms_bKeyboardEnabled)
+		isCheck = true;
+	else
+		isCheck = false;
+
+	HRESULT hr = ms_lpKeyboard->GetDeviceState(sizeof(ms_diks), &ms_diks);
+	if (FAILED(hr))
+	{
+		if (ms_bKeyboardEnabled)
+		{
+			hr = ms_lpKeyboard->Acquire();
+			isCheck = false;
+		}
+		else
+		{
+			hr = ms_lpKeyboard->Unacquire();
+			isCheck = true;
+		}
+	}
+
+	if (ms_bKeyboardEnabled && isCheck)
+		ms_lpKeyboard->Acquire();
+	else
+		ms_lpKeyboard->Unacquire();
+}
+#endif

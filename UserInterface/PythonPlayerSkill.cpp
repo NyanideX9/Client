@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "PythonPlayer.h"
 #include "PythonTextTail.h"
 #include "PythonNetworkStream.h"
@@ -179,7 +182,11 @@ bool CPythonPlayer::__CheckSkillUsable(DWORD dwSlotIndex)
 
 	if (pkInstMain->IsMountingHorse())
 	{
-		if (!pSkillData->IsHorseSkill())
+		if (!pSkillData->IsHorseSkill()
+#ifdef ENABLE_SPRINT_SHIFT
+			&& rkSkillInst.dwIndex != 132
+#endif
+		)
 		{
 			PyCallClassMemberFunc(m_ppyGameWindow, "OnCannotUseSkill", Py_BuildValue("(is)", GetMainCharacterIndex(), "NOT_HORSE_SKILL"));
 			return false;
@@ -286,6 +293,7 @@ bool CPythonPlayer::__CheckSkillUsable(DWORD dwSlotIndex)
 			return false;
 		}
 
+
 		if (__CheckShortMana(rkSkillInst, *pSkillData))
 		{
 			PyCallClassMemberFunc(m_ppyGameWindow, "OnCannotUseSkill", Py_BuildValue("(is)", GetMainCharacterIndex(), "NOT_ENOUGH_SP"));
@@ -309,7 +317,9 @@ bool CPythonPlayer::__CheckShortArrow(TSkillInstance & rkSkillInst, CPythonSkill
 
 bool CPythonPlayer::__CheckShortMana(TSkillInstance& rkSkillInst, CPythonSkill::TSkillData& rkSkillData)
 {
+#ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
 	extern const DWORD c_iSkillIndex_Summon;
+#endif
 	if (c_iSkillIndex_Summon == rkSkillInst.dwIndex)
 		return false;
 
@@ -352,6 +362,8 @@ bool CPythonPlayer::__CheckShortLife(TSkillInstance& rkSkillInst, CPythonSkill::
 	return true;
 }
 
+
+
 bool CPythonPlayer::__CheckRestSkillCoolTime(DWORD dwSlotIndex)
 {
 	if (!m_sysIsCoolTime)
@@ -360,7 +372,11 @@ bool CPythonPlayer::__CheckRestSkillCoolTime(DWORD dwSlotIndex)
 	if (dwSlotIndex >= SKILL_MAX_NUM)
 		return false;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	float fElapsedTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds()) - m_playerStatus.aSkill[dwSlotIndex].fLastUsedTime;
+#else
 	float fElapsedTime = CTimer::Instance().GetCurrentSecond() - m_playerStatus.aSkill[dwSlotIndex].fLastUsedTime;
+#endif
 	if (fElapsedTime >= m_playerStatus.aSkill[dwSlotIndex].fCoolTime)
 		return false;
 
@@ -423,7 +439,7 @@ bool CPythonPlayer::__ProcessEnemySkillTargetRange(CInstanceBase& rkInstMain, CI
 	return true;
 }
 
-bool CPythonPlayer::__CanUseSkill()
+bool CPythonPlayer::__CanUseSkill(DWORD dwSkillIndex)
 {
 	CInstanceBase* pkInstMain=NEW_GetMainActorPtr();
 	if (!pkInstMain)
@@ -433,12 +449,17 @@ bool CPythonPlayer::__CanUseSkill()
 		return false;
 
 	// Fix me
-	if (pkInstMain->IsMountingHorse() && (GetSkillGrade(109) < 1 && GetSkillLevel(109) < 20))
+	if (pkInstMain->IsMountingHorse() && (GetSkillGrade(109) < 1 && GetSkillLevel(109) < 20)
+#ifdef ENABLE_SPRINT_SHIFT
+		&& dwSkillIndex != 132
+#endif
+
+		)
 	{
 		return false;
 	}
 
-	return pkInstMain->CanUseSkill();
+	return pkInstMain->CanUseSkill(dwSkillIndex);
 }
 
 bool CPythonPlayer::__UseSkill(DWORD dwSlotIndex)
@@ -449,11 +470,6 @@ bool CPythonPlayer::__UseSkill(DWORD dwSlotIndex)
 		return true;
 	}
 
-	if (!__CanUseSkill())
-	{
-		return false;
-	}
-
 	if (dwSlotIndex >= SKILL_MAX_NUM)
 	{
 		Tracenf("CPythonPlayer::__UseSkill(dwSlotIndex=%d) It's not available skill slot number", dwSlotIndex);
@@ -461,6 +477,11 @@ bool CPythonPlayer::__UseSkill(DWORD dwSlotIndex)
 	}
 
 	TSkillInstance & rkSkillInst = m_playerStatus.aSkill[dwSlotIndex];
+
+	if (!__CanUseSkill(rkSkillInst.dwIndex))
+	{
+		return false;
+	}
 
 	if (__CheckSpecialSkill(rkSkillInst.dwIndex))
 	{
@@ -640,6 +661,14 @@ bool CPythonPlayer::__UseSkill(DWORD dwSlotIndex)
 		{
 			pkInstMain->NEW_LookAtDestInstance(*pkInstTarget);
 		}
+
+#ifdef FIX_SHAMAN_SKILL
+		if (pkInstTarget && pkInstTarget != pkInstMain)
+		{
+		pkInstMain->SetSkillTarget(pkInstTarget->GetVirtualID());
+		}
+#endif
+
 		else if (__GetPickedActorID(&dwPickedActorID))
 		{
 			CInstanceBase* pkInstVictim=NEW_FindActorPtr(dwPickedActorID);
@@ -785,7 +814,11 @@ void CPythonPlayer::__RunCoolTime(DWORD dwSkillSlotIndex)
 	CPythonSkill::TSkillData& rkSkillData=*pkSkillData;
 
 	rkSkillInst.fCoolTime = rkSkillData.GetSkillCoolTime(rkSkillInst.fcurEfficientPercentage);
+#ifdef ENABLE_STEPTIMER_FPS
+	rkSkillInst.fLastUsedTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+#else
 	rkSkillInst.fLastUsedTime = CTimer::Instance().GetCurrentSecond();
+#endif
 
 	int iSpd = 100 - GetStatus(POINT_CASTING_SPEED);
 	if (iSpd > 0)
@@ -930,6 +963,22 @@ void CPythonPlayer::SetComboSkillFlag(BOOL bFlag)
 	}
 }
 
+#ifdef ENABLE_SPRINT_SHIFT
+void CPythonPlayer::SetSprintSkillFlag(BOOL bFlag)
+{
+	DWORD dwSlotIndex;
+	if (!GetSkillSlotIndex(132, &dwSlotIndex))
+		return;
+
+	if (bFlag)
+		__ActivateSkillSlot(dwSlotIndex);
+	else
+		__DeactivateSkillSlot(dwSlotIndex);
+}
+#endif
+
+
+
 bool CPythonPlayer::__CheckSpecialSkill(DWORD dwSkillIndex)
 {
 	CInstanceBase* pkInstMain = NEW_GetMainActorPtr();
@@ -969,6 +1018,16 @@ bool CPythonPlayer::__CheckSpecialSkill(DWORD dwSkillIndex)
 
 		return true;
 	}
+
+#ifdef ENABLE_SPRINT_SHIFT
+	else if (132 == dwSkillIndex)
+	{
+		CPythonNetworkStream::Instance().SendUseSkillPacket(dwSkillIndex);
+		return true;
+	}
+#endif
+
+
 
 	return false;
 }

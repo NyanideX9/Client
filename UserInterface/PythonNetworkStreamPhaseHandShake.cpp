@@ -1,7 +1,14 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "PythonNetworkStream.h"
 #include "PythonApplication.h"
 #include "Packet.h"
+#include "LoginFlowProfiler.h"
+#ifdef TELEMETRIA_TELEPORT
+#include "../EterBase/TeleportTiming.h"
+#endif
 #include "../eterpack/EterPackManager.h"
 
 // HandShake ---------------------------------------------------------------------------
@@ -36,6 +43,8 @@ void CPythonNetworkStream::HandShakePhase()
 
 		case HEADER_GC_HANDSHAKE:
 			{
+				LOGIN_FLOW_MARK("MAIN_HANDSHAKE_BEGIN");
+
 				if (!Recv(sizeof(TPacketGCHandshake), &m_HandshakeData))
 					return;
 
@@ -57,7 +66,12 @@ void CPythonNetworkStream::HandShakePhase()
 					return;
 				}
 
+#ifdef ENABLE_STEPTIMER_FPS
+				DX::StepTimer::instance().ResetElapsedTime();
+#else
 				CTimer::Instance().SetBaseTime();
+#endif
+				LOGIN_FLOW_MARK("MAIN_HANDSHAKE_END");
 				return;
 			}
 			break;
@@ -94,6 +108,12 @@ void CPythonNetworkStream::HandShakePhase()
 
 void CPythonNetworkStream::SetHandShakePhase()
 {
+	#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("phase_handshake");
+	#endif
+
+	LOGIN_FLOW_MARK("MAIN_HANDSHAKE_PHASE");
+
 	if ("HandShake"!=m_strPhase)
 		m_phaseLeaveFunc.Run();
 

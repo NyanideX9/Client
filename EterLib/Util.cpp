@@ -3,6 +3,8 @@
 
 #include "TextFileLoader.h"
 
+static bool gs_bRuntimeFreeTypeEnabled = true;
+
 void PrintfTabs(FILE * File, int iTabCount, const char * c_szString, ...)
 {
 	va_list args;
@@ -385,5 +387,14 @@ void base64_decode(const char * str,char * resultStr)
 		resultStr[i] = char(c ^ _xor);
 	}
 	// E
+}
+void SetRuntimeFreeTypeEnabled(bool bEnabled)
+{
+	gs_bRuntimeFreeTypeEnabled = bEnabled;
+}
+
+bool IsRuntimeFreeTypeEnabled()
+{
+	return gs_bRuntimeFreeTypeEnabled;
 }
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

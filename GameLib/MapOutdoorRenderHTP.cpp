@@ -10,15 +10,15 @@ void CMapOutdoor::__RenderTerrain_RenderHardwareTransformPatch()
 	float fFogNearDistance;
 	if (mc_pEnvironmentData)
 	{
-		dwFogColor=mc_pEnvironmentData->FogColor;
-		fFogNearDistance=mc_pEnvironmentData->GetFogNearDistance();
-		fFogFarDistance=mc_pEnvironmentData->GetFogFarDistance();
+		dwFogColor = mc_pEnvironmentData->FogColor;
+		fFogNearDistance = mc_pEnvironmentData->GetFogNearDistance();
+		fFogFarDistance = mc_pEnvironmentData->GetFogFarDistance();
 	}
 	else
 	{
-		dwFogColor=0xffffffff;
-		fFogNearDistance=5000.0f;
-		fFogFarDistance=10000.0f;
+		dwFogColor = 0xffffffff;
+		fFogNearDistance = 5000.0f;
+		fFogFarDistance = 10000.0f;
 	}
 
 	//////////////////////////////////////////////////////////////////////////
@@ -38,39 +38,49 @@ void CMapOutdoor::__RenderTerrain_RenderHardwareTransformPatch()
 
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_CURRENT);
-	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP,   D3DTOP_MODULATE);
+	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP,   D3DTOP_SELECTARG1);
-	STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSU,  D3DTADDRESS_WRAP);
-	STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSV,  D3DTADDRESS_WRAP);
+	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+#ifdef DIRECTX9
+	STATEMANAGER.SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+	STATEMANAGER.SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+#else
+	STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+	STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+#endif
 
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_CURRENT);
-	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP,   D3DTOP_SELECTARG1);
+	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP,   D3DTOP_SELECTARG1);
-	STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSU,  D3DTADDRESS_CLAMP);
-	STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSV,  D3DTADDRESS_CLAMP);
+	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+#ifdef DIRECTX9
+	STATEMANAGER.SetSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+	STATEMANAGER.SetSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+#else
+	STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+#endif
 
 #ifdef WORLD_EDITOR
 	if (GetAsyncKeyState(VK_CAPITAL))
 	{
 		CSpeedTreeWrapper::ms_bSelfShadowOn = false;
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_MINFILTER,	D3DTEXF_GAUSSIANCUBIC);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_MAGFILTER,	D3DTEXF_GAUSSIANCUBIC);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_MIPFILTER,	D3DTEXF_GAUSSIANCUBIC);
-		STATEMANAGER.SetTextureStageState(1, D3DTSS_MINFILTER,	D3DTEXF_GAUSSIANCUBIC);
-		STATEMANAGER.SetTextureStageState(1, D3DTSS_MAGFILTER,	D3DTEXF_GAUSSIANCUBIC);
-		STATEMANAGER.SetTextureStageState(1, D3DTSS_MIPFILTER,	D3DTEXF_GAUSSIANCUBIC);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_GAUSSIANCUBIC);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_GAUSSIANCUBIC);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_GAUSSIANCUBIC);
+		STATEMANAGER.SetTextureStageState(1, D3DTSS_MINFILTER, D3DTEXF_GAUSSIANCUBIC);
+		STATEMANAGER.SetTextureStageState(1, D3DTSS_MAGFILTER, D3DTEXF_GAUSSIANCUBIC);
+		STATEMANAGER.SetTextureStageState(1, D3DTSS_MIPFILTER, D3DTEXF_GAUSSIANCUBIC);
 	}
 	else
 	{
 		CSpeedTreeWrapper::ms_bSelfShadowOn = true;
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_MINFILTER,	D3DTEXF_LINEAR);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_MAGFILTER,	D3DTEXF_LINEAR);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_MIPFILTER,	D3DTEXF_LINEAR);
-		STATEMANAGER.SetTextureStageState(1, D3DTSS_MINFILTER,	D3DTEXF_LINEAR);
-		STATEMANAGER.SetTextureStageState(1, D3DTSS_MAGFILTER,	D3DTEXF_LINEAR);
-		STATEMANAGER.SetTextureStageState(1, D3DTSS_MIPFILTER,	D3DTEXF_LINEAR);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+		STATEMANAGER.SetTextureStageState(1, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+		STATEMANAGER.SetTextureStageState(1, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+		STATEMANAGER.SetTextureStageState(1, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
 	}
 #else
 	CSpeedTreeWrapper::ms_bSelfShadowOn = true;
@@ -88,18 +98,22 @@ void CMapOutdoor::__RenderTerrain_RenderHardwareTransformPatch()
 	// Render State & TextureStageState
 	//////////////////////////////////////////////////////////////////////////
 
+#ifdef DIRECTX9
+	STATEMANAGER.SetFVF(D3DFVF_XYZ | D3DFVF_NORMAL);
+#else
 	STATEMANAGER.SetVertexShader(D3DFVF_XYZ | D3DFVF_NORMAL);
+#endif
 
 	m_iRenderedSplatNumSqSum = 0;
 	m_iRenderedPatchNum = 0;
 	m_iRenderedSplatNum = 0;
 	m_RenderedTextureNumVector.clear();
 
-	std::pair<float, long> fog_far(fFogFarDistance+1600.0f, 0);
-	std::pair<float, long> fog_near(fFogNearDistance-3200.0f, 0);
+	std::pair<float, long> fog_far(fFogFarDistance + 1600.0f, 0);
+	std::pair<float, long> fog_near(fFogNearDistance - 3200.0f, 0);
 
-	std::vector<std::pair<float ,long> >::iterator far_it = std::upper_bound(m_PatchVector.begin(),m_PatchVector.end(),fog_far);
-	std::vector<std::pair<float ,long> >::iterator near_it = std::upper_bound(m_PatchVector.begin(),m_PatchVector.end(),fog_near);
+	std::vector<std::pair<float, long> >::iterator far_it = std::upper_bound(m_PatchVector.begin(), m_PatchVector.end(), fog_far);
+	std::vector<std::pair<float, long> >::iterator near_it = std::upper_bound(m_PatchVector.begin(), m_PatchVector.end(), fog_near);
 
 #ifdef WORLD_EDITOR
 	near_it = m_PatchVector.begin();
@@ -122,7 +136,7 @@ void CMapOutdoor::__RenderTerrain_RenderHardwareTransformPatch()
 #ifndef WORLD_EDITOR
 	STATEMANAGER.SetRenderState(D3DRS_FOGENABLE, FALSE);
 
-	for( ; it != near_it; ++it)
+	for (; it != near_it; ++it)
 	{
 		if (byCUrrentLODLevel == 0 && fLODLevel1Distance <= it->first)
 		{
@@ -139,7 +153,7 @@ void CMapOutdoor::__RenderTerrain_RenderHardwareTransformPatch()
 		if (m_iRenderedSplatNum >= m_iSplatLimit)
 			break;
 
- 		if (m_bDrawWireFrame)
+		if (m_bDrawWireFrame)
 			DrawWireFrame(it->second, wPrimitiveCount, ePrimitiveType);
 	}
 #endif
@@ -148,7 +162,7 @@ void CMapOutdoor::__RenderTerrain_RenderHardwareTransformPatch()
 
 	if (m_iRenderedSplatNum < m_iSplatLimit)
 	{
-		for(it = near_it; it != far_it; ++it)
+		for (it = near_it; it != far_it; ++it)
 		{
 			if (byCUrrentLODLevel == 0 && fLODLevel1Distance <= it->first)
 			{
@@ -181,15 +195,15 @@ void CMapOutdoor::__RenderTerrain_RenderHardwareTransformPatch()
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, FALSE);
 
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TFACTOR);
-	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP,   D3DTOP_SELECTARG1);
-	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP,   D3DTOP_DISABLE);
+	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
 
-	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP,   D3DTOP_DISABLE);
-	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE);
+	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
 
 	if (m_iRenderedSplatNum < m_iSplatLimit)
 	{
-		for(it = far_it; it != m_PatchVector.end(); ++it)
+		for (it = far_it; it != m_PatchVector.end(); ++it)
 		{
 			if (byCUrrentLODLevel == 0 && fLODLevel1Distance <= it->first)
 			{
@@ -208,25 +222,25 @@ void CMapOutdoor::__RenderTerrain_RenderHardwareTransformPatch()
 				break;
 
 			if (m_bDrawWireFrame)
- 				DrawWireFrame(it->second, wPrimitiveCount, ePrimitiveType);
+				DrawWireFrame(it->second, wPrimitiveCount, ePrimitiveType);
 		}
 	}
 
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_CURRENT);
-	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP,   D3DTOP_MODULATE);
+	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP,   D3DTOP_SELECTARG1);
+	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
 
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_CURRENT);
-	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP,   D3DTOP_SELECTARG1);
+	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP,   D3DTOP_SELECTARG1);
+	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
 
 	STATEMANAGER.SetRenderState(D3DRS_FOGENABLE, dwFogEnable);
 	STATEMANAGER.SetRenderState(D3DRS_LIGHTING, TRUE);
 
-	std::sort(m_RenderedTextureNumVector.begin(),m_RenderedTextureNumVector.end());
+	std::sort(m_RenderedTextureNumVector.begin(), m_RenderedTextureNumVector.end());
 
 	//////////////////////////////////////////////////////////////////////////
 	// Render State & TextureStageState
@@ -252,8 +266,8 @@ void CMapOutdoor::__RenderTerrain_RenderHardwareTransformPatch()
 
 void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD wPrimitiveCount, D3DPRIMITIVETYPE ePrimitiveType)
 {
-	assert(NULL!=m_pTerrainPatchProxyList && "__HardwareTransformPatch_RenderPatchSplat");
-	CTerrainPatchProxy * pTerrainPatchProxy = &m_pTerrainPatchProxyList[patchnum];
+	assert(NULL != m_pTerrainPatchProxyList && "__HardwareTransformPatch_RenderPatchSplat");
+	CTerrainPatchProxy* pTerrainPatchProxy = &m_pTerrainPatchProxyList[patchnum];
 
 	if (!pTerrainPatchProxy->isUsed())
 		return;
@@ -266,37 +280,37 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 	if (0xFF == ucTerrainNum)
 		return;
 
-	CTerrain * pTerrain;
+	CTerrain* pTerrain;
 	if (!GetTerrainPointer(ucTerrainNum, &pTerrain))
 		return;
 
 	DWORD dwFogColor;
 	if (mc_pEnvironmentData)
-		dwFogColor=mc_pEnvironmentData->FogColor;
+		dwFogColor = mc_pEnvironmentData->FogColor;
 	else
-		dwFogColor=0xffffffff;
+		dwFogColor = 0xffffffff;
 
 	WORD wCoordX, wCoordY;
 	pTerrain->GetCoordinate(&wCoordX, &wCoordY);
 
-	TTerrainSplatPatch & rTerrainSplatPatch = pTerrain->GetTerrainSplatPatch();
+	TTerrainSplatPatch& rTerrainSplatPatch = pTerrain->GetTerrainSplatPatch();
 
 	D3DXMATRIX matTexTransform, matSplatAlphaTexTransform, matSplatColorTexTransform;
-	m_matWorldForCommonUse._41 = -(float) (wCoordX * CTerrainImpl::TERRAIN_XSIZE);
-	m_matWorldForCommonUse._42 = (float) (wCoordY * CTerrainImpl::TERRAIN_YSIZE);
+	m_matWorldForCommonUse._41 = -(float)(wCoordX * CTerrainImpl::TERRAIN_XSIZE);
+	m_matWorldForCommonUse._42 = (float)(wCoordY * CTerrainImpl::TERRAIN_YSIZE);
 	D3DXMatrixMultiply(&matTexTransform, &m_matViewInverse, &m_matWorldForCommonUse);
 	D3DXMatrixMultiply(&matSplatAlphaTexTransform, &matTexTransform, &m_matSplatAlpha);
 	STATEMANAGER.SetTransform(D3DTS_TEXTURE1, &matSplatAlphaTexTransform);
 
 	D3DXMATRIX matTiling;
-	D3DXMatrixScaling(&matTiling, 1.0f/640.0f, -1.0f/640.0f, 0.0f);
-	matTiling._41=0.0f;
-	matTiling._42=0.0f;
+	D3DXMatrixScaling(&matTiling, 1.0f / 640.0f, -1.0f / 640.0f, 0.0f);
+	matTiling._41 = 0.0f;
+	matTiling._42 = 0.0f;
 
 	D3DXMatrixMultiply(&matSplatColorTexTransform, &m_matViewInverse, &matTiling);
 	STATEMANAGER.SetTransform(D3DTS_TEXTURE0, &matSplatColorTexTransform);
 
-	CGraphicVertexBuffer* pkVB=pTerrainPatchProxy->HardwareTransformPatch_GetVertexBufferPtr();
+	CGraphicVertexBuffer* pkVB = pTerrainPatchProxy->HardwareTransformPatch_GetVertexBufferPtr();
 	if (!pkVB)
 		return;
 
@@ -304,18 +318,18 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 
 	STATEMANAGER.SetRenderState(D3DRS_LIGHTING, FALSE);
 
-	int iPrevRenderedSplatNum=m_iRenderedSplatNum;
+	int iPrevRenderedSplatNum = m_iRenderedSplatNum;
 
 #ifdef WORLD_EDITOR
 
 	int nRenderTextureCount = 0;
 
-//	if (!m_bShowEntirePatchTextureCount && !(GetAsyncKeyState(VK_LCONTROL) & 0x8000) )
+	//	if (!m_bShowEntirePatchTextureCount && !(GetAsyncKeyState(VK_LCONTROL) & 0x8000) )
 	if (1)
 	{
 		for (DWORD j = 1; j < pTerrain->GetNumTextures(); ++j)
 		{
-			TTerainSplat & rSplat = rTerrainSplatPatch.Splats[j];
+			TTerainSplat& rSplat = rTerrainSplatPatch.Splats[j];
 
 			if (!rSplat.Active)
 				continue;
@@ -378,7 +392,7 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 
 		}
 
-		if (nRenderTextureCount>=TextureCountThreshold)
+		if (nRenderTextureCount >= TextureCountThreshold)
 		{
 			STATEMANAGER.SetRenderState(D3DRS_TEXTUREFACTOR, dwTFactor);
 			STATEMANAGER.SaveTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TFACTOR);
@@ -390,7 +404,7 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 		}
 		else
 		{
-			if ( 0 < rTerrainSplatPatch.PatchTileCount[sPatchNum][0] )
+			if (0 < rTerrainSplatPatch.PatchTileCount[sPatchNum][0])
 			{
 				DWORD dwTextureFactorFor0Texture = STATEMANAGER.GetRenderState(D3DRS_TEXTUREFACTOR);
 				STATEMANAGER.SetRenderState(D3DRS_TEXTUREFACTOR, 0xFF88FF88);
@@ -404,7 +418,7 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 
 			for (DWORD j = 1; j < pTerrain->GetNumTextures(); ++j)
 			{
-				TTerainSplat & rSplat = rTerrainSplatPatch.Splats[j];
+				TTerainSplat& rSplat = rTerrainSplatPatch.Splats[j];
 
 				if (!rSplat.Active)
 					continue;
@@ -417,7 +431,7 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 
 				if (!(GetAsyncKeyState(VK_LSHIFT) & 0x8000))
 				{
-					const TTerrainTexture & rTexture = m_TextureSet.GetTexture(j);
+					const TTerrainTexture& rTexture = m_TextureSet.GetTexture(j);
 
 					D3DXMatrixMultiply(&matSplatColorTexTransform, &m_matViewInverse, &rTexture.m_matTransform);
 					STATEMANAGER.SetTransform(D3DTS_TEXTURE0, &matSplatColorTexTransform);
@@ -441,7 +455,7 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 					}
 					else
 					{
-						const TTerrainTexture & rTexture = m_TextureSet.GetTexture(j);
+						const TTerrainTexture& rTexture = m_TextureSet.GetTexture(j);
 
 						D3DXMatrixMultiply(&matSplatColorTexTransform, &m_matViewInverse, &rTexture.m_matTransform);
 						STATEMANAGER.SetTransform(D3DTS_TEXTURE0, &matSplatColorTexTransform);
@@ -503,7 +517,7 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 
 		for (DWORD j = 1; j < pTerrain->GetNumTextures(); ++j)
 		{
-			TTerainSplat & rSplat = rTerrainSplatPatch.Splats[j];
+			TTerainSplat& rSplat = rTerrainSplatPatch.Splats[j];
 
 			if (!rSplat.Active)
 				continue;
@@ -513,7 +527,7 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 
 			DWORD dwTextureFactor;
 
-			if (nRenderTextureCount>=TextureCountThreshold)
+			if (nRenderTextureCount >= TextureCountThreshold)
 			{
 				dwTextureFactor = STATEMANAGER.GetRenderState(D3DRS_TEXTUREFACTOR);
 				STATEMANAGER.SetRenderState(D3DRS_TEXTUREFACTOR, dwTFactor);
@@ -523,7 +537,7 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 			}
 			else
 			{
-				const TTerrainTexture & rTexture = m_TextureSet.GetTexture(j);
+				const TTerrainTexture& rTexture = m_TextureSet.GetTexture(j);
 
 				D3DXMatrixMultiply(&matSplatColorTexTransform, &m_matViewInverse, &rTexture.m_matTransform);
 				STATEMANAGER.SetTransform(D3DTS_TEXTURE0, &matSplatColorTexTransform);
@@ -532,7 +546,7 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 			}
 			STATEMANAGER.SetTexture(1, rSplat.pd3dTexture);
 			STATEMANAGER.DrawIndexedPrimitive(ePrimitiveType, 0, m_iPatchTerrainVertexCount, 0, wPrimitiveCount);
-			if (nRenderTextureCount>=TextureCountThreshold)
+			if (nRenderTextureCount >= TextureCountThreshold)
 			{
 				STATEMANAGER.SetRenderState(D3DRS_TEXTUREFACTOR, dwTextureFactor);
 				STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLORARG1);
@@ -552,10 +566,10 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 	}
 
 #else
-	bool isFirst=true;
+	bool isFirst = true;
 	for (DWORD j = 1; j < pTerrain->GetNumTextures(); ++j)
 	{
-		TTerainSplat & rSplat = rTerrainSplatPatch.Splats[j];
+		TTerainSplat& rSplat = rTerrainSplatPatch.Splats[j];
 
 		if (!rSplat.Active)
 			continue;
@@ -563,18 +577,18 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 		if (rTerrainSplatPatch.PatchTileCount[sPatchNum][j] == 0)
 			continue;
 
-		const TTerrainTexture & rTexture = m_TextureSet.GetTexture(j);
+		const TTerrainTexture& rTexture = m_TextureSet.GetTexture(j);
 
 		D3DXMatrixMultiply(&matSplatColorTexTransform, &m_matViewInverse, &rTexture.m_matTransform);
 		STATEMANAGER.SetTransform(D3DTS_TEXTURE0, &matSplatColorTexTransform);
 		if (isFirst)
 		{
-			STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE);
+			STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
 			STATEMANAGER.SetTexture(0, rTexture.pd3dTexture);
 			STATEMANAGER.SetTexture(1, rSplat.pd3dTexture);
 			STATEMANAGER.DrawIndexedPrimitive(ePrimitiveType, 0, m_iPatchTerrainVertexCount, 0, wPrimitiveCount);
-			STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP,   D3DTOP_SELECTARG1);
-			isFirst=false;
+			STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+			isFirst = false;
 		}
 		else
 		{
@@ -592,24 +606,24 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 
 	}
 
-/*
-	if (GetAsyncKeyState(VK_CAPITAL) & 0x8000)
-	{
-		TTerainSplat & rSplat = rTerrainSplatPatch.Splats[200];
-
-		if (rSplat.Active)
+	/*
+		if (GetAsyncKeyState(VK_CAPITAL) & 0x8000)
 		{
-			const TTerrainTexture & rTexture = m_TextureSet.GetTexture(1);
+			TTerainSplat & rSplat = rTerrainSplatPatch.Splats[200];
 
-			D3DXMatrixMultiply(&matSplatColorTexTransform, &m_matViewInverse, &rTexture.m_matTransform);
-			STATEMANAGER.SetTransform(D3DTS_TEXTURE0, &matSplatColorTexTransform);
+			if (rSplat.Active)
+			{
+				const TTerrainTexture & rTexture = m_TextureSet.GetTexture(1);
 
-			STATEMANAGER.SetTexture(0, NULL);
-			STATEMANAGER.SetTexture(1, rSplat.pd3dTexture);
-			STATEMANAGER.DrawIndexedPrimitive(ePrimitiveType, 0, m_iPatchTerrainVertexCount, 0, wPrimitiveCount);
+				D3DXMatrixMultiply(&matSplatColorTexTransform, &m_matViewInverse, &rTexture.m_matTransform);
+				STATEMANAGER.SetTransform(D3DTS_TEXTURE0, &matSplatColorTexTransform);
+
+				STATEMANAGER.SetTexture(0, NULL);
+				STATEMANAGER.SetTexture(1, rSplat.pd3dTexture);
+				STATEMANAGER.DrawIndexedPrimitive(ePrimitiveType, 0, m_iPatchTerrainVertexCount, 0, wPrimitiveCount);
+			}
 		}
-	}
-*/
+	*/
 #endif
 
 	if (m_bDrawShadow)
@@ -620,32 +634,51 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 		STATEMANAGER.SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ZERO);
 		STATEMANAGER.SetRenderState(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
 
+
+#ifdef DYNAMIC_TREE
+		/* - DYNAMIC_TREE_SHADOWS ------------------------------ */
+		/* - DYNAMIC_OBJECT_SHADOWS ---------------------------- */
+		// Stage 0: just pass current color
+		STATEMANAGER.SetTexture(0, nullptr);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_CURRENT);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+		/* ----------------------------------------------------- */
+#else
 		D3DXMATRIX matShadowTexTransform;
 		D3DXMatrixMultiply(&matShadowTexTransform, &matTexTransform, &m_matStaticShadow);
-
 		STATEMANAGER.SetTransform(D3DTS_TEXTURE0, &matShadowTexTransform);
- 		STATEMANAGER.SetTexture(0, pTerrain->GetShadowTexture());
-
+		STATEMANAGER.SetTexture(0, pTerrain->GetShadowTexture());
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_CURRENT);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP,   D3DTOP_MODULATE);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_CURRENT);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP,   D3DTOP_DISABLE);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSU,	D3DTADDRESS_CLAMP);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSV,	D3DTADDRESS_CLAMP);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+#ifdef DIRECTX9
+		STATEMANAGER.SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+		STATEMANAGER.SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+#else
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+#endif
+#endif
 
 		if (m_bDrawChrShadow)
 		{
 			STATEMANAGER.SetTransform(D3DTS_TEXTURE1, &m_matDynamicShadow);
 
- 			STATEMANAGER.SetTexture(1, m_lpCharacterShadowMapTexture);
+			STATEMANAGER.SetTexture(1, m_lpCharacterShadowMapTexture);
 			STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_TEXTURE);
 			STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_CURRENT);
-			STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP,   D3DTOP_MODULATE);
-			STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE);
+			STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_MODULATE);
+			STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+#ifdef DIRECTX9
+			STATEMANAGER.SetSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+			STATEMANAGER.SetSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+#else
 			STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 			STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+#endif
 		}
 		else
 		{
@@ -654,23 +687,28 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 
 		ms_faceCount += wPrimitiveCount;
 		STATEMANAGER.DrawIndexedPrimitive(ePrimitiveType, 0, m_iPatchTerrainVertexCount, 0, wPrimitiveCount);
-  		++m_iRenderedSplatNum;
+		++m_iRenderedSplatNum;
 
 		if (m_bDrawChrShadow)
 		{
 			STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_CURRENT);
-			STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP,   D3DTOP_SELECTARG1);
+			STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
 			STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-			STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP,   D3DTOP_SELECTARG1);
+			STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
 		}
 
- 		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_CURRENT);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP,   D3DTOP_MODULATE);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP,   D3DTOP_SELECTARG1);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSU,  D3DTADDRESS_WRAP);
-		STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSV,  D3DTADDRESS_WRAP);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+#ifdef DIRECTX9
+		STATEMANAGER.SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+		STATEMANAGER.SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+#else
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+		STATEMANAGER.SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+#endif
 
 		STATEMANAGER.SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
 		STATEMANAGER.SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
@@ -680,20 +718,20 @@ void CMapOutdoor::__HardwareTransformPatch_RenderPatchSplat(long patchnum, WORD 
 	}
 	++m_iRenderedPatchNum;
 
-	int iCurRenderedSplatNum=m_iRenderedSplatNum-iPrevRenderedSplatNum;
+	int iCurRenderedSplatNum = m_iRenderedSplatNum - iPrevRenderedSplatNum;
 
-	m_iRenderedSplatNumSqSum+=iCurRenderedSplatNum*iCurRenderedSplatNum;
+	m_iRenderedSplatNumSqSum += iCurRenderedSplatNum * iCurRenderedSplatNum;
 }
 
 void CMapOutdoor::__HardwareTransformPatch_RenderPatchNone(long patchnum, WORD wPrimitiveCount, D3DPRIMITIVETYPE ePrimitiveType)
 {
-	assert(NULL!=m_pTerrainPatchProxyList && "__HardwareTransformPatch_RenderPatchNone");
-	CTerrainPatchProxy * pTerrainPatchProxy = &m_pTerrainPatchProxyList[patchnum];
+	assert(NULL != m_pTerrainPatchProxyList && "__HardwareTransformPatch_RenderPatchNone");
+	CTerrainPatchProxy* pTerrainPatchProxy = &m_pTerrainPatchProxyList[patchnum];
 
 	if (!pTerrainPatchProxy->isUsed())
 		return;
 
-	CGraphicVertexBuffer* pkVB=pTerrainPatchProxy->HardwareTransformPatch_GetVertexBufferPtr();
+	CGraphicVertexBuffer* pkVB = pTerrainPatchProxy->HardwareTransformPatch_GetVertexBufferPtr();
 	if (!pkVB)
 		return;
 

@@ -6,6 +6,10 @@
 #include "../eterLib/CollisionData.h"
 #include "GameLibDefines.h"
 
+#ifdef FULL_YANG
+typedef long long GoldType;
+#endif
+
 extern float g_fGameFPS;
 
 extern std::string g_strResourcePath;
@@ -33,9 +37,7 @@ namespace NRaceData
 		JOB_ASSASSIN,
 		JOB_SURA,
 		JOB_SHAMAN,
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		JOB_WOLFMAN,
-#endif
+
 		JOB_MAX_NUM
 	};
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM

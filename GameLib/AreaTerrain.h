@@ -72,9 +72,9 @@ class CTerrain : public CTerrainImpl, public CGraphicBase
 
 		// Shadow Texture
 		void				LoadShadowTexture(const char * c_pszFileName);
-
 		// Shadow Map
 		bool				LoadShadowMap(const char * c_pszFileName);
+
 
 		// MiniMap
 		void						LoadMiniMapTexture(const char * c_pszFileName);

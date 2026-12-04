@@ -8,27 +8,85 @@
 #include "ResourceManager.h"
 #include "GrpImage.h"
 
+#ifdef LOADING_PERFORMANCE_IMPROVEMENTS
+int g_iLoadingDelayTime = 1;
+const long c_Deleting_Wait_Time = 3600000*4;			// 3600000 = 1 h
+const long c_DeletingCountPerFrame = 1;
+const long c_Reference_Decrease_Wait_Time = 3600000*4;	// 3600000 = 1 h
+#else
 const long c_Deleting_Wait_Time = 30000;
 const long c_DeletingCountPerFrame = 30;
 const long c_Reference_Decrease_Wait_Time = 30000;
+#endif
 
 CFileLoaderThread CResourceManager::ms_loadingThread;
 
 void CResourceManager::LoadStaticCache(const char* c_szFileName)
 {
-	CResource* pkRes=GetResourcePointer(c_szFileName);
-	if (!pkRes)
+	if (!c_szFileName || !*c_szFileName)
 	{
-		Lognf(1, "CResourceManager::LoadStaticCache %s - FAILED", c_szFileName);
+		TraceError("CResourceManager::LoadStaticCache: empty filename");
 		return;
 	}
 
-	DWORD dwCacheKey=GetCRC32(c_szFileName, strlen(c_szFileName));
+	if (!IsFileExist(c_szFileName))
+	{
+		TraceError("CResourceManager::LoadStaticCache: file not exist %s", c_szFileName);
+		return;
+	}
+
+	CResource* pkRes=GetResourcePointer(c_szFileName);
+	if (!pkRes)
+	{
+		TraceError("CResourceManager::LoadStaticCache: unsupported resource %s", c_szFileName);
+		return;
+	}
+
+	// DEV: klucz cache musi używać tej samej kanonicznej ścieżki co mapa zasobów, aby '/' i '\\' nie dublowały referencji.
+	DWORD dwCacheKey=__GetFileCRC(pkRes->GetFileName());
 	if (m_pCacheMap.find(dwCacheKey) != m_pCacheMap.end())
 		return;
 
 	pkRes->AddReference();
+	if (pkRes->IsEmpty())
+	{
+		// DEV: STATE_ERROR is also reported as IsData(), so validate the resource payload directly.
+		pkRes->Release();
+		TraceError("CResourceManager::LoadStaticCache: load failed %s", pkRes->GetFileName());
+		return;
+	}
+
 	m_pCacheMap.emplace(dwCacheKey, pkRes);
+	return;
+}
+
+void CResourceManager::PreloadResource(const char* c_szFileName)
+{
+	if (!c_szFileName || !*c_szFileName)
+	{
+		TraceError("CResourceManager::PreloadResource: empty filename");
+		return;
+	}
+
+	if (!IsFileExist(c_szFileName))
+	{
+		TraceError("CResourceManager::PreloadResource: file not exist %s", c_szFileName);
+		return;
+	}
+
+	CResource* pkRes=GetResourcePointer(c_szFileName);
+	if (!pkRes)
+	{
+		TraceError("CResourceManager::PreloadResource: unsupported resource %s", c_szFileName);
+		return;
+	}
+
+	pkRes->AddReference();
+	if (pkRes->IsEmpty())
+		TraceError("CResourceManager::PreloadResource: load failed %s", pkRes->GetFileName());
+
+	// Warm the resource and Granny cache without keeping an artificial lifetime reference.
+	pkRes->Release();
 }
 
 void CResourceManager::ProcessBackgroundLoading()
@@ -129,7 +187,9 @@ void CResourceManager::__DestroyCacheMap()
 		pResource->Release();
 	}
 
+#ifndef LOADING_PERFORMANCE_IMPROVEMENTS
 	m_pCacheMap.clear();
+#endif
 }
 
 void CResourceManager::__DestroyDeletingResourceMap()
@@ -473,6 +533,7 @@ void CResourceManager::Update()
 	CResource * pResource;
 	int Count = 0;
 
+
 	TResourceDeletingMap::iterator itor = m_ResourceDeletingMap.begin();
 
 	while (itor != m_ResourceDeletingMap.end())
@@ -485,6 +546,7 @@ void CResourceManager::Update()
 			{
 				//Tracef("Resource Clear %s\n", pResource->GetFileName());
 				pResource->Clear();
+
 			}
 
 			itor = m_ResourceDeletingMap.erase(itor);
@@ -497,6 +559,8 @@ void CResourceManager::Update()
 	}
 
 	ProcessBackgroundLoading();
+
+
 }
 
 void CResourceManager::ReserveDeletingResource(CResource * pResource)
@@ -507,12 +571,66 @@ void CResourceManager::ReserveDeletingResource(CResource * pResource)
 
 CResourceManager::CResourceManager()
 {
+
 	//ms_loadingThread.Create(0);
 }
 
 CResourceManager::~CResourceManager()
 {
 	Destroy();
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+	for (TResourceGrannyCacheMap::const_iterator it = m_pGrannyCacheMap.begin(); it != m_pGrannyCacheMap.end(); ++it)
+	{
+		granny_file* grnFile = it->second;
+		if (!grnFile)
+			continue;
+
+		GrannyFreeFileSection(grnFile, GrannyStandardRigidVertexSection);
+		GrannyFreeFileSection(grnFile, GrannyStandardRigidIndexSection);
+		GrannyFreeFileSection(grnFile, GrannyStandardDeformableIndexSection);
+		GrannyFreeFileSection(grnFile, GrannyStandardTextureSection);
+		GrannyFreeFile(grnFile);
+	}
+	m_pGrannyCacheMap.clear();
+#endif
+
+
 	//ms_loadingThread.Shutdown();
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+
+
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+bool CResourceManager::LoadGraphicThing(CGraphicThing* pResource, int iSize, const void* c_pvBuf, const std::string& sFileName)
+{
+	if (!pResource)
+		return false;
+	
+	if (!c_pvBuf)
+		return false;
+
+	TResourceGrannyCacheMap::const_iterator it = m_pGrannyCacheMap.find(sFileName);
+	if (it != m_pGrannyCacheMap.end())
+	{
+		pResource->LoadNew(it->second, true);
+		return true;
+	}
+
+	const DWORD dwCurrentTime = ELTimer_GetMSec();
+	
+	granny_file* pgrnFile = GrannyReadEntireFileFromMemory(iSize, (void*)c_pvBuf);
+	if (!pgrnFile)
+		return false;
+
+	if ((ELTimer_GetMSec() - dwCurrentTime) < 2)
+	{
+		pResource->LoadNew(pgrnFile, false);
+	}
+	else
+	{
+		pResource->LoadNew(pgrnFile, true);
+		m_pGrannyCacheMap.insert(TResourceGrannyCacheMap::value_type(sFileName, pgrnFile));
+	}
+
+	return true;
+}
+#endif

@@ -192,10 +192,24 @@ bool CMapOutdoor::Initialize()
 
 	m_bEnableTerrainOnlyForHeight = FALSE;
 	m_bEnablePortal = FALSE;
+#ifdef ENABLE_AREA_OPTIMIZATION
+	m_bAreaChangedThisFrame = false;
+#endif
+
 
 	m_wShadowMapSize = 512;
 	return true;
 }
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+bool CMapOutdoor::ConsumeAreaChangedFlag()
+{
+	const bool bChanged = m_bAreaChangedThisFrame;
+	m_bAreaChangedThisFrame = false;
+	return bChanged;
+}
+#endif
+
 
 bool CMapOutdoor::Destroy()
 {
@@ -941,6 +955,13 @@ bool CMapOutdoor::GetNormal(int ix, int iy, D3DXVECTOR3 * pv3Normal)
 
 float CMapOutdoor::GetTerrainHeight(float fx, float fy)
 {
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	float fHeight;
+	if (GetTerrainHeight(fx, fy, &fHeight))
+		return fHeight;
+
+	return 0.0f;
+#else
 	if (fy < 0)
 		fy = -fy;
 	long lx, ly;
@@ -962,7 +983,46 @@ float CMapOutdoor::GetTerrainHeight(float fx, float fy)
 		return 0.0f;
 
 	return pTerrain->GetHeight(lx, ly);
+#endif
 }
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+bool CMapOutdoor::GetTerrainHeight(float fx, float fy, float * pfHeight)
+{
+	if (!pfHeight)
+		return false;
+
+	if (fy < 0)
+		fy = -fy;
+	long lx, ly;
+	PR_FLOAT_TO_INT(fx, lx);
+	PR_FLOAT_TO_INT(fy, ly);
+
+	if (lx < 0 || ly < 0)
+		return false;
+
+	if (lx >= m_sTerrainCountX * CTerrainImpl::TERRAIN_XSIZE ||
+		ly >= m_sTerrainCountY * CTerrainImpl::TERRAIN_YSIZE)
+		return false;
+
+	WORD usCoordX, usCoordY;
+
+	usCoordX = (WORD) (lx / CTerrainImpl::TERRAIN_XSIZE);
+	usCoordY = (WORD) (ly / CTerrainImpl::TERRAIN_YSIZE);
+
+	BYTE byTerrainNum;
+	if (!GetTerrainNumFromCoord(usCoordX, usCoordY, &byTerrainNum))
+		return false;
+
+	CTerrain * pTerrain;
+
+	if (!GetTerrainPointer(byTerrainNum, &pTerrain))
+		return false;
+
+	*pfHeight = pTerrain->GetHeight(lx, ly);
+	return true;
+}
+#endif
 
 //////////////////////////////////////////////////////////////////////////
 // For Grass
@@ -1068,8 +1128,13 @@ void CMapOutdoor::SaveAlphaFogOperation()
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP,	D3DTOP_MODULATE);
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION);
+#ifdef DIRECTX9
+	STATEMANAGER.SetSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+	STATEMANAGER.SetSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+#else
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+#endif
 
 	STATEMANAGER.SetTransform(D3DTS_TEXTURE1, &m_matAlphaFogTexture);
 	STATEMANAGER.SaveRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
@@ -1407,10 +1472,17 @@ void CMapOutdoor::SpecialEffect_Create(DWORD dwID, float x, float y, float z, co
 	}
 
 	rkEffMgr.RegisterEffect(c_szEffName);
-	DWORD dwEffectID = rkEffMgr.CreateEffect(c_szEffName,
+	int iEffectID = rkEffMgr.CreateEffect(c_szEffName,
 											 D3DXVECTOR3(x, y, z),
-											 D3DXVECTOR3(0.0f, 0.0f, 0.0f));
-	m_kMap_dwID_iEffectID.emplace(dwID, dwEffectID);
+											 D3DXVECTOR3(0.0f, 0.0f, 0.0f),
+											 CEffectManager::EFFECT_PRIORITY_IMPORTANT);
+	if (iEffectID < 0)
+		return;
+
+	if (m_kMap_dwID_iEffectID.end() != itor)
+		itor->second = iEffectID;
+	else
+		m_kMap_dwID_iEffectID.emplace(dwID, iEffectID);
 }
 
 void CMapOutdoor::SpecialEffect_Delete(DWORD dwID)

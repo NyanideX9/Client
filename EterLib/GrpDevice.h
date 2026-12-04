@@ -3,10 +3,12 @@
 #include "GrpBase.h"
 #include "GrpDetector.h"
 #include "StateManager.h"
+#include "../UserInterface/Locale_inc.h"
 
 class CGraphicDevice : public CGraphicBase
 {
 public:
+#ifndef DIRECTX9EX
 	enum EDeviceState
 	{
 		DEVICESTATE_OK,
@@ -14,6 +16,7 @@ public:
 		DEVICESTATE_NEEDS_RESET,
 		DEVICESTATE_NULL
 	};
+#endif
 
 	enum ECreateReturnValues
 	{
@@ -36,9 +39,18 @@ public:
 	void			InitBackBufferCount(UINT uBackBufferCount);
 
 	void			Destroy();
-	int				Create(HWND hWnd, int hres, int vres, bool Windowed = true, int bit = 32, int ReflashRate = 0);
+	int				Create(HWND hWnd, int hres, int vres, bool Windowed = true, int bit = 32, int ReflashRate = 0
+#ifdef ENABLE_ANTIALIASING_8X
+		, int Antialiasing = 0
+#endif
+#if defined(__BL_GPU__)
+, const std::string& gpu = ""
+#endif
+	);
 
+#ifndef DIRECTX9EX
 	EDeviceState	GetDeviceState();
+#endif
 	bool			Reset();
 
 	void			EnableWebBrowserMode(const RECT& c_rcWebPage);
@@ -46,6 +58,9 @@ public:
 	void			MoveWebBrowserRect(const RECT& c_rcWebPage);
 
 	bool			ResizeBackBuffer(UINT uWidth, UINT uHeight);
+#ifdef ENABLE_WINDOW_RESIZE
+	void			SetNewSize(int width, int height);
+#endif
 	void			RegisterWarningString(UINT uiMsg, const char * c_szString);
 
 protected:

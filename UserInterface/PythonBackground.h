@@ -18,6 +18,23 @@ class CInstanceBase;
 class CPythonBackground : public CMapManager, public CSingleton<CPythonBackground>
 {
 public:
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+	enum
+	{
+		SHADOW_TARGET_NONE,
+		SHADOW_TARGET_GROUND,
+		SHADOW_TARGET_GROUND_AND_SOLO,
+		SHADOW_TARGET_ALL
+	};
+
+	enum
+	{
+		SHADOW_QUALITY_BAD,
+		SHADOW_QUALITY_AVERAGE,
+		SHADOW_QUALITY_GOOD
+	};
+#endif
+
 	enum
 	{
 		SHADOW_NONE,
@@ -67,6 +84,13 @@ public:
 	void EnableTerrainOnlyForHeight();
 	bool SetSplatLimit(int iSplatNum);
 	bool SetVisiblePart(int ePart, bool isVisible);
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+	void RefreshShadowQualityLevel();
+	void SetShadowQualityLevel(int iLevel);
+
+	void RefreshShadowTargetLevel();
+	void SetShadowTargetLevel(int iLevel);
+#endif
 	bool SetShadowLevel(int eLevel);
 	void RefreshShadowLevel();
 	void SelectViewDistanceNum(int eNum);
@@ -113,6 +137,9 @@ public:
 
 	void CreateTargetEffect(DWORD dwID, DWORD dwChrVID);
 	void CreateTargetEffect(DWORD dwID, long lx, long ly);
+#ifdef ENABLE_SEARCH_SHOP
+	void CreateTargetEffectShopSearch(DWORD dwID, DWORD dwChrVID);
+#endif
 	void DeleteTargetEffect(DWORD dwID);
 
 	void CreateSpecialEffect(DWORD dwID, float fx, float fy, float fz, const char * c_szFileName);
@@ -127,12 +154,56 @@ public:
 	TMapInfo* GlobalPositionToMapInfo(DWORD dwGlobalX, DWORD dwGlobalY);
 	const char* GetWarpMapName();
 
+#ifdef ENABLE_TEXTURE_CHANGER
+	void SetTextureSetOverride(const char * c_szMapName, const char * c_szTextureSetFile);
+	void ClearTextureSetOverride(const char * c_szMapName);
+	void ClearAllTextureSetOverrides();
+	void ReloadCurrentTextureSet();
+	void ReloadCurrentBaseTextureSet(const char * c_szTextureSetDirectory);
+#endif
+
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+public:
+	bool IsBoomMap(const std::string& sMapName) const;
+	bool IsSnowMap(const std::string& sMapName) const;
+	int GetDayMode() const;
+
+	void SetXMasShowEvent(bool bMode);
+	bool GetXMasShowEvent() const;
+
+	void SetNightModeOption(bool bMode);
+	bool GetNightModeOption() const;
+	
+	void SetSnowModeOption(bool bMode);
+	bool GetSnowModeOption() const;
+
+	void SetSnowTextureModeOption(bool bMode);
+	bool GetSnowTextureModeOption() const;
+
+private:
+	bool m_bXMasShowEvent;
+	bool m_bNightMode;
+	bool m_bSnowMode;
+	bool m_bSnowTextureMode;
+#endif
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+public:
+	void __CreateProperty();
+	bool __IsSame(std::set<int> & rleft, std::set<int> & rright);
+#else
 protected:
 	void __CreateProperty();
 	bool __IsSame(std::set<int> & rleft, std::set<int> & rright);
+#endif
 
 protected:
 	std::string m_strMapName;
+
+#ifdef ENABLE_TEXTURE_CHANGER
+	bool __ApplyTextureSetOverride(const std::string & mapName);
+	std::map<std::string, std::string> m_mapTextureSetOverride;
+#endif
 
 private:
 	CSnowEnvironment m_SnowEnvironment;
@@ -140,6 +211,10 @@ private:
 	int m_iDayMode;
 	int m_iXMasTreeGrade;
 
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+	int m_eShadowQualityLevel;
+	int m_eShadowTargetLevel;
+#endif
 	int m_eShadowLevel;
 	int m_eViewDistanceNum;
 
@@ -155,6 +230,9 @@ private:
 	std::set<int> m_kSet_iShowingPortalID;
 	std::set<std::string> m_kSet_strDungeonMapName;
 	std::map<DWORD, DWORD> m_kMap_dwTargetID_dwChrID;
+#ifdef ENABLE_SEARCH_SHOP
+	std::map<DWORD, DWORD> m_kMap_dwTargetID_dwShopSearchChrID;
+#endif
 
 	struct SReserveTargetEffect
 	{

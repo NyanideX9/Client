@@ -22,6 +22,48 @@
 }
 
 */
+
+#ifdef DYNAMIC_TREE
+ViewState Frustum::ViewVolumeTest(const Vector3d &c_v3Center,const float c_fRadius) const
+{
+	const auto dynamicShadowExtend = 2.0f; // idk i think even 1.5 should do it
+	
+	if (m_bUsingSphere)
+	{
+		D3DXVECTOR3 v(
+				c_v3Center.x-m_v3Center.x,
+				c_v3Center.y-m_v3Center.y,
+				c_v3Center.z-m_v3Center.z);
+
+		if ((c_fRadius * dynamicShadowExtend + m_fRadius) * (c_fRadius * dynamicShadowExtend + m_fRadius) < D3DXVec3LengthSq(&v))
+		{
+			return VS_OUTSIDE;
+		}
+	}
+
+	const int count=6;
+
+	D3DXVECTOR3 center = c_v3Center;
+
+	int i;
+
+	float distance[count];
+	for(i=0;i<count;i++)
+	{
+		distance[i] = D3DXPlaneDotCoord(&m_plane[i],&center);
+		if (distance[i] <= -c_fRadius * dynamicShadowExtend)
+			return VS_OUTSIDE;
+	}
+
+	for(i=0;i<count;i++)
+	{
+		if (distance[i]<=c_fRadius)
+			return VS_PARTIAL;
+	}
+
+	return VS_INSIDE;
+}
+#else
 ViewState Frustum::ViewVolumeTest(const Vector3d &c_v3Center,const float c_fRadius) const
 {
 	if (m_bUsingSphere)
@@ -62,6 +104,9 @@ ViewState Frustum::ViewVolumeTest(const Vector3d &c_v3Center,const float c_fRadi
 
 	return VS_INSIDE;
 }
+#endif
+
+
 
 void Frustum::BuildViewFrustum(D3DXMATRIX & mat)
 {

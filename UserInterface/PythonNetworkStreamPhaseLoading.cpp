@@ -3,10 +3,16 @@
 #include "Packet.h"
 #include "PythonApplication.h"
 #include "NetworkActorManager.h"
+#ifdef TELEMETRIA_TELEPORT
+#include "../EterBase/TeleportTiming.h"
+#endif
 
 #include "AbstractPlayer.h"
 
 #include "../eterPack/EterPackManager.h"
+#ifdef __BL_TELEPORT__
+#include "../eterLib/TextFileLoader.h"
+#endif
 
 void CPythonNetworkStream::EnableChatInsultFilter(bool isEnable)
 {
@@ -49,6 +55,71 @@ bool CPythonNetworkStream::LoadInsultList(const char* c_szInsultListFileName)
 	}
 	return true;
 }
+
+#ifdef __BL_TELEPORT__
+bool CPythonNetworkStream::LoadTeleportList(const char* c_szFileName)
+{
+	if (!m_TeleportVec.empty())
+		return true;
+
+	CTextFileLoader textFileLoader;
+	if (!textFileLoader.Load(c_szFileName))
+		return false;
+
+	for (DWORD i = 0; i < textFileLoader.GetChildNodeCount(); ++i)
+	{
+		if (!textFileLoader.SetChildNode(i))
+			continue;
+
+		TTeleportData teleport(new STeleport);
+		teleport->min_level = 0;
+		teleport->price = 0;
+
+		if (!textFileLoader.GetTokenString("name", &teleport->name))
+		{
+			TraceError("LoadTeleportList: missing name in node %u (%s)", i, c_szFileName);
+			textFileLoader.SetParentNode();
+			return false;
+		}
+
+		if (!textFileLoader.GetTokenString("display_name", &teleport->display_name))
+			teleport->display_name = teleport->name;
+
+		CTokenVector* pDescVector = nullptr;
+		if (textFileLoader.GetTokenVector("desc", &pDescVector) && pDescVector)
+			teleport->desc_vec.assign(pDescVector->begin(), pDescVector->end());
+
+		if (!textFileLoader.GetTokenString("image", &teleport->image))
+		{
+			TraceError("LoadTeleportList: missing image in node %u (%s)", i, c_szFileName);
+			textFileLoader.SetParentNode();
+			return false;
+		}
+
+		if (!textFileLoader.GetTokenString("minimap", &teleport->minimap))
+			teleport->minimap = teleport->image;
+
+		if (!textFileLoader.GetTokenInteger("min_level", &teleport->min_level))
+		{
+			TraceError("LoadTeleportList: missing min_level in node %u (%s)", i, c_szFileName);
+			textFileLoader.SetParentNode();
+			return false;
+		}
+
+		if (!textFileLoader.GetTokenInteger("price", &teleport->price))
+		{
+			TraceError("LoadTeleportList: missing price in node %u (%s)", i, c_szFileName);
+			textFileLoader.SetParentNode();
+			return false;
+		}
+
+		m_TeleportVec.push_back(std::move(teleport));
+		textFileLoader.SetParentNode();
+	}
+
+	return true;
+}
+#endif
 
 bool CPythonNetworkStream::LoadConvertTable(DWORD dwEmpireID, const char* c_szFileName)
 {
@@ -160,6 +231,12 @@ void CPythonNetworkStream::LoadingPhase()
 			return;
 			break;
 
+#ifdef ENABLE_STATYSTYKI
+		case HEADER_GC_SPECIAL_FLAG:
+			RecvSpecialFlagPacket();
+			return;
+#endif
+
 		default:
 			GamePhase();
 			return;
@@ -171,6 +248,10 @@ void CPythonNetworkStream::LoadingPhase()
 
 void CPythonNetworkStream::SetLoadingPhase()
 {
+	#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("phase_loading");
+	#endif
+
 	if ("Loading"!=m_strPhase)
 		m_phaseLeaveFunc.Run();
 
@@ -210,9 +291,21 @@ bool CPythonNetworkStream::RecvMainCharacter()
 	rkPlayer.SetName(MainChrPacket.szName);
 	rkPlayer.SetMainCharacterIndex(GetMainActorVID());
 
-	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", MainChrPacket.lX, MainChrPacket.lY));
+#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("mainchr");
+#endif
 
+#ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", MainChrPacket.lX, MainChrPacket.lY));
+#endif
 	//Tracef(" >> RecvMainCharacter\n");
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+	CPythonBackground::Instance().SetViewDistanceSet(0, 25600.0f);
+	CPythonBackground::Instance().SelectViewDistanceNum(0);
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", MainChrPacket.lX, MainChrPacket.lY));
+#endif
 
 	SendClientVersionPacket();
 	return true;
@@ -236,9 +329,21 @@ bool CPythonNetworkStream::RecvMainCharacter2_EMPIRE()
 	rkPlayer.SetName(mainChrPacket.szName);
 	rkPlayer.SetMainCharacterIndex(GetMainActorVID());
 
-	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("mainchr");
+#endif
 
+#ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", MainChrPacket.lX, MainChrPacket.lY));
+#endif
 	//Tracef(" >> RecvMainCharacterNew : %d\n", m_dwMainActorEmpire);
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+	CPythonBackground::Instance().SetViewDistanceSet(0, 25600.0f);
+	CPythonBackground::Instance().SelectViewDistanceNum(0);
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+#endif
 
 	SendClientVersionPacket();
 	return true;
@@ -261,11 +366,24 @@ bool CPythonNetworkStream::RecvMainCharacter3_BGM()
 	rkPlayer.SetName(mainChrPacket.szUserName);
 	rkPlayer.SetMainCharacterIndex(GetMainActorVID());
 
+#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("mainchr");
+#endif
+
 	__SetFieldMusicFileName(mainChrPacket.szBGMName);
 
+#ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
-
+#endif
 	//Tracef(" >> RecvMainCharacterNew : %d\n", m_dwMainActorEmpire);
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+	CPythonBackground::Instance().SetViewDistanceSet(0, 25600.0f);
+	CPythonBackground::Instance().SelectViewDistanceNum(0);
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+#endif
+
 
 	SendClientVersionPacket();
 	return true;
@@ -288,11 +406,23 @@ bool CPythonNetworkStream::RecvMainCharacter4_BGM_VOL()
 	rkPlayer.SetName(mainChrPacket.szUserName);
 	rkPlayer.SetMainCharacterIndex(GetMainActorVID());
 
+#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("mainchr");
+#endif
+
 	__SetFieldMusicFileInfo(mainChrPacket.szBGMName, mainChrPacket.fBGMVol);
 
+#ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
-
+#endif
 	//Tracef(" >> RecvMainCharacterNew : %d\n", m_dwMainActorEmpire);
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+	CPythonBackground::Instance().SetViewDistanceSet(0, 25600.0f);
+	CPythonBackground::Instance().SelectViewDistanceNum(0);
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+#endif
 
 	SendClientVersionPacket();
 	return true;
@@ -330,8 +460,37 @@ bool CPythonNetworkStream::__RecvPlayerPoints()
 	if (!Recv(sizeof(TPacketGCPoints), &PointsPacket))
 		return false;
 
-	for (DWORD i = 0; i < POINT_MAX_NUM; ++i)
-		CPythonPlayer::Instance().SetStatus(i, PointsPacket.points[i]);
+for (DWORD i = 0; i < POINT_MAX_NUM; ++i)
+{
+	CPythonPlayer::Instance().SetStatus(i, PointsPacket.points[i]);
+
+#ifdef natek_fix20
+	switch (i)
+	{
+		case POINT_LEVEL:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].byLevel = PointsPacket.points[i];
+			break;
+
+		case POINT_ST:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].byST = PointsPacket.points[i];
+			break;
+
+		case POINT_HT:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].byHT = PointsPacket.points[i];
+			break;
+
+		case POINT_DX:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].byDX = PointsPacket.points[i];
+			break;
+
+		case POINT_IQ:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].byIQ = PointsPacket.points[i];
+			break;
+	}
+#endif
+}
+
+
 
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "RefreshStatus", Py_BuildValue("()"));
 	return true;
@@ -344,6 +503,10 @@ void CPythonNetworkStream::StartGame()
 
 bool CPythonNetworkStream::SendEnterGame()
 {
+	#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("entergame");
+	#endif
+
 	TPacketCGEnterFrontGame EnterFrontGamePacket;
 
 	EnterFrontGamePacket.header = HEADER_CG_ENTERGAME;
@@ -357,7 +520,22 @@ bool CPythonNetworkStream::SendEnterGame()
 	if (!SendSequence())
 		return false;
 
+#if defined(BL_SORT_LASTPLAYTIME)
+	m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].dwLastPlayTime = static_cast<DWORD>(time(0));
+#endif
+
 	__SendInternalBuffer();
 	return true;
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+void CPythonNetworkStream::SendPythonData(PyObject* obj, const char* funcname)
+{
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOGIN], funcname, Py_BuildValue("(O)", obj));
+}
+
+void CPythonNetworkStream::SetClientLoaded()
+{
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOGIN], "GameLoaded", Py_BuildValue("()"));
+}
+#endif

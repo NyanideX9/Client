@@ -4,6 +4,8 @@
 #include "InstanceBase.h"
 #include "../gamelib/RaceManager.h"
 
+
+
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
@@ -405,7 +407,7 @@ PyObject * chrmgrRegisterCacheMotionData(PyObject* poSelf, PyObject* poArgs)
 	CGraphicThing* pkMotionThing=pRaceData->RegisterMotionData(iMode, iMotion, c_szFullFileName, iWeight);
 
 	if (pkMotionThing)
-		CResourceManager::Instance().LoadStaticCache(pkMotionThing->GetFileName());
+		CResourceManager::Instance().PreloadResource(pkMotionThing->GetFileName());
 
 	return Py_BuildNone();
 }
@@ -433,8 +435,13 @@ PyObject * chrmgrRegisterMotionData(PyObject* poSelf, PyObject* poArgs)
 		return Py_BuildException("RaceData has not selected!");
 
 	const char * c_szFullFileName = CRaceManager::Instance().GetFullPathFileName(szFileName);
+#ifdef LOADING_PERFORMANCE_IMPROVEMENTS
+	CGraphicThing* pkMotionThing = pRaceData->RegisterMotionData(iMode, iMotion, c_szFullFileName, iWeight);
+	if (pkMotionThing)
+		CResourceManager::Instance().LoadStaticCache(pkMotionThing->GetFileName());
+#else
 	pRaceData->RegisterMotionData(iMode, iMotion, c_szFullFileName, iWeight);
-
+#endif
 	return Py_BuildNone();
 }
 
@@ -748,6 +755,91 @@ PyObject * chrmgrSetRaceHeight(PyObject* poSelf, PyObject* poArgs)
 }
 #endif
 
+///////////////////////////////////////////////////////////////////////////////////////////////////
+// OPTIMIZATION SYSTEMS
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+#ifdef ENABLE_FRUSTUM_CULLING
+PyObject* chrmgrGetCulledCount(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("i", CPythonCharacterManager::GetCulledCount());
+}
+
+PyObject* chrmgrGetRenderedCount(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("i", CPythonCharacterManager::GetRenderedCount());
+}
+
+PyObject* chrmgrGetTotalCount(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("i", CPythonCharacterManager::GetTotalCount());
+}
+#endif
+
+PyObject* chrmgrGetFrustumCullingStats(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("ii",
+		CPythonCharacterManager::GetRenderedCount(),
+		CPythonCharacterManager::GetCulledCount());
+}
+
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+PyObject* chrmgrSetCharacterRenderLimit(PyObject* poSelf, PyObject* poArgs)
+{
+	int iLimit;
+	if (!PyTuple_GetInteger(poArgs, 0, &iLimit))
+		return Py_BadArgument();
+
+	CPythonCharacterManager::SetRenderLimit(iLimit);
+	return Py_BuildNone();
+}
+
+PyObject* chrmgrGetCharacterRenderLimit(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("i", CPythonCharacterManager::GetRenderLimit());
+}
+
+PyObject* chrmgrGetCharacterRenderCount(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("ii",
+		CPythonCharacterManager::GetRenderedCount(),
+		CPythonCharacterManager::GetSkippedByLimit());
+}
+#endif
+
+#ifdef ENABLE_EFFECT_LIMIT
+#include "../EffectLib/EffectManager.h"
+PyObject* chrmgrSetEffectInstanceLimit(PyObject* poSelf, PyObject* poArgs)
+{
+	int iLimit;
+	if (!PyTuple_GetInteger(poArgs, 0, &iLimit))
+		return Py_BadArgument();
+
+	CEffectManager::SetEffectLimit(iLimit);
+	return Py_BuildNone();
+}
+
+PyObject* chrmgrGetEffectInstanceCount(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("ii",
+		CEffectManager::GetActiveEffectCount(),
+		CEffectManager::GetEffectLimit());
+}
+#endif
+
+#ifdef ENABLE_RENDER_MODE_GROUPING
+PyObject* chrmgrGetRenderModeStats(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("iiii",
+		CPythonCharacterManager::GetRenderModeNormalCount(),
+		CPythonCharacterManager::GetRenderModeBlendCount(),
+		CPythonCharacterManager::GetRenderModeAddCount(),
+		CPythonCharacterManager::GetRenderModeModulateCount());
+}
+#endif
+
+
+
 void initchrmgr()
 {
 	static PyMethodDef s_methods[] =
@@ -800,6 +892,30 @@ void initchrmgr()
 		{ "SetRaceHeight",				chrmgrSetRaceHeight,					METH_VARARGS },
 #endif
 
+#ifdef ENABLE_FRUSTUM_CULLING
+		{ "GetCulledCount",				chrmgrGetCulledCount,					METH_VARARGS },
+		{ "GetRenderedCount",			chrmgrGetRenderedCount,					METH_VARARGS },
+		{ "GetTotalCount",				chrmgrGetTotalCount,					METH_VARARGS },
+#endif
+		{ "GetFrustumCullingStats",		chrmgrGetFrustumCullingStats,			METH_VARARGS },
+
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+		{ "SetCharacterRenderLimit",	chrmgrSetCharacterRenderLimit,			METH_VARARGS },
+		{ "GetCharacterRenderLimit",	chrmgrGetCharacterRenderLimit,			METH_VARARGS },
+		{ "GetCharacterRenderCount",	chrmgrGetCharacterRenderCount,			METH_VARARGS },
+#endif
+
+#ifdef ENABLE_EFFECT_LIMIT
+		{ "SetEffectInstanceLimit",		chrmgrSetEffectInstanceLimit,			METH_VARARGS },
+		{ "GetEffectInstanceCount",		chrmgrGetEffectInstanceCount,			METH_VARARGS },
+#endif
+
+#ifdef ENABLE_RENDER_MODE_GROUPING
+		{ "GetRenderModeStats",			chrmgrGetRenderModeStats,				METH_VARARGS },
+#endif
+
+
+
 		{ NULL,							NULL,									NULL },
 	};
 
@@ -818,6 +934,10 @@ void initchrmgr()
 	PyModule_AddIntConstant(poModule, "NAMECOLOR_WARP", CInstanceBase::NAMECOLOR_WARP);
 	PyModule_AddIntConstant(poModule, "NAMECOLOR_WAYPOINT", CInstanceBase::NAMECOLOR_WAYPOINT);
 	PyModule_AddIntConstant(poModule, "NAMECOLOR_EXTRA", CInstanceBase::NAMECOLOR_EXTRA);
+
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+	PyModule_AddIntConstant(poModule, "NAMECOLOR_OFFLINE_SHOP", CInstanceBase::NAMECOLOR_OFFLINE_SHOP);
+#endif
 
 	PyModule_AddIntConstant(poModule, "EFFECT_SPAWN_DISAPPEAR",		CInstanceBase::EFFECT_SPAWN_DISAPPEAR);
 	PyModule_AddIntConstant(poModule, "EFFECT_SPAWN_APPEAR",		CInstanceBase::EFFECT_SPAWN_APPEAR);

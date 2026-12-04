@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterLib/StateManager.h"
 #include "../eterLib/GrpSubImage.h"
 #include "../eterlib/Camera.h"
@@ -8,10 +11,44 @@
 #include "PythonBackground.h"
 #include "PythonCharacterManager.h"
 #include "PythonGuild.h"
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+#include "NetworkActorManager.h"
+#endif
 
 #include "AbstractPlayer.h"
 
 #include "../eterPythonLib/PythonWindowManager.h"
+
+#if defined(ENABLE_FOV_OPTION)
+#	include "PythonApplication.h"
+#endif
+
+#if defined(__BL_MINIMAP_SMOOTH_ZOOM__)
+constexpr DWORD g_dwMinimapSmoothZoomMSec = 500; // Upper = Slower
+
+static float __EaseOutQuad(float t)
+{
+	return 1 - (1 - t) * (1 - t);
+}
+
+void CPythonMiniMap::__StartZoomProcess(float fTargetScale)
+{
+	m_fTargetBeginScale = m_fScale;
+	m_fTargetEndScale = fTargetScale;
+	
+#ifdef ENABLE_STEPTIMER_FPS
+	m_dwZoomBeginTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
+	m_dwZoomBeginTime = CTimer::Instance().GetCurrentMillisecond();
+#endif
+	m_dwZoomEndTime = m_dwZoomBeginTime + g_dwMinimapSmoothZoomMSec;
+}
+
+bool CPythonMiniMap::__IsZoomProcess() const
+{
+	return m_fTargetEndScale != m_fScale;
+}
+#endif
 
 void CPythonMiniMap::AddObserver(DWORD dwVID, float fSrcX, float fSrcY)
 {
@@ -91,6 +128,26 @@ void CPythonMiniMap::Update(float fCenterX, float fCenterY)
 	if (!rkBG.IsMapOutdoor())
 		return;
 
+#if defined(__BL_MINIMAP_SMOOTH_ZOOM__)
+	if (__IsZoomProcess())
+	{
+#ifdef ENABLE_STEPTIMER_FPS
+		const DWORD dwCurMSec = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
+		const DWORD dwCurMSec = CTimer::Instance().GetCurrentMillisecond();
+#endif
+		if (dwCurMSec <= m_dwZoomEndTime)
+		{
+			const float fRatio = static_cast<float>(dwCurMSec - m_dwZoomBeginTime) / g_dwMinimapSmoothZoomMSec;
+			SetScale(GetLinearInterpolation(m_fTargetBeginScale, m_fTargetEndScale, __EaseOutQuad(fRatio)));
+		}
+		else
+		{
+			SetScale(m_fTargetEndScale);
+		}
+	}
+#endif
+
 	if (m_fCenterX != fCenterX || m_fCenterY != fCenterY )
 		SetCenterPosition(fCenterX, fCenterY);
 
@@ -99,6 +156,9 @@ void CPythonMiniMap::Update(float fCenterX, float fCenterY)
 	m_NPCPositionVector.clear();
 	m_MonsterPositionVector.clear();
 	m_WarpPositionVector.clear();
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+	m_OfflineShopPositionVector.clear();
+#endif
 
 	float fooCellScale = 1.0f / ((float) CTerrainImpl::CELLSCALE);
 
@@ -144,7 +204,14 @@ void CPythonMiniMap::Update(float fCenterX, float fCenterY)
 			aMarkPosition.m_fX = ( m_fWidth - (float)m_WhiteMark.GetWidth() ) / 2.0f + fDistanceFromCenterX + m_fScreenX;
 			aMarkPosition.m_fY = ( m_fHeight - (float)m_WhiteMark.GetHeight() ) / 2.0f + fDistanceFromCenterY + m_fScreenY;
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+			if (CNetworkActorManager::IsOfflineShopRace(pkInstEach->GetRace()))
+				m_OfflineShopPositionVector.push_back(aMarkPosition);
+			else
+				m_NPCPositionVector.push_back(aMarkPosition);
+#else
 			m_NPCPositionVector.push_back(aMarkPosition);
+#endif
 		}
 		else if (pkInstEach->IsEnemy())
 		{
@@ -262,17 +329,29 @@ void CPythonMiniMap::Render(float fScreenX, float fScreenY)
 		__SetPosition();
 	}
 
+#ifdef DIRECTX9
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+#else
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+#endif
 
 	STATEMANAGER.SaveTextureStageState(1, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION);
 	STATEMANAGER.SaveTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
+#ifdef DIRECTX9
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+#else
 	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+#endif
 
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
@@ -293,7 +372,11 @@ void CPythonMiniMap::Render(float fScreenX, float fScreenY)
 	STATEMANAGER.SetTexture(1, m_MiniMapFilterGraphicImageInstance.GetTexturePointer()->GetD3DTexture());
 	STATEMANAGER.SetTransform(D3DTS_TEXTURE1, &m_matMiniMapCover);
 
+#ifdef DIRECTX9
+	STATEMANAGER.SetFVF(D3DFVF_XYZ | D3DFVF_TEX1);
+#else
 	STATEMANAGER.SetVertexShader(D3DFVF_XYZ | D3DFVF_TEX1);
+#endif
 	STATEMANAGER.SetStreamSource(0, m_VertexBuffer.GetD3DVertexBuffer(), 20);
 	STATEMANAGER.SetIndices(m_IndexBuffer.GetD3DIndexBuffer(), 0);
 	STATEMANAGER.SetTransform(D3DTS_WORLD, &m_matWorld);
@@ -331,12 +414,22 @@ void CPythonMiniMap::Render(float fScreenX, float fScreenY)
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLORARG2);
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLOROP);
 
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_ADDRESSU);
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_ADDRESSV);
+#else
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_ADDRESSU);
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_ADDRESSV);
+#endif
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXCOORDINDEX);
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS);
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_ADDRESSU);
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_ADDRESSV);
+#else
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ADDRESSU);
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ADDRESSV);
+#endif
 
 	SetDiffuseOperation();
 	STATEMANAGER.SetTransform(D3DTS_WORLD, &m_matIdentity);
@@ -378,7 +471,12 @@ void CPythonMiniMap::Render(float fScreenX, float fScreenY)
 		// Party PC
 		if (!m_PartyPCPositionVector.empty())
 		{
+#ifdef ENABLE_STEPTIMER_FPS
+			const float now = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+			float v = (1.0f+sinf(now*6.0f))/5.0f+0.6f;
+#else
 			float v = (1+sinf(CTimer::Instance().GetCurrentSecond()*6))/5+0.6;
+#endif
 			D3DXCOLOR c(CInstanceBase::GetIndexedNameColor(CInstanceBase::NAMECOLOR_PARTY));//(m_MarkTypeToColorMap[TYPE_PARTY]);
 			D3DXCOLOR d(v,v,v,1);
 			D3DXColorModulate(&c,&c,&d);
@@ -416,6 +514,18 @@ void CPythonMiniMap::Render(float fScreenX, float fScreenY)
 		++aIterator;
 	}
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+	STATEMANAGER.SetRenderState(D3DRS_TEXTUREFACTOR, CInstanceBase::GetIndexedNameColor(CInstanceBase::NAMECOLOR_OFFLINE_SHOP));
+	aIterator = m_OfflineShopPositionVector.begin();
+	while (aIterator != m_OfflineShopPositionVector.end())
+	{
+		TMarkPosition & rPosition = *aIterator;
+		m_WhiteMark.SetPosition(rPosition.m_fX, rPosition.m_fY);
+		m_WhiteMark.Render();
+		++aIterator;
+	}
+#endif
+
 	STATEMANAGER.RestoreRenderState(D3DRS_TEXTUREFACTOR);
 
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_ALPHAARG2);
@@ -425,12 +535,21 @@ void CPythonMiniMap::Render(float fScreenX, float fScreenY)
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLORARG2);
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLOROP);
 
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_MIPFILTER);
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_MINFILTER);
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_MAGFILTER);
+
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+#else
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_MIPFILTER);
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_MINFILTER);
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_MAGFILTER);
 
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+#endif
 
 	CInstanceBase * pkInst = CPythonCharacterManager::Instance().GetMainInstancePtr();
 
@@ -469,11 +588,49 @@ void CPythonMiniMap::Render(float fScreenX, float fScreenY)
 
 	if (pkCmrCur)
 	{
+#if defined(ENABLE_FOV_OPTION)
+		// NOTE : Generic MiniMap camera texture rendering block with FoV. - [Distraught]
+
+		const float fFOV = CPythonSystem::instance().GetFOV();
+
+		const float fAlpha = 0.3f; // how dark you want unseen areas to be
+		const float fRadius = 128.0f / 2.0f; // your minimap size / 2.0f
+		const float fOffset = 10.0f; // offset for putting the edge of the triangle behind the character
+
+		const float fDir = pkCmrCur->GetRoll() - 270.0f;
+		const float fX = (m_fScreenX + m_fWidth / 2.0f);
+		const float fY = (m_fScreenY + m_fHeight / 2.0f);
+
+		STATEMANAGER.SaveRenderState(D3DRS_TEXTUREFACTOR, D3DXCOLOR(1.0f, 1.0f, 1.0f, fAlpha));
+		STATEMANAGER.SaveTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+		STATEMANAGER.SaveTextureStageState(0, D3DTSS_COLORARG2, D3DTA_TFACTOR);
+		STATEMANAGER.SaveTextureStageState(0, D3DTSS_COLOROP, D3DTOP_ADD);
+
+		CScreen screen;
+		screen.SetDiffuseColor(D3DXCOLOR(0.0f, 0.0f, 0.0f, fAlpha));
+		screen.RenderMiniMapFilter(fX, fY, 0,
+			fRadius,
+			(360.0f - fFOV) / 4.0f,
+			360.0f - fFOV,
+			fDir,
+			D3DXVECTOR3(cosf(D3DX_PI / 180.0f * fDir) * fOffset, sinf(D3DX_PI / 180.0f * fDir) * fOffset, 0.0f));
+
+		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLORARG1);
+		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLORARG2);
+		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLOROP);
+		STATEMANAGER.RestoreRenderState(D3DRS_TEXTUREFACTOR);
+#else
 		m_MiniMapCameraraphicImageInstance.SetRotation(pkCmrCur->GetRoll());
 		m_MiniMapCameraraphicImageInstance.Render();
+#endif
 	}
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_MINFILTER);
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_MAGFILTER);
+#else
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_MINFILTER);
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_MAGFILTER);
+#endif
 }
 
 void CPythonMiniMap::SetScale(float fScale)
@@ -486,7 +643,17 @@ void CPythonMiniMap::SetScale(float fScale)
 
 	__SetPosition();
 }
+#if defined(__BL_MINIMAP_SMOOTH_ZOOM__)
+void CPythonMiniMap::ScaleUp()
+{
+	__StartZoomProcess(fMIN(m_fTargetEndScale * 2.0f, 4.0f));
+}
 
+void CPythonMiniMap::ScaleDown()
+{
+	__StartZoomProcess(fMAX(m_fTargetEndScale * 0.5f, 0.5f));
+}
+#else
 void CPythonMiniMap::ScaleUp()
 {
 	m_fScale *= 2.0f;
@@ -502,6 +669,8 @@ void CPythonMiniMap::ScaleDown()
 		m_fScale = 0.5f;
 	__SetPosition();
 }
+#endif
+
 
 void CPythonMiniMap::SetMiniMapSize(float fWidth, float fHeight)
 {
@@ -574,7 +743,11 @@ bool CPythonMiniMap::Create()
 	LPMINIMAPVERTEX		lpOrigMiniMapVertex;
 #pragma pack(pop)
 
-	if (!m_VertexBuffer.Create(36, D3DFVF_XYZ | D3DFVF_TEX1, D3DUSAGE_WRITEONLY, D3DPOOL_MANAGED) )
+#ifdef DIRECTX9EX
+	if (!m_VertexBuffer.Create(36, D3DFVF_XYZ | D3DFVF_TEX1, D3DUSAGE_DYNAMIC, D3DPOOL_DEFAULT) )
+#else
+	if (!m_VertexBuffer.Create(36, D3DFVF_XYZ | D3DFVF_TEX1, D3DUSAGE_WRITEONLY, D3DPOOL_MANAGED))
+#endif
 	{
 		return false;
 	}
@@ -827,6 +1000,11 @@ void CPythonMiniMap::__LoadAtlasMarkInfo()
 
 	const std::string strType[TYPE_COUNT] = { "OPC", "OPCPVP", "OPCPVPSELF", "NPC", "MONSTER", "WARP", "WAYPOINT" };
 
+#ifdef WJ_ENABLE_ATLAS_MARK_INFO_SHORT_LINE_FIX
+    DWORD dwSkippedLineCount = 0;
+    std::string strFirstSkippedLine;
+#endif
+
 	for (DWORD i = 0; i < stTokenVectorMap.size(); ++i)
 	{
 		char szMarkInfoName[32+1];
@@ -836,6 +1014,28 @@ void CPythonMiniMap::__LoadAtlasMarkInfo()
 			continue;
 
 		const CTokenVector & rVector = stTokenVectorMap[szMarkInfoName];
+#ifdef WJ_ENABLE_ATLAS_MARK_INFO_SHORT_LINE_FIX
+		BYTE byLineType = TYPE_COUNT;
+		if (rVector.size() >= 4)
+		{
+			for (int iType = 0; iType < TYPE_COUNT; ++iType)
+			{
+				if (0 == rVector[0].compare(strType[iType]))
+					byLineType = (BYTE)iType;
+			}
+		}
+
+		if (TYPE_COUNT == byLineType)
+		{
+			if (0 == dwSkippedLineCount++)
+			{
+				strFirstSkippedLine = szMarkInfoName;
+				for (DWORD j = 0; j < rVector.size(); ++j)
+					strFirstSkippedLine += " " + rVector[j];
+			}
+			continue;
+		}
+#endif
 
 		TAtlasMarkInfo aAtlasMarkInfo;
 #ifdef ENABLE_NEW_ATLAS_MARK_INFO
@@ -882,6 +1082,12 @@ void CPythonMiniMap::__LoadAtlasMarkInfo()
 				break;
 		}
 	}
+
+#ifdef WJ_ENABLE_ATLAS_MARK_INFO_SHORT_LINE_FIX
+    if (dwSkippedLineCount)
+        TraceError("CPythonMiniMap::__LoadAtlasMarkInfo %s: %u line(s) not in <num> <type> <x> <y> <name> format, skipped (first: %s)", szAtlasMarkInfoFileName, dwSkippedLineCount, strFirstSkippedLine.c_str());
+#endif
+
 }
 
 bool CPythonMiniMap::LoadAtlas()
@@ -987,8 +1193,14 @@ void CPythonMiniMap::RenderAtlas(float fScreenX, float fScreenY)
 	}
 
 	STATEMANAGER.SetTransform(D3DTS_WORLD, &m_matWorldAtlas);
+
+#ifdef DIRECTX9
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+#else
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
+#endif
 	m_AtlasImageInstance.Render();
 
 	STATEMANAGER.SaveRenderState(D3DRS_TEXTUREFACTOR, 0xFFFFFFFF);
@@ -1016,8 +1228,14 @@ void CPythonMiniMap::RenderAtlas(float fScreenX, float fScreenY)
 		++m_AtlasMarkInfoVectorIterator;
 	}
 
-	STATEMANAGER.SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
-	STATEMANAGER.SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+#ifdef DIRECTX9
+	STATEMANAGER.SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	STATEMANAGER.SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+#else
+	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+#endif
+
 	STATEMANAGER.SetRenderState(D3DRS_TEXTUREFACTOR, CInstanceBase::GetIndexedNameColor(CInstanceBase::NAMECOLOR_WAYPOINT));
 	m_AtlasMarkInfoVectorIterator = m_AtlasWayPointInfoVector.begin();
 	for (; m_AtlasMarkInfoVectorIterator != m_AtlasWayPointInfoVector.end(); ++m_AtlasMarkInfoVectorIterator)
@@ -1048,8 +1266,13 @@ void CPythonMiniMap::RenderAtlas(float fScreenX, float fScreenY)
 	if ((ELTimer_GetMSec() / 500) % 2)
 		m_AtlasPlayerMark.Render();
 
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_MINFILTER);
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_MAGFILTER);
+#else
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_MINFILTER);
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_MAGFILTER);
+#endif
 	STATEMANAGER.SetTransform(D3DTS_WORLD, &m_matIdentity);
 
 	{
@@ -1447,6 +1670,11 @@ void CPythonMiniMap::__Initialize()
 	SetMiniMapSize(128.0f, 128.0f);
 
 	m_fScale = 2.0f;
+
+#if defined(__BL_MINIMAP_SMOOTH_ZOOM__)
+	m_fTargetBeginScale = m_fTargetEndScale = m_fScale;
+	m_dwZoomBeginTime = m_dwZoomEndTime = 0;
+#endif
 
 	m_fCenterX = m_fWidth * 0.5f;
 	m_fCenterY = m_fHeight * 0.5f;

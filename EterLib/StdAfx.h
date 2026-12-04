@@ -21,8 +21,13 @@
 #pragma warning(disable:4201 4512 4238 4239)
 #endif
 
+#ifdef DIRECTX9
+#include <MicrosoftDirectX/d3d9.h>
+#include <MicrosoftDirectX/d3dx9.h>
+#else
 #include <d3d8.h>
 #include <d3dx8.h>
+#endif
 
 #define DIRECTINPUT_VERSION 0x0800
 
@@ -39,8 +44,13 @@
 #include <malloc.h>
 
 #pragma comment(lib, "winmm.lib")
+#ifdef DIRECTX9
+#pragma comment(lib, "d3d9.lib")
+#pragma comment(lib, "d3dx9.lib")
+#else
 #pragma comment(lib, "d3d8.lib")
 #pragma comment(lib, "d3dx8.lib")
+#endif
 
 #include "../eterBase/StdAfx.h"
 #include "../eterBase/Debug.h"

@@ -4,6 +4,52 @@
 #include "../eterlib/StateManager.h"
 #include "../gamelib/MapOutDoor.h"
 
+#ifdef ENABLE_TEXTURE_CHANGER
+PyObject * backgroundSetTextureSetOverride(PyObject * poSelf, PyObject * poArgs)
+{
+	char * szMapName;
+	char * szTextureSetFile;
+
+	if (!PyTuple_GetString(poArgs, 0, &szMapName) || !PyTuple_GetString(poArgs, 1, &szTextureSetFile))
+		return Py_BadArgument();
+
+	CPythonBackground::Instance().SetTextureSetOverride(szMapName, szTextureSetFile);
+	return Py_BuildNone();
+}
+
+PyObject * backgroundClearTextureSetOverride(PyObject * poSelf, PyObject * poArgs)
+{
+	char * szMapName;
+	if (!PyTuple_GetString(poArgs, 0, &szMapName))
+		return Py_BadArgument();
+
+	CPythonBackground::Instance().ClearTextureSetOverride(szMapName);
+	return Py_BuildNone();
+}
+
+PyObject * backgroundClearAllTextureSetOverrides(PyObject * poSelf, PyObject * poArgs)
+{
+	CPythonBackground::Instance().ClearAllTextureSetOverrides();
+	return Py_BuildNone();
+}
+
+PyObject * backgroundReloadCurrentTextureSet(PyObject * poSelf, PyObject * poArgs)
+{
+	CPythonBackground::Instance().ReloadCurrentTextureSet();
+	return Py_BuildNone();
+}
+
+PyObject * backgroundReloadCurrentBaseTextureSet(PyObject * poSelf, PyObject * poArgs)
+{
+	char * szTextureSetDirectory;
+	if (!PyTuple_GetString(poArgs, 0, &szTextureSetDirectory))
+		return Py_BadArgument();
+
+	CPythonBackground::Instance().ReloadCurrentBaseTextureSet(szTextureSetDirectory);
+	return Py_BuildNone();
+}
+#endif
+
 PyObject * backgroundIsSoftwareTiling(PyObject * poSelf, PyObject * poArgs)
 {
 	CPythonBackground& rkBG=CPythonBackground::Instance();
@@ -33,10 +79,29 @@ PyObject * backgroundEnableSnow(PyObject * poSelf, PyObject * poArgs)
 		return Py_BadArgument();
 
 	CPythonBackground& rkBG=CPythonBackground::Instance();
+
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+	rkBG.SetXMasShowEvent(nIsEnable);
+
+	if (nIsEnable && rkBG.IsSnowMap(rkBG.GetWarpMapName()))
+	{
+		if (rkBG.GetSnowModeOption())
+			rkBG.EnableSnowEnvironment();
+		if (rkBG.GetSnowTextureModeOption())
+			rkBG.SetSnowTexture(true);
+	}
+	else
+	{
+		rkBG.DisableSnowEnvironment();
+		rkBG.SetSnowTexture(false);
+	}
+#else
 	if (nIsEnable)
 		rkBG.EnableSnowEnvironment();
 	else
 		rkBG.DisableSnowEnvironment();
+#endif
+
 
 	return Py_BuildNone();
 }
@@ -85,6 +150,9 @@ PyObject * backgroundRegisterEnvironmentData(PyObject * poSelf, PyObject * poArg
 	if (!PyTuple_GetInteger(poArgs, 0, &iIndex))
 		return Py_BadArgument();
 
+	if (iIndex < 0)
+		return Py_BuildValue("i", 0);
+
 	char * pszEnvironmentFileName;
 	if (!PyTuple_GetString(poArgs, 1, &pszEnvironmentFileName))
 		return Py_BadArgument();
@@ -95,9 +163,10 @@ PyObject * backgroundRegisterEnvironmentData(PyObject * poSelf, PyObject * poArg
 		TraceError("background.RegisterEnvironmentData(iIndex=%d, szEnvironmentFileName=%s)", iIndex, pszEnvironmentFileName);
 
 		// TODO:
+		return Py_BuildValue("i", 0);
 	}
 
-	return Py_BuildNone();
+	return Py_BuildValue("i", 1);
 }
 
 PyObject * backgroundSetEnvironmentData(PyObject * poSelf, PyObject * poArgs)
@@ -106,11 +175,24 @@ PyObject * backgroundSetEnvironmentData(PyObject * poSelf, PyObject * poArgs)
 	if (!PyTuple_GetInteger(poArgs, 0, &iIndex))
 		return Py_BadArgument();
 
+	if (iIndex < 0)
+		return Py_BuildNone();
+
 	const TEnvironmentData * c_pEnvironmenData;
 
 	CPythonBackground& rkBG=CPythonBackground::Instance();
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+	if (iIndex == CPythonBackground::DAY_MODE_DARK)
+		rkBG.ChangeToNight();
+	else
+		rkBG.ChangeToDay();
+
+	if (rkBG.GetEnvironmentData(iIndex, &c_pEnvironmenData) && (iIndex != CPythonBackground::DAY_MODE_DARK || (rkBG.GetNightModeOption() && rkBG.IsBoomMap(rkBG.GetWarpMapName()))))
+		rkBG.ResetEnvironmentDataPtr(c_pEnvironmenData);
+#else
 	if (rkBG.GetEnvironmentData(iIndex, &c_pEnvironmenData))
 		rkBG.ResetEnvironmentDataPtr(c_pEnvironmenData);
+#endif
 
 	return Py_BuildNone();
 }
@@ -306,6 +388,7 @@ PyObject * backgroundGetRenderShadowTime(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildValue("i", rkBG.GetRenderShadowTime());
 }
 
+#ifndef DYNAMIC_TREE
 PyObject * backgroundGetShadowMapcolor(PyObject * poSelf, PyObject * poArgs)
 {
 	float fx;
@@ -319,6 +402,30 @@ PyObject * backgroundGetShadowMapcolor(PyObject * poSelf, PyObject * poArgs)
 	DWORD dwColor = CPythonBackground::Instance().GetShadowMapColor(fx, fy);
 	return Py_BuildValue("i", dwColor);
 }
+#endif
+
+
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+PyObject * backgroundSetShadowTargetLevel(PyObject * poSelf, PyObject * poArgs)
+{
+	int iLevel;
+	if (!PyTuple_GetInteger(poArgs, 0, &iLevel))
+		return Py_BadArgument();
+
+	CPythonBackground::Instance().SetShadowTargetLevel(iLevel);
+	return Py_BuildNone();
+}
+
+PyObject * backgroundSetShadowQualityLevel(PyObject * poSelf, PyObject * poArgs)
+{
+	int iLevel;
+	if (!PyTuple_GetInteger(poArgs, 0, &iLevel))
+		return Py_BadArgument();
+
+	CPythonBackground::Instance().SetShadowQualityLevel(iLevel);
+	return Py_BuildNone();
+}
+#endif
 
 PyObject * backgroundSetShadowLevel(PyObject * poSelf, PyObject * poArgs)
 {
@@ -521,6 +628,125 @@ PyObject * backgroundDisableGuildArea(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildNone();
 }
 
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+PyObject* backgroundSetXMasShowEvent(PyObject* poSelf, PyObject* poArgs)
+{
+	bool bMode;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bMode))
+		return Py_BuildException();
+
+	CPythonBackground::Instance().SetXMasShowEvent(bMode);
+	return Py_BuildNone();
+}
+
+PyObject* backgroundIsBoomMap(PyObject* poSelf, PyObject* poArgs)
+{
+	CPythonBackground& rkBG = CPythonBackground::Instance();
+	return Py_BuildValue("i", rkBG.IsBoomMap(rkBG.GetWarpMapName()));
+}
+
+PyObject* backgroundSetNightModeOption(PyObject* poSelf, PyObject* poArgs)
+{
+	bool bMode;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bMode))
+		return Py_BuildException();
+
+	CPythonBackground::Instance().SetNightModeOption(bMode);
+	return Py_BuildNone();
+}
+
+PyObject* backgroundSetSnowModeOption(PyObject* poSelf, PyObject* poArgs)
+{
+	bool bMode;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bMode))
+		return Py_BuildException();
+
+	CPythonBackground::Instance().SetSnowModeOption(bMode);
+	return Py_BuildNone();
+}
+
+PyObject* backgroundSetSnowTextureModeOption(PyObject* poSelf, PyObject* poArgs)
+{
+	bool bMode;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bMode))
+		return Py_BuildException();
+
+	CPythonBackground::Instance().SetSnowTextureModeOption(bMode);
+	return Py_BuildNone();
+}
+
+PyObject* backgroundGetDayMode(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("i", CPythonBackground::Instance().GetDayMode());
+}
+
+PyObject* backgroundChangeEnvironmentData(PyObject* poSelf, PyObject* poArgs)
+{
+	int iIndex;
+	if (!PyTuple_GetInteger(poArgs, 0, &iIndex))
+		return Py_BadArgument();
+
+	if (iIndex < 0)
+		return Py_BuildNone();
+
+	const TEnvironmentData* c_pEnvironmenData;
+
+	CPythonBackground& rkBG = CPythonBackground::Instance();
+	if (rkBG.GetEnvironmentData(iIndex, &c_pEnvironmenData))
+		rkBG.ResetEnvironmentDataPtr(c_pEnvironmenData);
+
+	return Py_BuildNone();
+}
+
+PyObject* backgroundEnableSnowMode(PyObject* poSelf, PyObject* poArgs)
+{
+	bool bMode;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bMode))
+		return Py_BuildException();
+
+	CPythonBackground& rkBG = CPythonBackground::Instance();
+
+	if (bMode && rkBG.GetXMasShowEvent() && rkBG.IsSnowMap(rkBG.GetWarpMapName()))
+		rkBG.EnableSnowEnvironment();
+	else
+		rkBG.DisableSnowEnvironment();
+
+	return Py_BuildNone();
+}
+
+PyObject* backgroundEnableSnowTextureMode(PyObject* poSelf, PyObject* poArgs)
+{
+	CPythonBackground& rkBG = CPythonBackground::Instance();
+
+	if (rkBG.GetXMasShowEvent() && rkBG.GetSnowTextureModeOption() && rkBG.IsSnowMap(rkBG.GetWarpMapName()))
+		rkBG.SetSnowTexture(true);
+	else
+		rkBG.SetSnowTexture(false);
+
+	return Py_BuildNone();
+}
+#endif
+
+#if defined(__BL_FOG_FIX__)
+PyObject* backgroundSetFogMode(PyObject* poSelf, PyObject* poArgs)
+{
+	bool bEnable;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bEnable))
+		return Py_BadArgument();
+
+	CPythonBackground::Instance().SetFogMode(bEnable);
+	CPythonSystem::Instance().SetFogMode(bEnable);
+
+	return Py_BuildNone();
+}
+
+PyObject* backgroundGetFogMode(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("b", CPythonBackground::Instance().GetFogMode());
+}
+#endif
+
+
 void initBackground()
 {
 	static PyMethodDef s_methods[] =
@@ -558,10 +784,16 @@ void initBackground()
 		{ "RenderDungeon",						backgroundRenderDungeon,					METH_VARARGS },
 		{ "GetHeight",							backgroundGetHeight,						METH_VARARGS },
 
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+		{ "SetShadowTargetLevel",				backgroundSetShadowTargetLevel,				METH_VARARGS },
+		{ "SetShadowQualityLevel",				backgroundSetShadowQualityLevel,			METH_VARARGS },
+#endif
 		{ "SetShadowLevel",						backgroundSetShadowLevel,					METH_VARARGS },
 
 		{ "SetVisiblePart",						backgroundSetVisiblePart,					METH_VARARGS },
+#ifndef DYNAMIC_TREE
 		{ "GetShadowMapColor",					backgroundGetShadowMapcolor,				METH_VARARGS },
+#endif
 		{ "SetSplatLimit",						backgroundSetSpaltLimit,					METH_VARARGS },
 		{ "GetRenderedSplatNum",				backgroundGetRenderedSplatNum,				METH_VARARGS },
 		{ "GetRenderedGraphicThingInstanceNum",	backgroundGetRenderedGTINum,				METH_VARARGS },
@@ -579,6 +811,31 @@ void initBackground()
 		{ "DisableGuildArea",					backgroundDisableGuildArea,					METH_VARARGS },
 
 		{ "WarpTest",							backgroundWarpTest,							METH_VARARGS },
+
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+		{ "SetXMasShowEvent",					backgroundSetXMasShowEvent,					METH_VARARGS },
+		{ "IsBoomMap",							backgroundIsBoomMap,						METH_VARARGS },
+		{ "SetNightModeOption",					backgroundSetNightModeOption,				METH_VARARGS },
+		{ "SetSnowModeOption",					backgroundSetSnowModeOption,				METH_VARARGS },
+		{ "SetSnowTextureModeOption",			backgroundSetSnowTextureModeOption,			METH_VARARGS },
+		{ "GetDayMode",							backgroundGetDayMode,						METH_VARARGS },
+		{ "ChangeEnvironmentData",				backgroundChangeEnvironmentData,			METH_VARARGS },
+		{ "EnableSnowMode",						backgroundEnableSnowMode,					METH_VARARGS },
+		{ "EnableSnowTextureMode",				backgroundEnableSnowTextureMode,			METH_VARARGS },
+#endif
+
+#ifdef ENABLE_TEXTURE_CHANGER
+		{ "SetTextureSetOverride", backgroundSetTextureSetOverride, METH_VARARGS },
+		{ "ClearTextureSetOverride", backgroundClearTextureSetOverride, METH_VARARGS },
+		{ "ClearAllTextureSetOverrides", backgroundClearAllTextureSetOverrides, METH_VARARGS },
+		{ "ReloadCurrentTextureSet", backgroundReloadCurrentTextureSet, METH_VARARGS },
+		{ "ReloadCurrentBaseTextureSet", backgroundReloadCurrentBaseTextureSet, METH_VARARGS },
+#endif
+
+#if defined(__BL_FOG_FIX__)
+		{ "SetFogMode",							backgroundSetFogMode,						METH_VARARGS },
+		{ "GetFogMode",							backgroundGetFogMode,						METH_VARARGS },
+#endif
 
 		{ NULL, NULL, NULL },
 	};
@@ -606,11 +863,25 @@ void initBackground()
 	PyModule_AddIntConstant(poModule, "SHADOW_ALL_HIGH", CPythonBackground::SHADOW_ALL_HIGH);
 	PyModule_AddIntConstant(poModule, "SHADOW_ALL_MAX", CPythonBackground::SHADOW_ALL_MAX);
 
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+	PyModule_AddIntConstant(poModule, "SHADOW_TARGET_NONE", CPythonBackground::SHADOW_TARGET_NONE);
+	PyModule_AddIntConstant(poModule, "SHADOW_TARGET_GROUND", CPythonBackground::SHADOW_TARGET_GROUND);
+	PyModule_AddIntConstant(poModule, "SHADOW_TARGET_GROUND_AND_SOLO", CPythonBackground::SHADOW_TARGET_GROUND_AND_SOLO);
+	PyModule_AddIntConstant(poModule, "SHADOW_TARGET_ALL", CPythonBackground::SHADOW_TARGET_ALL);
+
+	PyModule_AddIntConstant(poModule, "SHADOW_QUALITY_BAD", CPythonBackground::SHADOW_QUALITY_BAD);
+	PyModule_AddIntConstant(poModule, "SHADOW_QUALITY_AVERAGE", CPythonBackground::SHADOW_QUALITY_AVERAGE);
+	PyModule_AddIntConstant(poModule, "SHADOW_QUALITY_GOOD", CPythonBackground::SHADOW_QUALITY_GOOD);
+#endif
+
 	PyModule_AddIntConstant(poModule, "DISTANCE0", CPythonBackground::DISTANCE0);
 	PyModule_AddIntConstant(poModule, "DISTANCE1", CPythonBackground::DISTANCE1);
 	PyModule_AddIntConstant(poModule, "DISTANCE2", CPythonBackground::DISTANCE2);
 	PyModule_AddIntConstant(poModule, "DISTANCE3", CPythonBackground::DISTANCE3);
 	PyModule_AddIntConstant(poModule, "DISTANCE4", CPythonBackground::DISTANCE4);
+
+
+
 
 	PyModule_AddIntConstant(poModule, "DISTANCE_SORT", CMapOutdoor::DISTANCE_SORT);
 	PyModule_AddIntConstant(poModule, "TEXTURE_SORT", CMapOutdoor::TEXTURE_SORT);

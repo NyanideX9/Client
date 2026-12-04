@@ -12,6 +12,9 @@
 #include "../gamelib/FlyingObjectManager.h"
 #include "../gamelib/GameEventManager.h"
 #include "../milesLib/SoundManager.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 
 #include "PythonEventManager.h"
 #include "PythonPlayer.h"
@@ -20,6 +23,9 @@
 #include "PythonIME.h"
 #include "PythonItem.h"
 #include "PythonShop.h"
+#ifdef ENABLE_ITEMSHOP
+#include "PythonItemShop.h"
+#endif
 #include "PythonExchange.h"
 #include "PythonChat.h"
 #include "PythonTextTail.h"
@@ -41,9 +47,18 @@
 #include "ServerStateChecker.h"
 #include "AbstractApplication.h"
 #include "MovieMan.h"
+#include <stdio.h>
 
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 #include "PythonAcce.h"
+#endif
+
+
+
+#if defined(ENABLE_FOV_OPTION)
+constexpr float c_fDefaultCameraPerspective = 30.0f;
+constexpr float c_fMinCameraPerspective = 10.0f;
+constexpr float c_fMaxCameraPerspective = 100.0f;
 #endif
 
 class CPythonApplication : public CMSApplication, public CInputKeyboard, public IAbstractApplication
@@ -147,6 +162,10 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		}
 
 		void Loop();
+#ifdef FIX_FREEZE_GAME
+		void BeginFutureLoop();
+		void EndFutureLoop();
+#endif
 		void Destroy();
 		void Clear();
 		void Exit();
@@ -154,10 +173,17 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 
 		void SetMinFog(float fMinFog);
 		void SetFrameSkip(bool isEnable);
+	#ifdef ENABLE_BORDERLESS_WINDOW
+		void SetBorderlessWindow(bool bEnable);
+	#endif
 		void SkipRenderBuffering(DWORD dwSleepMSec);
 
 		bool Create(PyObject* poSelf, const char* c_szName, int width, int height, int Windowed);
+#if defined(__BL_GPU__)
+		bool CreateDevice(int width, int height, int Windowed, int bit = 32, int frequency = 0, const std::string& gpu = "");
+#else
 		bool CreateDevice(int width, int height, int Windowed, int bit = 32, int frequency = 0);
+#endif
 
 		void UpdateGame();
 		void RenderGame();
@@ -181,6 +207,13 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		int GetCursorNum() { return m_iCursorNum; }
 
 		void SetMouseHandler(PyObject * poMouseHandler);
+
+#if defined(ENABLE_MOUSE_CURSOR_RESET_FIX)
+		bool m_isMiddleMouseButtonPressed;
+		int m_iSavedCursorBeforeCameraMove;
+		void OnMouseMiddleButtonDown(int x, int y);
+		void OnMouseMiddleButtonUp(int x, int y);
+#endif
 
 		int GetWidth();
 		int GetHeight();
@@ -218,6 +251,47 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		DWORD GetRenderFPS()		{ return m_dwRenderFPS; }
 		DWORD GetLoad()			{ return m_dwLoad; }
 		DWORD GetFaceCount()	{ return m_dwFaceCount; }
+
+#ifdef ENABLE_TEST_BENCHMARK
+		struct STestBenchmarkData
+		{
+			DWORD dwFrameTime;
+			DWORD dwWorstFrameTime;
+			DWORD dwUpdateTime;
+			DWORD dwRenderTime;
+			DWORD dwNetworkTime;
+			DWORD dwInputTime;
+			DWORD dwResourceTime;
+			DWORD dwUIUpdateTime;
+			DWORD dwCullingTime;
+			DWORD dwUIRenderTime;
+			DWORD dwGameUpdateTime;
+			DWORD dwGameRenderTime;
+			DWORD dwWorldRenderTime;
+			DWORD dwCharacterRenderTime;
+			DWORD dwEffectRenderTime;
+			DWORD dwItemRenderTime;
+			DWORD dwPlayerUpdateTime;
+			DWORD dwDrawCalls;
+			DWORD dwTriangles;
+			DWORD dwTextureBinds;
+			DWORD dwFaceCount;
+			DWORD dwTextureMemory;
+			DWORD dwOnePercentLowFPS;
+			DWORD dwMaxFPS;
+			DWORD dwSystemMemory;
+			char szGPUName[128];
+			char szCPUName[128];
+		};
+
+		void SetTestBenchmarkEnabled(bool bEnabled);
+		const STestBenchmarkData& GetTestBenchmarkData() const	{ return m_kTestBenchmarkData; }
+		int GetFPS() const	{ return m_iFPS; }
+		void GetTestBenchmarkCommandCounters(DWORD* pdwDrawCalls, unsigned __int64* pullDrawCalls,
+			DWORD* pdwTextureBinds, unsigned __int64* pullTextureBinds,
+			DWORD* pdwVertexBuffers, unsigned __int64* pullVertexBuffers,
+			DWORD* pdwIndexBuffers, unsigned __int64* pullIndexBuffers) const;
+#endif
 
 		void SetConnectData(const char * c_szIP, int iPort);
 		void GetConnectData(std::string & rstIP, int & riPort);
@@ -286,8 +360,13 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		bool OnMouseWheelEvent(short wDelta);
 #endif
 		void OnMouseMove(int x, int y);
+#if !defined(ENABLE_MOUSE_CURSOR_RESET_FIX)
 		void OnMouseMiddleButtonDown(int x, int y);
 		void OnMouseMiddleButtonUp(int x, int y);
+#endif
+
+
+
 		void OnMouseLeftButtonDown(int x, int y);
 		void OnMouseLeftButtonUp(int x, int y);
 		void OnMouseLeftButtonDoubleClick(int x, int y);
@@ -299,10 +378,17 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		void OnIMEKeyDown(int iIndex);
 
 		int CheckDeviceState();
+#ifdef ENABLE_WINDOW_RESIZE
+		void ChangeDeviceSize(int width, int height);
+#endif
 
 		BOOL __IsContinuousChangeTypeCursor(int iCursorNum);
 
 		void __UpdateCamera();
+
+#ifdef ENABLE_TEST_BENCHMARK
+		void __UpdateTestBenchmarkLog(DWORD dwCurrentTime);
+#endif
 
 		void __SetFullScreenWindow(HWND hWnd, DWORD dwWidth, DWORD dwHeight, DWORD dwBPP);
 		void __MinimizeFullScreenWindow(HWND hWnd, DWORD dwWidth, DWORD dwHeight);
@@ -330,6 +416,10 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		CPythonIME					m_pyIme;
 		CPythonItem					m_pyItem;
 		CPythonShop					m_pyShop;
+#ifdef ENABLE_ITEMSHOP
+		// ItemShop: Instancja wlasciciela singletonu musi istniec przed wywolaniem bindingu Python.
+		CPythonItemShop				m_pyItemShop;
+#endif
 		CPythonExchange				m_pyExchange;
 		CPythonChat					m_pyChat;
 		CPythonTextTail				m_pyTextTail;
@@ -349,10 +439,19 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		CPythonSafeBox				m_pySafeBox;
 		CPythonGuild				m_pyGuild;
 
+#ifdef ENABLE_SWITCHBOT
+		CPythonSwitchbot			m_pySwitchbot;
+#endif
+
+
+
 		CGuildMarkManager			m_kGuildMarkManager;
 		CGuildMarkDownloader		m_kGuildMarkDownloader;
 		CGuildMarkUploader			m_kGuildMarkUploader;
 		CAccountConnector			m_kAccountConnector;
+#ifdef ENABLE_STEPTIMER_FPS
+		DX::StepTimer				m_stepTimer;
+#endif
 
 		CGraphicDevice				m_grpDevice;
 		CNetworkDevice				m_netDevice;
@@ -388,6 +487,12 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		float						m_fBlendCameraStartTime;
 		float						m_fBlendCameraBlendTime;
 		SCameraSetting				m_kEndBlendCameraSetting;
+#ifdef ENABLE_FIRST_PERSON_CAMERA
+		bool						m_bFirstPersonCameraActive;
+		bool						m_bFirstPersonCameraBlend;
+		float						m_fFirstPersonCameraBlendStartTime;
+		SCameraSetting				m_kFirstPersonCameraStartSetting;
+#endif
 
 		float						m_fRotationSpeed;
 		float						m_fPitchSpeed;
@@ -414,6 +519,19 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		DWORD						m_dwRenderFPS;
 		DWORD						m_dwFaceCount;
 
+#ifdef ENABLE_TEST_BENCHMARK
+		bool						m_bTestBenchmarkEnabled;
+		DWORD						m_dwTestBenchmarkStartTime;
+		DWORD						m_dwTestBenchmarkLastLogTime;
+		FILE*						m_pkTestBenchmarkFile;
+		STestBenchmarkData			m_kTestBenchmarkData;
+		DWORD						m_adwTestBenchmarkFrameTimes[1001];
+		DWORD						m_dwTestBenchmarkFrameSamples;
+
+		void __InitializeTestBenchmarkSystemInfo();
+		DWORD __GetTestBenchmarkOnePercentLowFPS() const;
+#endif
+
 		DWORD						m_dwLButtonDownTime;
 		DWORD						m_dwLButtonUpTime;
 
@@ -436,6 +554,9 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		bool						m_isMinimizedWnd;
 		bool						m_isActivateWnd;
 		BOOL						m_isWindowFullScreenEnable;
+#ifdef ENABLE_WINDOW_RESIZE
+		bool						m_isResizing;
+#endif
 
 		DWORD						m_dwStickyKeysFlag;
 		DWORD						m_dwBufSleepSkipTime;
@@ -444,5 +565,12 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 	protected:
 		int m_iCursorNum;
 		int m_iContinuousCursorNum;
+
+#ifdef FIX_FREEZE_GAME
+	std::future<void> m_future;
+	bool m_future_should_continue_processing;
+	bool m_future_acknowledged_stop_request;
+#endif
+
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

@@ -124,6 +124,7 @@ void __GetRaceResourcePathes(unsigned race, std::vector <std::string> & vec_stPa
 		vec_stPathes.emplace_back("d:/ymir work/guild/");
 	}
 	// @fixme021 add season folders
+	vec_stPathes.emplace_back("d:/ymir work/monster3/");
 	vec_stPathes.emplace_back("#season1/npc/");
 	vec_stPathes.emplace_back("#season2/npc/");
 	vec_stPathes.emplace_back("#season1/monster/");
@@ -364,7 +365,11 @@ bool CRaceManager::__LoadRaceMotionList(CRaceData & rkRaceData, const char * pat
 	return true;
 }
 
-void CRaceManager::RegisterRaceSrcName(const char * c_szName, const char * c_szSrcName)
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+void CRaceManager::RegisterRaceSrcName(const std::string& c_szName, const std::string& c_szSrcName)
+#else
+void CRaceManager::RegisterRaceSrcName(const char* c_szName, const char* c_szSrcName)
+#endif
 {
 	m_kMap_stRaceName_stSrcName.emplace(c_szName, c_szSrcName);
 }
@@ -429,7 +434,11 @@ BOOL CRaceManager::GetRaceDataPointer(DWORD dwRaceIndex, CRaceData ** ppRaceData
 	return TRUE;
 }
 
-void CRaceManager::SetPathName(const char * c_szPathName)
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+void CRaceManager::SetPathName(const std::string c_szPathName)
+#else
+void CRaceManager::SetPathName(const char* c_szPathName)
+#endif
 {
 	m_strPathName = c_szPathName;
 }

@@ -133,7 +133,13 @@ class CArea
 				dwType = prt::PROPERTY_TYPE_NONE;
 
 				dwEffectID = 0xffffffff;
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+				dwEffectInstanceIndex = 0;
+#else
 				dwEffectInstanceIndex = 0xffffffff;
+#endif
+
 				isShadowFlag = false;
 
 				pTree=NULL;
@@ -215,7 +221,13 @@ class CArea
 
 		//////////////////////////////////////////////////////////////////////////
 
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+		bool			Update(D3DXVECTOR3& v3Player);
+#else
 		void			Update();
+#endif
+
 		void			UpdateAroundAmbience(float fX, float fY, float fZ);
 
 		void			Render();
@@ -223,7 +235,21 @@ class CArea
 		void			RenderCollision();
 		void			RenderAmbience();
 		void			RenderDungeon();
+
+#ifdef DYNAMIC_TREE
+		/* - DYNAMIC_OBJECT_SHADOWS ---------------------------- */
+		void			RenderShadowObjects();
+		/* ----------------------------------------------------- */
+#endif
+
+
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+		void			Refresh(TObjectInstance* pObjectInstance, bool bRemove);
+#else
 		void			Refresh();
+#endif
+
 
 		//////////////////////////////////////////////////////////////////////////
 
@@ -247,7 +273,15 @@ class CArea
 		void			__Load_BuildObjectInstances();
 
 		void			__UpdateAniThingList();
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+		bool			__UpdateLoadedObjectInstances(D3DXVECTOR3& v3Player);
+		void			__UpdateEffectList(D3DXVECTOR3& v3Player);
+		float			GetMaxLoadingDistanceSqr() const;
+#else
 		void			__UpdateEffectList();
+#endif
+
 
 		void			__LoadAttribute(TObjectInstance * pObjectInstance, const char * c_szAttributeFileName);
 
@@ -296,6 +330,13 @@ class CArea
 		TEffectInstanceMap								m_EffectInstanceMap;
 
 		BOOL											m_bPortalEnable;
+#ifdef ENABLE_AREA_OPTIMIZATION
+		std::vector<CEffectInstance*>					m_kVct_pkEftInstSort;
+		int												m_iUpdateCount;
+		D3DXVECTOR3									m_v3LastObjectInstanceUpdatePosition;
+		float										m_fLastObjectInstanceUpdateDistanceSqr;
+		bool										m_bHasCompletedObjectInstanceUpdate;
+#endif
 		TShowingPortalIDSet								m_kSet_ShowingPortalID;
 
 	public:

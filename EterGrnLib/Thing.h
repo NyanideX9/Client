@@ -2,6 +2,11 @@
 
 #include "Model.h"
 #include "Motion.h"
+#include "../UserInterface/Locale_inc.h"
+#ifdef natek_fix34
+#include <vector>
+#include <string>
+#endif
 
 class CGraphicThing : public CResource
 {
@@ -25,6 +30,17 @@ class CGraphicThing : public CResource
 		bool					CheckMotionIndex(int iMotion) const;
 		CGrannyMotion *			GetMotionPointer(int iMotion);
 		int						GetMotionCount() const;
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+		void					LoadNew(granny_file* file, bool cached);
+#endif
+
+#ifdef natek_fix34
+	int GetTextureCount() const;
+	const char* GetTexturePath(int iTexture) const;
+#endif
+
+
+
 
 	protected:
 		void					Initialize();
@@ -46,5 +62,14 @@ class CGraphicThing : public CResource
 
 		CGrannyModel *			m_models;
 		CGrannyMotion *			m_motions;
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+		bool					m_bIsCached;
+#endif
+
+#ifdef natek_fix34
+	std::vector<std::string> m_texturePathVector;
+#endif
+
+
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

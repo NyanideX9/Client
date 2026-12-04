@@ -7,7 +7,18 @@
 #include "InsultChecker.h"
 
 #include "packet.h"
-
+#include "GameType.h"
+#include <map>
+#include <memory>
+#ifdef ENABLE_FAST_WARP
+#include <mutex>
+#include <condition_variable>
+#include <thread>
+#endif
+#include <vector>
+#ifdef ENABLE_SWITCHBOT
+#include "PythonSwitchbot.h"
+#endif
 class CInstanceBase;
 class CNetworkActorManager;
 struct SNetworkActorData;
@@ -58,6 +69,9 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 			ACCOUNT_CHARACTER_SLOT_GUILD_NAME,
 			ACCOUNT_CHARACTER_SLOT_CHANGE_NAME_FLAG,
 			ACCOUNT_CHARACTER_SLOT_HAIR,
+#if defined(BL_SORT_LASTPLAYTIME)
+			ACCOUNT_CHARACTER_SLOT_LAST_PLAYTIME,
+#endif
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 			ACCOUNT_CHARACTER_SLOT_ACCE,
 #endif
@@ -83,6 +97,9 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 
 		void StartGame();
 		void Warp(LONG lGlobalX, LONG lGlobalY);
+#ifdef ENABLE_AREA_OPTIMIZATION
+		void TryRefreshHeightsAfterWarp();
+#endif
 
 		void NotifyHack(const char* c_szMsg);
 		void SetWaitFlag();
@@ -113,6 +130,26 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool LoadInsultList(const char* c_szInsultListFileName);
 		bool LoadConvertTable(DWORD dwEmpireID, const char* c_szFileName);
 
+#ifdef __BL_TELEPORT__
+		struct STeleport
+		{
+			std::string name;
+			std::string display_name;
+			std::vector<std::string> desc_vec;
+			std::string image;
+			std::string minimap;
+			int min_level;
+			int price;
+		};
+
+		using TTeleportData = std::unique_ptr<STeleport>;
+		using TTeleportVec = std::vector<TTeleportData>;
+
+		bool LoadTeleportList(const char* c_szFileName);
+		const TTeleportVec& GetTeleportVec() const;
+		bool SendTeleportPacket(BYTE index);
+#endif
+
 		UINT		GetAccountCharacterSlotDatau(UINT iSlot, UINT eType);
 		const char* GetAccountCharacterSlotDataz(UINT iSlot, UINT eType);
 
@@ -122,6 +159,9 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		// END_OF_SUPPORT_BGM
 
 		bool IsSelectedEmpire();
+#ifdef ENABLE_WINDOW_RESIZE
+		void ResizeUI();
+#endif
 
 		void ToggleGameDebugInfo();
 
@@ -154,17 +194,35 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 
 		bool SendItemUsePacket(TItemPos pos);
 		bool SendItemUseToItemPacket(TItemPos source_pos, TItemPos target_pos);
+#ifdef FULL_YANG
+		bool SendItemDropPacket(TItemPos pos, GoldType elk
+#else
 		bool SendItemDropPacket(TItemPos pos, DWORD elk
+#endif
 			#if defined(ENABLE_CHEQUE_SYSTEM) && !defined(DISABLE_CHEQUE_DROP)
 			, DWORD cheque = 0
 			#endif
 		);
+
+
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+	bool Envanter_paketi();
+#endif
+
+#ifdef FULL_YANG
+		bool SendItemDropPacketNew(TItemPos pos, GoldType elk, DWORD count
+#else
 		bool SendItemDropPacketNew(TItemPos pos, DWORD elk, DWORD count
+#endif
+
 			#if defined(ENABLE_CHEQUE_SYSTEM) && !defined(DISABLE_CHEQUE_DROP)
 			, DWORD cheque = 0
 			#endif
 		);
-		bool SendItemMovePacket(TItemPos pos, TItemPos change_pos, BYTE num);
+		bool SendItemMovePacket(TItemPos pos, TItemPos change_pos, WORD wNum);
+#ifdef RENEWAL_SPLIT_ITEMS
+		bool SendFastSplitItemPacket(TItemPos pos, TItemPos change_pos, WORD wNum, BYTE stack_count);
+#endif
 		bool SendItemPickUpPacket(DWORD vid);
 
 		bool SendQuickSlotAddPacket(BYTE wpos, BYTE type, BYTE pos);
@@ -177,18 +235,57 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool SendShopEndPacket();
 		bool SendShopBuyPacket(BYTE byCount);
 		bool SendShopSellPacket(BYTE bySlot);
-		bool SendShopSellPacketNew(BYTE bySlot, BYTE byCount);
+		bool SendShopSellPacketNew(BYTE bySlot, WORD wCount, BYTE byWindowType = INVENTORY);
+
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+		bool SendOfflineShopEndPacket();
+		bool SendOfflineShopBuyPacket(BYTE byCount);
+		bool SendAddOfflineShopItem(BYTE bDisplayPos, TItemPos itemPos, long long lPrice);
+		bool SendRemoveOfflineShopItem(BYTE bPos);
+		bool SendDestroyOfflineShop();
+		bool SendRefreshOfflineShop();
+		bool SendRefreshOfflineShopMoney();
+		bool SendOfflineShopWithdrawMoney(long long dwMoney);
+#ifdef ENABLE_SHOP_OFFLINE_HISTORY
+		bool SendRefreshOfflineShopHistory(BYTE bType);
+#endif
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+		void OnOfflineShopInstanceCreated(DWORD dwVID, DWORD dwRace);
+		void ClearPendingOfflineShopSign(DWORD dwVID);
+#endif
+#endif
 
 		// Exchange
 		bool SendExchangeStartPacket(DWORD vid);
+#if defined(ITEM_CHECKINOUT_UPDATE)
+		bool SendExchangeItemAddPacket(TItemPos ItemPos, BYTE byDisplayPos, bool SelectPosAuto);
+#else
 		bool SendExchangeItemAddPacket(TItemPos ItemPos, BYTE byDisplayPos);
+#endif
+
+
+#ifdef FULL_YANG
+		bool SendExchangeElkAddPacket(GoldType elk);
+#else
 		bool SendExchangeElkAddPacket(DWORD elk);
+#endif
+
 #ifdef ENABLE_CHEQUE_SYSTEM
 		bool SendExchangeChequeAddPacket(DWORD elk);
 #endif
 		bool SendExchangeItemDelPacket(BYTE pos);
 		bool SendExchangeAcceptPacket();
 		bool SendExchangeExitPacket();
+#ifdef ENABLE_SERVER_LOTTERY
+		void SendServerLotteryOpen();
+		void SendServerLotteryDonate(WORD count = 1);
+#endif
+#ifdef ENABLE_SOUL_STONE_EXCHANGE
+		void SendSoulStoneExchangePacket(BYTE count, const WORD* positions);
+#endif
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+		bool SelectWeeklyRankPage(int id);
+#endif
 
 		// Quest
 		bool SendScriptAnswerPacket(int iAnswer);
@@ -221,13 +318,31 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool SendPartyParameterPacket(BYTE byDistributeMode);
 
 		// SafeBox
+#ifdef FULL_YANG
+		bool SendSafeBoxMoneyPacket(BYTE byState, GoldType dwMoney);
+#else
 		bool SendSafeBoxMoneyPacket(BYTE byState, DWORD dwMoney);
+#endif
+
+#if defined(ITEM_CHECKINOUT_UPDATE)
+		bool SendSafeBoxCheckinPacket(TItemPos InventoryPos, BYTE bySafeBoxPos, bool SelectPosAuto);
+#else
 		bool SendSafeBoxCheckinPacket(TItemPos InventoryPos, BYTE bySafeBoxPos);
+#endif
+
+#if defined(ITEM_CHECKINOUT_UPDATE)
+		bool SendSafeBoxCheckoutPacket(BYTE bySafeBoxPos, TItemPos InventoryPos, bool SelectPosAuto);
+#else
 		bool SendSafeBoxCheckoutPacket(BYTE bySafeBoxPos, TItemPos InventoryPos);
-		bool SendSafeBoxItemMovePacket(BYTE bySourcePos, BYTE byTargetPos, BYTE byCount);
+#endif
+		bool SendSafeBoxItemMovePacket(BYTE bySourcePos, BYTE byTargetPos, WORD wCount);
 
 		// Mall
+#if defined(ITEM_CHECKINOUT_UPDATE)
+		bool SendMallCheckoutPacket(BYTE byMallPos, TItemPos InventoryPos, bool SelectPosAuto);
+#else
 		bool SendMallCheckoutPacket(BYTE byMallPos, TItemPos InventoryPos);
+#endif
 
 		// Guild
 		bool SendGuildAddMemberPacket(DWORD dwVID);
@@ -244,8 +359,22 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool SendGuildInvitePacket(DWORD dwVID);
 		bool SendGuildInviteAnswerPacket(DWORD dwGuildID, BYTE byAnswer);
 		bool SendGuildChargeGSPPacket(DWORD dwMoney);
+#ifdef ENABLE_GUILD_REQUEST
+		bool SendGuildRequestPage(BYTE byTabIndex, int iPageIndex);
+		bool SendGuildRequestName(BYTE byTabIndex, const char* c_szGuildName);
+		bool SendGuildRequest(DWORD dwID, BYTE byRequestIndex);
+#endif
+#ifdef FULL_YANG
+		bool SendGuildDepositMoneyPacket(GoldType dwMoney);
+		bool SendGuildWithdrawMoneyPacket(GoldType dwMoney);
+#else
 		bool SendGuildDepositMoneyPacket(DWORD dwMoney);
 		bool SendGuildWithdrawMoneyPacket(DWORD dwMoney);
+#endif
+
+#if defined(KD_MANAGE_INV)
+		bool SendInventoryManagement(BYTE bSubHeader);
+#endif
 
 		// Mall
 		bool RecvMallOpenPacket();
@@ -259,6 +388,7 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		// Dig
 		bool RecvDigMotionPacket();
 
+
 		// Fishing
 		bool SendFishingPacket(int iRotation);
 		bool SendGiveItemPacket(DWORD dwTargetVID, TItemPos ItemPos, int iItemCount);
@@ -266,9 +396,18 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		// Private Shop
 		bool SendBuildPrivateShopPacket(const char * c_szName, const std::vector<TShopItemTable> & c_rSellingItemStock);
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+		bool SendBuildOfflineShopPacket(const char * c_szName, const std::vector<TShopItemTable> & c_rSellingItemStock, BYTE bTime);
+#endif
+
 		// Refine
 		bool SendRefinePacket(BYTE byPos, BYTE byType);
 		bool SendSelectItemPacket(DWORD dwItemPos);
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+		void SendPythonData(PyObject* obj, const char* funcname);
+		void SetClientLoaded();
+#endif
 
 		// Client Version
 		bool SendClientVersionPacket();
@@ -277,6 +416,10 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool __SendCRCReportPacket();
 
 		bool SendDragonSoulRefinePacket(BYTE bRefineType, TItemPos* pos);
+
+#ifdef DROP_WIKI
+		bool SendRequestInformationDropItem();
+#endif
 
 		// Handshake
 		bool RecvHandshakePacket();
@@ -296,6 +439,12 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		DWORD GetMainActorSkillGroup();
 		void SetEmpireID(DWORD dwEmpireID);
 		DWORD GetEmpireID();
+#ifdef ENABLE_FIRST_FAST_LOADING
+		bool IsFirstFastLoadingFromSelect();
+#endif
+#ifdef ENABLE_FAST_WARP
+		bool IsFastSameCoreWarpLoading();
+#endif
 		void __TEST_SetSkillGroupFake(int iIndex);
 
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
@@ -337,6 +486,9 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool SendMessengerAddByVIDPacket(DWORD vid);
 		bool SendMessengerAddByNamePacket(const char * c_szName);
 		bool SendMessengerRemovePacket(const char * c_szKey, const char * c_szName);
+#ifdef LOTERIA_MOJA
+		bool SendFortuneRewardPacket(DWORD dwSessionId);
+#endif
 
 	protected:
 		bool OnProcess();
@@ -442,6 +594,23 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 
 		// Main Game Phase
 		bool RecvWarpPacket();
+#ifdef ENABLE_FAST_WARP
+		bool RecvFastWarpPacket();
+		bool SendFastWarpPacket(BYTE bSubHeader, BYTE bStatus, DWORD dwToken, DWORD dwClientElapsedMS);
+		void ProcessFastWarp();
+		void FastWarpWorkerLoop();
+		void CancelFastWarpPreload();
+		bool ActivateFastWarp();
+		void ClearFastWarpWorld();
+#endif
+#ifdef ENABLE_ANTY_EXP
+		bool RecvAntyExpPacket();
+#endif
+
+#ifdef DROP_WIKI
+		bool RecvDropTargetInfo();
+#endif
+
 		bool RecvPVPPacket();
 		bool RecvDuelStartPacket();
         bool RecvGlobalTimePacket();
@@ -480,6 +649,11 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool RecvShopSignPacket();
 		bool RecvExchangePacket();
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+		bool RecvOfflineShopPacket();
+		bool RecvOfflineShopSignPacket();
+#endif
+
 		// Quest
 		bool RecvScriptPacket();
 		bool RecvQuestInfoPacket();
@@ -496,6 +670,11 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool RecvViewEquipPacket();
 		bool RecvDamageInfoPacket();
 
+#ifdef LOTERIA_MOJA
+		bool RecvFortuneInfoPacket();
+		bool RecvFortuneRewardPacket();
+#endif
+
 		// Mount
 		bool RecvMountPacket();
 
@@ -509,6 +688,9 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 
 		// Guild
 		bool RecvGuild();
+#ifdef ENABLE_GUILD_REQUEST
+		bool RecvGuildRequest();
+#endif
 
 		// Party
 		bool RecvPartyInvite();
@@ -551,6 +733,16 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool RecvSpecificEffect();
 
 		bool RecvDragonSoulRefine();
+#ifdef ENABLE_SERVER_LOTTERY
+		bool RecvServerLotteryPacket();
+#endif
+#ifdef ENABLE_SOUL_STONE_EXCHANGE
+		bool RecvSoulStoneExchangePacket();
+#endif
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+		bool RecvWeeklyRank();
+		bool RecvWeeklyPage();
+#endif
 
 		// MiniMap Info
 		bool RecvNPCList();
@@ -570,6 +762,30 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool RecvGuildTokenPacket();
 #endif
 
+#ifdef ENABLE_TRASH_SYSTEM
+		bool RecvTrashPacket();
+#endif
+
+#ifdef ENABLE_SAVED_LOCATIONS
+		bool RecvLocationAppend();
+
+	public:
+		bool SendLocationSave(BYTE index, const char* name);
+		bool SendLocationRename(BYTE index, const char* name);
+
+	protected:
+#endif
+
+#ifdef ENABLE_LRN_LOCATION_SYSTEM
+	public:
+		bool SendPlayerLocationManager(BYTE action, BYTE position, const char* name);
+
+	protected:
+		bool RecvPlayerLocationData();
+#endif
+
+
+
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 		bool RecvAccePacket(bool bReturn = false);
 #endif
@@ -586,6 +802,11 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		void SetGameOnline();
 		void SetGameOffline();
 		BOOL IsGameOnline();
+
+#ifdef ENABLE_SKILLBOOK_COMB_SYSTEM
+public:
+	bool SendSkillBookCombinationPacket(TItemPos* pPos, BYTE bAction);
+#endif
 
 	protected:
 		bool CheckPacket(TPacketHeader * pRetHeader);
@@ -618,12 +839,19 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 
 		void __RecvCharacterAppendPacket(SNetworkActorData * pkNetActorData);
 		void __RecvCharacterUpdatePacket(SNetworkUpdateActorData * pkNetUpdateActorData);
+#if defined(ENABLE_OFFLINE_SHOP_SYSTEM) && defined(ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING)
+		void __ClearPendingOfflineShopSigns();
+#endif
 
 		void __FilterInsult(char* szLine, UINT uLineLen);
 
 		void __SetGuildID(DWORD id);
 #ifdef ENABLE_GUILD_TOKEN_AUTH
 		void __SetGuildToken(uint64_t token);
+#endif
+
+#ifdef ENABLE_FIRST_FAST_LOADING
+		void __FirstFastLoading_Initialize();
 #endif
 
 	protected:
@@ -642,6 +870,9 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		uint64_t m_dwGuildToken{};
 #endif
 		DWORD m_dwEmpireID;
+#if defined(ENABLE_OFFLINE_SHOP_SYSTEM) && defined(ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING)
+		std::map<DWORD, std::string> m_kPendingOfflineShopSignMap;
+#endif
 
 		struct SServerTimeSync
 		{
@@ -670,6 +901,10 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		PyObject*							m_poHandler;
 		PyObject*							m_apoPhaseWnd[PHASE_WINDOW_NUM];
 		PyObject*							m_poSerCommandParserWnd;
+
+#ifdef ENABLE_STATYSTYKI
+		std::map<std::string, long long>	m_mapSpecialFlag;
+#endif
 
 		TSimplePlayerInformation			m_akSimplePlayerInfo[PLAYER_PER_ACCOUNT4];
 		DWORD								m_adwGuildID[PLAYER_PER_ACCOUNT4];
@@ -714,17 +949,79 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		DWORD m_dwSelectedCharacterIndex;
 
 		CInsultChecker m_kInsultChecker;
+#ifdef __BL_TELEPORT__
+		TTeleportVec m_TeleportVec;
+#endif
 
 		bool m_isEnableChatInsultFilter;
 		bool m_bComboSkillFlag;
+#ifdef ENABLE_SPRINT_SHIFT
+		bool m_bSprintSkillFlag;
+#endif
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+		bool m_bRefreshHeightsAfterWarp;
+		float m_fWarpPosX;
+		float m_fWarpPosY;
+		int m_iRefreshHeightsAfterWarpFramesLeft;
+#endif
 
 		std::deque<std::string> m_kQue_stHack;
+
+#ifdef ENABLE_FIRST_FAST_LOADING
+		bool m_isFirstFastLoadingFromSelect;
+#endif
+
+#ifdef ENABLE_FAST_WARP
+		struct SFastWarpPreloadBuffer
+		{
+			std::string m_strFileName;
+			BYTE*		m_pData = NULL;
+			DWORD		m_dwSize = 0;
+		};
+
+		struct SFastWarpState
+		{
+			BYTE	m_bPhase = 0;
+			BYTE	m_bMode = 0;
+			BYTE	m_bResult = 0;
+			DWORD	m_dwToken = 0;
+			DWORD	m_dwStartMS = 0;
+			LONG	m_lMapIndex = 0;
+			LONG	m_lX = 0;
+			LONG	m_lY = 0;
+			DWORD	m_dwFlags = 0;
+			char	m_szBGMName[25] = {};
+			float	m_fBGMVolume = 0.0f;
+			bool	m_bPreloadRequested = false;
+			bool	m_bPreloadRunning = false;
+			bool	m_bPreloadReady = false;
+			bool	m_bPreloadFailed = false;
+			bool	m_bReadySent = false;
+			bool	m_bShutdown = false;
+			std::string m_strMapName;
+			DWORD	m_dwMapBaseX = 0;
+			DWORD	m_dwMapBaseY = 0;
+			DWORD	m_dwMapSizeX = 0;
+			DWORD	m_dwMapSizeY = 0;
+			std::vector<SFastWarpPreloadBuffer> m_kLoadedBuffers;
+		};
+
+		SFastWarpState m_fastWarpState;
+		bool m_isFastSameCoreWarpLoading;
+		std::mutex m_fastWarpMutex;
+		std::condition_variable m_fastWarpCondition;
+		std::thread m_fastWarpThread;
+#endif
 
 	private:
 		struct SDirectEnterMode
 		{
 			bool m_isSet;
 			DWORD m_dwChrSlotIndex;
+#ifdef ENABLE_SORT_HERO_TIME
+			DWORD m_dwPlayerID;
+#endif
 		} m_kDirectEnterMode;
 
 		void __DirectEnterMode_Initialize();
@@ -746,5 +1043,30 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		void __BettingGuildWar_Initialize();
 		void __BettingGuildWar_SetObserverCount(UINT uObserverCount);
 		void __BettingGuildWar_SetBettingMoney(UINT uBettingMoney);
+
+#ifdef ENABLE_STATYSTYKI
+		void	__SendSpecialFlagsToGameWindow();
+		bool	RecvSpecialFlagPacket();
+#endif
+
+#ifdef ENABLE_SWITCHBOT
+	public:
+		bool RecvSwitchbotPacket();
+
+		bool SendSwitchbotStartPacket(BYTE slot, std::vector<CPythonSwitchbot::TSwitchbotAttributeAlternativeTable> alternatives);
+		bool SendSwitchbotStopPacket(BYTE slot);
+#endif
+
+#ifdef ENABLE_ITEMSHOP
+	public:
+		bool RecvItemShopPacket();
+		bool SendItemShopOpenPacket();
+		bool SendItemShopBuyPacket(DWORD dwItemID, DWORD dwCategory, BYTE bCount);
+		bool SendItemShopManagePacket(BYTE bAction, const TItemShopItem& rItem);
+#endif
+
+
+
+
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

@@ -1,6 +1,10 @@
 #include "StdAfx.h"
 #include "Timer.h"
 
+#ifdef ENABLE_STEPTIMER_FPS
+#include "StepTimer.h"
+#endif
+
 static LARGE_INTEGER gs_liTickCountPerSec;
 static DWORD gs_dwBaseTime=0;
 static DWORD gs_dwServerTime=0;
@@ -20,18 +24,36 @@ DWORD ELTimer_GetMSec()
 	return timeGetTime() - gs_dwBaseTime;
 }
 
+#ifdef ENABLE_STEPTIMER_FPS
+static DWORD ELTimer_GetStepMSec()
+{
+	if (DX::StepTimer::InstancePtr())
+		return static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+
+	return ELTimer_GetMSec();
+}
+#endif
+
 VOID	ELTimer_SetServerMSec(DWORD dwServerTime)
 {
 	if (0 != dwServerTime)
 	{
 		gs_dwServerTime = dwServerTime;
+#ifdef ENABLE_STEPTIMER_FPS
+		gs_dwClientTime = ELTimer_GetStepMSec();
+#else
 		gs_dwClientTime = CTimer::instance().GetCurrentMillisecond();
+#endif
 	}
 }
 
 DWORD	ELTimer_GetServerMSec()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	return ELTimer_GetStepMSec() - gs_dwClientTime + gs_dwServerTime;
+#else
 	return CTimer::instance().GetCurrentMillisecond() - gs_dwClientTime + gs_dwServerTime;
+#endif
 }
 
 DWORD	ELTimer_GetFrameMSec()
@@ -46,7 +68,11 @@ DWORD	ELTimer_GetServerFrameMSec()
 
 VOID	ELTimer_SetFrameMSec()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	gs_dwFrameTime = ELTimer_GetStepMSec();
+#else
 	gs_dwFrameTime = ELTimer_GetMSec();
+#endif
 }
 
 CTimer::CTimer()
@@ -71,11 +97,27 @@ CTimer::~CTimer()
 
 void CTimer::SetBaseTime()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	if (DX::StepTimer::InstancePtr())
+		DX::StepTimer::instance().ResetElapsedTime();
+#endif
 	m_dwCurrentTime = 0;
 }
 
 void CTimer::Advance()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	if (DX::StepTimer::InstancePtr())
+	{
+		DX::StepTimer::instance().Tick([]() {});
+		m_dwElapsedTime = static_cast<DWORD>(DX::StepTimer::instance().GetElapsedMillieSeconds());
+		m_dwCurrentTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+		m_fCurrentTime = static_cast<float>(DX::StepTimer::instance().GetTotalSeconds());
+		gs_dwFrameTime = m_dwCurrentTime;
+		return;
+	}
+#endif
+
 	if (!m_bUseRealTime)
 	{
 		++m_index;
@@ -103,8 +145,23 @@ void CTimer::Adjust(int iTimeGap)
 	m_dwCurrentTime += iTimeGap;
 }
 
+#ifdef ENABLE_STEPTIMER_FPS
+void CTimer::SetStep(DWORD dwCurrent, DWORD dwElapsed)
+{
+	m_dwCurrentTime = dwCurrent;
+	m_dwElapsedTime = dwElapsed;
+	m_fCurrentTime = dwCurrent / 1000.0f;
+	m_bUseRealTime = true;
+}
+#endif
+
 float CTimer::GetCurrentSecond()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	if (DX::StepTimer::InstancePtr())
+		return static_cast<float>(DX::StepTimer::instance().GetTotalSeconds());
+#endif
+
 	if (m_bUseRealTime)
 		return ELTimer_GetMSec() / 1000.0f;
 
@@ -113,6 +170,11 @@ float CTimer::GetCurrentSecond()
 
 DWORD CTimer::GetCurrentMillisecond()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	if (DX::StepTimer::InstancePtr())
+		return static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#endif
+
 	if (m_bUseRealTime)
 		return ELTimer_GetMSec();
 
@@ -121,11 +183,21 @@ DWORD CTimer::GetCurrentMillisecond()
 
 float CTimer::GetElapsedSecond()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	if (DX::StepTimer::InstancePtr())
+		return static_cast<float>(DX::StepTimer::instance().GetElapsedSeconds());
+#endif
+
 	return GetElapsedMilliecond() / 1000.0f;
 }
 
 DWORD CTimer::GetElapsedMilliecond()
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	if (DX::StepTimer::InstancePtr())
+		return static_cast<DWORD>(DX::StepTimer::instance().GetElapsedMillieSeconds());
+#endif
+
 	if (!m_bUseRealTime)
 		return 16 + (m_index & 1);
 

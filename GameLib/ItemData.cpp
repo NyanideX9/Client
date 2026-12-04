@@ -238,6 +238,12 @@ const char* CItemData::GetUseTypeString() const
 		case USE_RESET_COSTUME_ATTR:
 			return DEF_STR(USE_RESET_COSTUME_ATTR);
 #endif
+
+#ifdef LOTERIA_MOJA
+		case USE_FORTUNE_CARD:
+			return DEF_STR(USE_FORTUNE_CARD);
+#endif
+
 	}
 	return "USE_UNKNOWN_TYPE";
 }
@@ -281,15 +287,32 @@ DWORD CItemData::GetWearFlags() const
 	return m_ItemTable.dwWearFlags;
 }
 
+#ifdef FULL_YANG
+GoldType CItemData::GetIBuyItemPrice() const
+
+{
+	return m_ItemTable.dwIBuyItemPrice;
+}
+
+GoldType CItemData::GetISellItemPrice() const
+
+{
+	return m_ItemTable.dwISellItemPrice;
+}
+#else
 DWORD CItemData::GetIBuyItemPrice() const
+
 {
 	return m_ItemTable.dwIBuyItemPrice;
 }
 
 DWORD CItemData::GetISellItemPrice() const
+
 {
 	return m_ItemTable.dwISellItemPrice;
 }
+#endif
+
 
 BOOL CItemData::GetLimit(BYTE byIndex, TItemLimit * pItemLimit) const
 {

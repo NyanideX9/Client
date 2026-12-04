@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "PythonQuest.h"
 
 void CPythonQuest::RegisterQuestInstance(const SQuestInstance & c_rQuestInstance)
@@ -9,7 +12,11 @@ void CPythonQuest::RegisterQuestInstance(const SQuestInstance & c_rQuestInstance
 	/////
 
 	SQuestInstance & rQuestInstance = *m_QuestInstanceContainer.rbegin();
+#ifdef ENABLE_STEPTIMER_FPS
+	rQuestInstance.iStartTime = int(DX::StepTimer::instance().GetTotalSeconds());
+#else
 	rQuestInstance.iStartTime = int(CTimer::Instance().GetCurrentSecond());
+#endif
 }
 
 struct FQuestInstanceCompare
@@ -46,7 +53,11 @@ void CPythonQuest::MakeQuest(DWORD dwIndex)
 
 	SQuestInstance & rQuestInstance = *m_QuestInstanceContainer.rbegin();
 	rQuestInstance.dwIndex = dwIndex;
+#ifdef ENABLE_STEPTIMER_FPS
+	rQuestInstance.iStartTime = int(DX::StepTimer::instance().GetTotalSeconds());
+#else
 	rQuestInstance.iStartTime = int(CTimer::Instance().GetCurrentSecond());
+#endif
 }
 
 void CPythonQuest::SetQuestTitle(DWORD dwIndex, const char * c_szTitle)
@@ -83,7 +94,11 @@ void CPythonQuest::SetQuestClockValue(DWORD dwIndex, int iClockValue)
 		return;
 
 	pQuestInstance->iClockValue = iClockValue;
+#ifdef ENABLE_STEPTIMER_FPS
+	pQuestInstance->iStartTime = int(DX::StepTimer::instance().GetTotalSeconds());
+#else
 	pQuestInstance->iStartTime = int(CTimer::Instance().GetCurrentSecond());
+#endif
 }
 
 void CPythonQuest::SetQuestCounterValue(DWORD dwIndex, int iCounterValue)
@@ -216,7 +231,11 @@ PyObject * questGetQuestLastTime(PyObject * poSelf, PyObject * poArgs)
 	int iLastTime = 0;
 
 	if (pQuestInstance->iClockValue >= 0)
+#ifdef ENABLE_STEPTIMER_FPS
+		iLastTime = (pQuestInstance->iStartTime + pQuestInstance->iClockValue) - int(DX::StepTimer::instance().GetTotalSeconds());
+#else
 		iLastTime = (pQuestInstance->iStartTime + pQuestInstance->iClockValue) - int(CTimer::Instance().GetCurrentSecond());
+#endif
 
 	return Py_BuildValue("si", pQuestInstance->strClockName.c_str(), iLastTime);
 }

@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "../eterLib/StateManager.h"
+#include "../UserInterface/PythonCharacterManager.h"
 
 #include "ActorInstance.h"
 
@@ -29,17 +30,179 @@ void CActorInstance::SetMaterialAlpha(DWORD dwAlpha)
 	m_dwMtrlAlpha=dwAlpha;
 }
 
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+LPDIRECT3DTEXTURE8 CActorInstance::ms_lpDissolveNoiseTexture = nullptr;
+
+void CActorInstance::__EnsureDissolveNoiseTexture()
+{
+	if (ms_lpDissolveNoiseTexture)
+		return;
+	if (!ms_lpd3dDevice)
+		return;
+
+	const uint32_t SIZE = 128; // noise texture resolution
+	const uint32_t GRID = 120;  // noise cells: fewer cells = bigger patches
+
+	LPDIRECT3DTEXTURE8 lpTexture = nullptr;
+	// D3D9Ex does not support D3DPOOL_MANAGED. The dissolve texture is
+	// therefore created in DEFAULT memory for this client renderer.
+#ifdef DIRECTX9EX
+	const D3DPOOL ePool = D3DPOOL_DEFAULT;
+	const DWORD dwUsage = D3DUSAGE_DYNAMIC;
+	const DWORD dwLockFlags = D3DLOCK_DISCARD;
+#else
+	const D3DPOOL ePool = D3DPOOL_MANAGED;
+	const DWORD dwUsage = 0;
+	const DWORD dwLockFlags = 0;
+#endif
+	if (FAILED(ms_lpd3dDevice->CreateTexture(SIZE, SIZE, 1, dwUsage, D3DFMT_A8R8G8B8, ePool, &lpTexture, nullptr)))
+		return;
+
+	// Value-noise: random grid bilinearly interpolated -> soft blobs (patches).
+	float afGrid[GRID + 1][GRID + 1];
+	for (uint32_t gy = 0; gy <= GRID; ++gy)
+		for (uint32_t gx = 0; gx <= GRID; ++gx)
+			afGrid[gy][gx] = (float)rand() / (float)RAND_MAX;
+
+	D3DLOCKED_RECT kLockedRect;
+	if (FAILED(lpTexture->LockRect(0, &kLockedRect, nullptr, dwLockFlags)))
+	{
+		lpTexture->Release();
+		return;
+	}
+
+	{
+		for (uint32_t y = 0; y < SIZE; ++y)
+		{
+			uint32_t * pdwRow = (uint32_t *)((uint8_t *)kLockedRect.pBits + y * kLockedRect.Pitch);
+			const float fGY = (float)y / (float)SIZE * (float)GRID;
+			const uint32_t iy = (uint32_t)fGY;
+			const float fty = fGY - (float)iy;
+
+			for (uint32_t x = 0; x < SIZE; ++x)
+			{
+				const float fGX = (float)x / (float)SIZE * (float)GRID;
+				const uint32_t ix = (uint32_t)fGX;
+				const float ftx = fGX - (float)ix;
+
+				const float fTop = afGrid[iy][ix] * (1.0f - ftx) + afGrid[iy][ix + 1] * ftx;
+				const float fBot = afGrid[iy + 1][ix] * (1.0f - ftx) + afGrid[iy + 1][ix + 1] * ftx;
+				const float fVal = fTop * (1.0f - fty) + fBot * fty;
+
+				// Useful range [8,247] to avoid holes at the start and leftovers at the end.
+				const uint32_t dwA = 8 + (uint32_t)(fVal * 239.0f);
+				pdwRow[x] = (dwA << 24) | 0x00FFFFFF;
+			}
+		}
+		lpTexture->UnlockRect(0);
+	}
+
+	ms_lpDissolveNoiseTexture = lpTexture;
+}
+
+void CActorInstance::__RenderDissolve(uint32_t dwAlphaRef)
+{
+	// Single pass: model color (stage 0) with alpha taken from the noise (stage 1) + alpha-test.
+	// Pixels whose noise <= threshold are discarded -> the model is eaten away "by patches".
+	BeginDiffuseRender();
+	// Specular materials otherwise replace stage 1 while rendering each mesh.
+	// Keeping alpha blending enabled makes them use the diffuse path, so the
+	// dissolve mask remains active for every material on the actor.
+	STATEMANAGER.SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+
+	STATEMANAGER.SaveTexture(1, ms_lpDissolveNoiseTexture);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_TEXCOORDINDEX, 0);
+	// DX9 stores filtering in sampler states. The old D3DTSS_MINFILTER/
+	// D3DTSS_MAGFILTER names are not present in this project's DX9 headers.
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_COLORARG1, D3DTA_CURRENT);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+
+	STATEMANAGER.SaveRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+	STATEMANAGER.SaveRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
+	STATEMANAGER.SaveRenderState(D3DRS_ALPHAREF, dwAlphaRef);
+
+	RenderWithOneTexture();
+
+	STATEMANAGER.RestoreRenderState(D3DRS_ALPHAREF);
+	STATEMANAGER.RestoreRenderState(D3DRS_ALPHAFUNC);
+	STATEMANAGER.RestoreRenderState(D3DRS_ALPHATESTENABLE);
+
+	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ALPHAARG1);
+	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ALPHAOP);
+	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_COLORARG1);
+	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_COLOROP);
+	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXCOORDINDEX);
+	STATEMANAGER.RestoreTexture(1);
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_MAGFILTER);
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_MINFILTER);
+
+	EndDiffuseRender();
+}
+
+void CActorInstance::StartDissolve(float fDuration)
+{
+	m_isDissolving = true;
+	m_fDissolveStartTime = GetLocalTime();
+	m_fDissolveDuration = (fDuration > 0.0f) ? fDuration : 4.0f; // "slow mode"
+}
+
+bool CActorInstance::IsDissolving() const
+{
+	return m_isDissolving;
+}
+
+bool CActorInstance::IsDissolveFinished()
+{
+	if (!m_isDissolving)
+		return false;
+
+	return (GetLocalTime() - m_fDissolveStartTime) >= m_fDissolveDuration;
+}
+#endif
+
 void CActorInstance::OnRender()
 {
+
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+	uint32_t dwDissolveAlphaRef = 0;
+	if (m_isDissolving)
+	{
+		const float fElapsed = GetLocalTime() - m_fDissolveStartTime;
+		float fProgress = (m_fDissolveDuration > 0.0f) ? (fElapsed / m_fDissolveDuration) : 1.0f;
+
+		// Fully dissolved already: draw nothing.
+		if (fProgress >= 1.0f)
+			return;
+
+		if (fProgress < 0.0f)
+			fProgress = 0.0f;
+
+		// The alpha-test threshold rises 0 -> 255: more and more "patches" get discarded.
+		dwDissolveAlphaRef = (uint32_t)(fProgress * 255.0f);
+		__EnsureDissolveNoiseTexture();
+	}
+#endif
+
 	D3DMATERIAL8 kMtrl;
 	STATEMANAGER.GetMaterial(&kMtrl);
 
 	kMtrl.Diffuse=D3DXCOLOR(m_dwMtrlColor);
 	STATEMANAGER.SetMaterial(&kMtrl);
-
 	STATEMANAGER.SaveRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 
-	switch(m_iRenderMode)
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+	if (m_isDissolving && ms_lpDissolveNoiseTexture)
+	{
+		__RenderDissolve(dwDissolveAlphaRef);
+	}
+	else
+#endif
+	{
+	switch (m_iRenderMode)
 	{
 		case RENDER_MODE_NORMAL:
 			BeginDiffuseRender();
@@ -79,8 +242,8 @@ void CActorInstance::OnRender()
 				BlendRenderWithOneTexture();
 			EndModulateRender();
 			break;
+		}
 	}
-
 	STATEMANAGER.RestoreRenderState(D3DRS_CULLMODE);
 
 	kMtrl.Diffuse=D3DXCOLOR(0xffffffff);
@@ -369,6 +532,12 @@ void CActorInstance::RenderCollisionData()
 
 void CActorInstance::RenderToShadowMap()
 {
+
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+	if (m_isDissolving)
+		return;
+#endif
+
 	if (RENDER_MODE_BLEND == m_iRenderMode)
 	if (GetAlphaValue() < 0.5f)
 		return;
@@ -378,4 +547,112 @@ void CActorInstance::RenderToShadowMap()
 	if (m_pkHorse)
 		m_pkHorse->RenderToShadowMap();
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+
+#ifdef ENABLE_RENDER_MODE_GROUPING
+#ifdef ENABLE_GPU_SKINNING
+// Split rendering for GPU skinning batch optimization
+void CActorInstance::RenderSkinnedMeshesOnly()
+{
+	D3DMATERIAL8 kMtrl;
+	STATEMANAGER.GetMaterial(&kMtrl);
+	kMtrl.Diffuse = D3DXCOLOR(m_dwMtrlColor);
+	STATEMANAGER.SetMaterial(&kMtrl);
+
+	STATEMANAGER.SaveRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	STATEMANAGER.SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+
+	CGraphicThingInstance::RenderSkinnedMeshesOnly();
+
+	STATEMANAGER.RestoreRenderState(D3DRS_CULLMODE);
+
+	kMtrl.Diffuse = D3DXCOLOR(0xffffffff);
+	STATEMANAGER.SetMaterial(&kMtrl);
+
+	if (m_pkHorse)
+		m_pkHorse->RenderSkinnedMeshesOnly();
+}
+
+void CActorInstance::RenderRigidMeshesOnly()
+{
+	D3DMATERIAL8 kMtrl;
+	STATEMANAGER.GetMaterial(&kMtrl);
+	kMtrl.Diffuse = D3DXCOLOR(m_dwMtrlColor);
+	STATEMANAGER.SetMaterial(&kMtrl);
+
+	STATEMANAGER.SaveRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	STATEMANAGER.SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+
+	CGraphicThingInstance::RenderRigidMeshesOnly();
+
+	STATEMANAGER.RestoreRenderState(D3DRS_CULLMODE);
+
+	kMtrl.Diffuse = D3DXCOLOR(0xffffffff);
+	STATEMANAGER.SetMaterial(&kMtrl);
+
+	if (m_pkHorse)
+		m_pkHorse->RenderRigidMeshesOnly();
+}
+
+void CActorInstance::BlendRenderSkinnedMeshesOnly()
+{
+	if (m_fAlphaValue <= 0.0f)
+		return;
+
+	STATEMANAGER.SetRenderState(D3DRS_TEXTUREFACTOR, D3DXCOLOR(1.0f, 1.0f, 1.0f, m_fAlphaValue));
+
+	D3DMATERIAL8 kMtrl;
+	STATEMANAGER.GetMaterial(&kMtrl);
+	kMtrl.Diffuse = D3DXCOLOR(m_dwMtrlColor);
+	STATEMANAGER.SetMaterial(&kMtrl);
+
+	STATEMANAGER.SaveRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	STATEMANAGER.SaveRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+	STATEMANAGER.SaveRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	STATEMANAGER.SaveRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+
+	CGraphicThingInstance::BlendRenderSkinnedMeshesOnly();
+
+	STATEMANAGER.RestoreRenderState(D3DRS_DESTBLEND);
+	STATEMANAGER.RestoreRenderState(D3DRS_SRCBLEND);
+	STATEMANAGER.RestoreRenderState(D3DRS_ALPHABLENDENABLE);
+	STATEMANAGER.RestoreRenderState(D3DRS_CULLMODE);
+
+	kMtrl.Diffuse = D3DXCOLOR(0xffffffff);
+	STATEMANAGER.SetMaterial(&kMtrl);
+
+	if (m_pkHorse)
+		m_pkHorse->BlendRenderSkinnedMeshesOnly();
+}
+
+void CActorInstance::BlendRenderRigidMeshesOnly()
+{
+	if (m_fAlphaValue <= 0.0f)
+		return;
+
+	STATEMANAGER.SetRenderState(D3DRS_TEXTUREFACTOR, D3DXCOLOR(1.0f, 1.0f, 1.0f, m_fAlphaValue));
+
+	D3DMATERIAL8 kMtrl;
+	STATEMANAGER.GetMaterial(&kMtrl);
+	kMtrl.Diffuse = D3DXCOLOR(m_dwMtrlColor);
+	STATEMANAGER.SetMaterial(&kMtrl);
+
+	STATEMANAGER.SaveRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+	STATEMANAGER.SaveRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+	STATEMANAGER.SaveRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+	STATEMANAGER.SaveRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+
+	CGraphicThingInstance::BlendRenderRigidMeshesOnly();
+
+	STATEMANAGER.RestoreRenderState(D3DRS_DESTBLEND);
+	STATEMANAGER.RestoreRenderState(D3DRS_SRCBLEND);
+	STATEMANAGER.RestoreRenderState(D3DRS_ALPHABLENDENABLE);
+	STATEMANAGER.RestoreRenderState(D3DRS_CULLMODE);
+
+	kMtrl.Diffuse = D3DXCOLOR(0xffffffff);
+	STATEMANAGER.SetMaterial(&kMtrl);
+
+	if (m_pkHorse)
+		m_pkHorse->BlendRenderRigidMeshesOnly();
+}
+#endif // ENABLE_GPU_SKINNING
+#endif // ENABLE_RENDER_MODE_GROUPING

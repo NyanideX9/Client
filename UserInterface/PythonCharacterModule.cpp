@@ -68,6 +68,9 @@ PyObject * chrCreateInstance(PyObject* poSelf, PyObject* poArgs)
 		kCreateData.m_bType=CActorInstance::TYPE_PC;
 		kCreateData.m_dwLevel = 0;
 		kCreateData.m_dwGuildID=0;
+#ifdef ENABLE_GUILD_ICON_LEADER
+		kCreateData.m_isGuildLeader=false;
+#endif
 		kCreateData.m_dwEmpireID=0;
 		kCreateData.m_dwVID=iVirtualID;
 		kCreateData.m_dwMountVnum=0;
@@ -642,16 +645,24 @@ PyObject * chrPushOnceMotion(PyObject* poSelf, PyObject* poArgs)
 	if (!PyTuple_GetInteger(poArgs, 0, &iMotionIndex))
 		return Py_BuildException();
 
-	float fBlendTime;
-	if (!PyTuple_GetFloat(poArgs, 1, &fBlendTime))
+	float fBlendTime = 0.1f;
+	if (PyTuple_Size(poArgs) >= 2)
 	{
-		fBlendTime = 0.1f;
+		if (!PyTuple_GetFloat(poArgs, 1, &fBlendTime))
+			fBlendTime = 0.1f;
+	}
+
+	float fSpeedRatio = 1.0f;
+	if (PyTuple_Size(poArgs) >= 3)
+	{
+		if (!PyTuple_GetFloat(poArgs, 2, &fSpeedRatio))
+			fSpeedRatio = 1.0f;
 	}
 
 	CInstanceBase * pkInst = CPythonCharacterManager::Instance().GetSelectedInstancePtr();
 	if (!pkInst)
 		return Py_BuildNone();
-	pkInst->PushOnceMotion(WORD(iMotionIndex), fBlendTime);
+	pkInst->PushOnceMotion(WORD(iMotionIndex), fBlendTime, fSpeedRatio);
 
 	return Py_BuildNone();
 }
@@ -1408,6 +1419,13 @@ void initchr()
 	PyModule_AddIntConstant(poModule, "MOTION_CHEERUP",						CRaceMotionData::NAME_CHEERUP);
 	PyModule_AddIntConstant(poModule, "MOTION_BANTER",						CRaceMotionData::NAME_BANTER);
 	PyModule_AddIntConstant(poModule, "MOTION_JOY",							CRaceMotionData::NAME_JOY);
+#ifdef ENABLE_EXPRESSING_EMOTION
+	PyModule_AddIntConstant(poModule, "MOTION_PUSHUP",						CRaceMotionData::NAME_PUSHUP);
+	PyModule_AddIntConstant(poModule, "MOTION_DANCE_7",						CRaceMotionData::NAME_DANCE_7);
+	PyModule_AddIntConstant(poModule, "MOTION_EXERCISE",					CRaceMotionData::NAME_EXERCISE);
+	PyModule_AddIntConstant(poModule, "MOTION_DOZE",						CRaceMotionData::NAME_DOZE);
+	PyModule_AddIntConstant(poModule, "MOTION_SELFIE",						CRaceMotionData::NAME_SELFIE);
+#endif
 
 	PyModule_AddIntConstant(poModule, "MOTION_CHEERS_1",					CRaceMotionData::NAME_CHEERS_1);
 	PyModule_AddIntConstant(poModule, "MOTION_CHEERS_2",					CRaceMotionData::NAME_CHEERS_2);
@@ -1415,30 +1433,22 @@ void initchr()
 	PyModule_AddIntConstant(poModule, "MOTION_KISS_WITH_ASSASSIN",			CRaceMotionData::NAME_KISS_WITH_ASSASSIN);
 	PyModule_AddIntConstant(poModule, "MOTION_KISS_WITH_SURA",				CRaceMotionData::NAME_KISS_WITH_SURA);
 	PyModule_AddIntConstant(poModule, "MOTION_KISS_WITH_SHAMAN",			CRaceMotionData::NAME_KISS_WITH_SHAMAN);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "MOTION_KISS_WITH_WOLFMAN",			CRaceMotionData::NAME_KISS_WITH_WOLFMAN);
-#endif
+
 	PyModule_AddIntConstant(poModule, "MOTION_FRENCH_KISS_WITH_WARRIOR",	CRaceMotionData::NAME_FRENCH_KISS_WITH_WARRIOR);
 	PyModule_AddIntConstant(poModule, "MOTION_FRENCH_KISS_WITH_ASSASSIN",	CRaceMotionData::NAME_FRENCH_KISS_WITH_ASSASSIN);
 	PyModule_AddIntConstant(poModule, "MOTION_FRENCH_KISS_WITH_SURA",		CRaceMotionData::NAME_FRENCH_KISS_WITH_SURA);
 	PyModule_AddIntConstant(poModule, "MOTION_FRENCH_KISS_WITH_SHAMAN",		CRaceMotionData::NAME_FRENCH_KISS_WITH_SHAMAN);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "MOTION_FRENCH_KISS_WITH_WOLFMAN",			CRaceMotionData::NAME_FRENCH_KISS_WITH_WOLFMAN);
-#endif
+
 	PyModule_AddIntConstant(poModule, "MOTION_SLAP_HIT_WITH_WARRIOR",		CRaceMotionData::NAME_SLAP_HIT_WITH_WARRIOR);
 	PyModule_AddIntConstant(poModule, "MOTION_SLAP_HIT_WITH_ASSASSIN",		CRaceMotionData::NAME_SLAP_HIT_WITH_ASSASSIN);
 	PyModule_AddIntConstant(poModule, "MOTION_SLAP_HIT_WITH_SURA",			CRaceMotionData::NAME_SLAP_HIT_WITH_SURA);
 	PyModule_AddIntConstant(poModule, "MOTION_SLAP_HIT_WITH_SHAMAN",		CRaceMotionData::NAME_SLAP_HIT_WITH_SHAMAN);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "MOTION_SLAP_HIT_WITH_WOLFMAN",			CRaceMotionData::NAME_SLAP_HIT_WITH_WOLFMAN);
-#endif
+
 	PyModule_AddIntConstant(poModule, "MOTION_SLAP_HURT_WITH_WARRIOR",		CRaceMotionData::NAME_SLAP_HURT_WITH_WARRIOR);
 	PyModule_AddIntConstant(poModule, "MOTION_SLAP_HURT_WITH_ASSASSIN",		CRaceMotionData::NAME_SLAP_HURT_WITH_ASSASSIN);
 	PyModule_AddIntConstant(poModule, "MOTION_SLAP_HURT_WITH_SURA",			CRaceMotionData::NAME_SLAP_HURT_WITH_SURA);
 	PyModule_AddIntConstant(poModule, "MOTION_SLAP_HURT_WITH_SHAMAN",		CRaceMotionData::NAME_SLAP_HURT_WITH_SHAMAN);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "MOTION_SLAP_HURT_WITH_WOLFMAN",			CRaceMotionData::NAME_SLAP_HURT_WITH_WOLFMAN);
-#endif
+
 	PyModule_AddIntConstant(poModule, "MOTION_DIG",							CRaceMotionData::NAME_DIG);
 
 	PyModule_AddIntConstant(poModule, "MOTION_MODE_RESERVED",				CRaceMotionData::MODE_RESERVED);
@@ -1458,10 +1468,7 @@ void initchr()
 	PyModule_AddIntConstant(poModule, "MOTION_MODE_HORSE_FAN",				CRaceMotionData::MODE_HORSE_FAN);
 	PyModule_AddIntConstant(poModule, "MOTION_MODE_HORSE_BELL",				CRaceMotionData::MODE_HORSE_BELL);
 	PyModule_AddIntConstant(poModule, "MOTION_MODE_WEDDING_DRESS",			CRaceMotionData::MODE_WEDDING_DRESS);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "MOTION_MODE_CLAW",			CRaceMotionData::MODE_CLAW);
-	PyModule_AddIntConstant(poModule, "MOTION_MODE_HORSE_CLAW",			CRaceMotionData::MODE_HORSE_CLAW);
-#endif
+
 
 	PyModule_AddIntConstant(poModule, "DIR_NORTH",							CInstanceBase::DIR_NORTH);
 	PyModule_AddIntConstant(poModule, "DIR_NORTHEAST",						CInstanceBase::DIR_NORTHEAST);
@@ -1484,7 +1491,10 @@ void initchr()
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 	PyModule_AddIntConstant(poModule, "PART_ACCE",							CRaceData::PART_ACCE);
 #endif
-	/////
+
+#if defined(ENABLE_AFFECT_POLYMORPH_REMOVE)
+    PyModule_AddIntConstant(poModule, "NEW_AFFECT_POLYMORPH",                CInstanceBase::NEW_AFFECT_POLYMORPH);
+#endif
 
 	PyModule_AddIntConstant(poModule, "AFFECT_YMIR",						CInstanceBase::AFFECT_YMIR);
 	PyModule_AddIntConstant(poModule, "AFFECT_INVISIBILITY",				CInstanceBase::AFFECT_INVISIBILITY);
@@ -1526,11 +1536,12 @@ void initchr()
 	PyModule_AddIntConstant(poModule, "AFFECT_PREMIUM_SILVER",				CInstanceBase::AFFECT_PREMIUM_SILVER);
 	PyModule_AddIntConstant(poModule, "AFFECT_PREMIUM_GOLD",				CInstanceBase::AFFECT_PREMIUM_GOLD);
 	PyModule_AddIntConstant(poModule, "AFFECT_RAMADAN_RING",				CInstanceBase::AFFECT_RAMADAN_RING);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "AFFECT_BLEEDING",					CInstanceBase::AFFECT_BLEEDING);
-	PyModule_AddIntConstant(poModule, "AFFECT_RED_POSSESSION",				CInstanceBase::AFFECT_RED_POSSESSION);
-	PyModule_AddIntConstant(poModule, "AFFECT_BLUE_POSSESSION",				CInstanceBase::AFFECT_BLUE_POSSESSION);
+#ifdef ENABLE_SPRINT_SHIFT
+	PyModule_AddIntConstant(poModule, "AFFECT_SPRINT", CInstanceBase::AFFECT_SPRINT);
+	PyModule_AddIntConstant(poModule, "AFFECT_SPRINT_HORSE", CInstanceBase::AFFECT_SPRINT_HORSE);
+	PyModule_AddIntConstant(poModule, "NEW_AFFECT_SPRINT", CInstanceBase::NEW_AFFECT_SPRINT);
 #endif
+
 
 	PyModule_AddIntConstant(poModule, "NEW_AFFECT_MALL",					CInstanceBase::NEW_AFFECT_MALL);
 	PyModule_AddIntConstant(poModule, "NEW_AFFECT_NO_DEATH_PENALTY",		CInstanceBase::NEW_AFFECT_NO_DEATH_PENALTY);
@@ -1553,5 +1564,13 @@ void initchr()
 
 	PyModule_AddIntConstant(poModule, "NEW_AFFECT_DRAGON_SOUL_DECK1",		CInstanceBase::NEW_AFFECT_DRAGON_SOUL_DECK1);
 	PyModule_AddIntConstant(poModule, "NEW_AFFECT_DRAGON_SOUL_DECK2",		CInstanceBase::NEW_AFFECT_DRAGON_SOUL_DECK2);
+#ifdef ENABLE_ALIGN_RENEWAL
+	PyModule_AddIntConstant(poModule, "NEW_AFFECT_ALIGN_BONUS1",			CInstanceBase::NEW_AFFECT_ALIGN_BONUS1);
+	PyModule_AddIntConstant(poModule, "NEW_AFFECT_ALIGN_BONUS2",			CInstanceBase::NEW_AFFECT_ALIGN_BONUS2);
+	PyModule_AddIntConstant(poModule, "NEW_AFFECT_ALIGN_BONUS3",			CInstanceBase::NEW_AFFECT_ALIGN_BONUS3);
+	PyModule_AddIntConstant(poModule, "NEW_AFFECT_ALIGN_BONUS4",			CInstanceBase::NEW_AFFECT_ALIGN_BONUS4);
+#endif
+
+
 }
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

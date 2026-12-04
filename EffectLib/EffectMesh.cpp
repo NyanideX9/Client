@@ -470,6 +470,14 @@ void CEffectMeshScript::ReserveMeshData(DWORD dwMeshCount)
 		rMeshData.bTextureAnimationLoopEnable = true;
 		rMeshData.fTextureAnimationFrameDelay = 0.02f;
 		rMeshData.dwTextureAnimationStartFrame = 0;
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		rMeshData.bTerrainDeformationEnable = FALSE;
+		rMeshData.bTerrainDeformationSubdivide = FALSE;
+		rMeshData.iTerrainDeformationSegmentCount = 8;
+		rMeshData.fTerrainDeformationEpsilon = 0.25f;
+		rMeshData.bTerrainDeformationKeepLocalZOffset = FALSE;
+#endif
 	}
 }
 
@@ -565,6 +573,48 @@ BOOL CEffectMeshScript::GetTimeTableAlphaPointer(DWORD dwMeshIndex, TTimeEventTa
 
 	return TRUE;
 }
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+BOOL CEffectMeshScript::isTerrainDeformationEnable(DWORD dwMeshIndex)
+{
+	if (!CheckMeshIndex(dwMeshIndex))
+		return FALSE;
+
+	return m_MeshDataVector[dwMeshIndex].bTerrainDeformationEnable;
+}
+
+BOOL CEffectMeshScript::isTerrainDeformationSubdivide(DWORD dwMeshIndex)
+{
+	if (!CheckMeshIndex(dwMeshIndex))
+		return FALSE;
+
+	return m_MeshDataVector[dwMeshIndex].bTerrainDeformationSubdivide;
+}
+
+int CEffectMeshScript::GetTerrainDeformationSegmentCount(DWORD dwMeshIndex)
+{
+	if (!CheckMeshIndex(dwMeshIndex))
+		return 8;
+
+	return m_MeshDataVector[dwMeshIndex].iTerrainDeformationSegmentCount;
+}
+
+float CEffectMeshScript::GetTerrainDeformationEpsilon(DWORD dwMeshIndex)
+{
+	if (!CheckMeshIndex(dwMeshIndex))
+		return 0.25f;
+
+	return m_MeshDataVector[dwMeshIndex].fTerrainDeformationEpsilon;
+}
+
+BOOL CEffectMeshScript::isTerrainDeformationKeepLocalZOffset(DWORD dwMeshIndex)
+{
+	if (!CheckMeshIndex(dwMeshIndex))
+		return FALSE;
+
+	return m_MeshDataVector[dwMeshIndex].bTerrainDeformationKeepLocalZOffset;
+}
+#endif
 
 BOOL CEffectMeshScript::isMeshAnimationLoop()
 {
@@ -668,6 +718,34 @@ BOOL CEffectMeshScript::OnLoadScript(CTextFileLoader & rTextFileLoader)
 		{
 			rMeshData.TimeEventAlpha.clear();
 		}
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		if (!rTextFileLoader.GetTokenBoolean("terraindeformationenable", &rMeshData.bTerrainDeformationEnable))
+		{
+			rMeshData.bTerrainDeformationEnable = FALSE;
+		}
+		if (!rTextFileLoader.GetTokenBoolean("terraindeformationsubdivide", &rMeshData.bTerrainDeformationSubdivide))
+		{
+			rMeshData.bTerrainDeformationSubdivide = FALSE;
+		}
+		if (!rTextFileLoader.GetTokenInteger("terraindeformationsegmentcount", &rMeshData.iTerrainDeformationSegmentCount))
+		{
+			rMeshData.iTerrainDeformationSegmentCount = 8;
+		}
+		if (rMeshData.iTerrainDeformationSegmentCount < 2)
+			rMeshData.iTerrainDeformationSegmentCount = 2;
+		else if (rMeshData.iTerrainDeformationSegmentCount > 16)
+			rMeshData.iTerrainDeformationSegmentCount = 16;
+
+		if (!rTextFileLoader.GetTokenFloat("terraindeformationepsilon", &rMeshData.fTerrainDeformationEpsilon))
+		{
+			rMeshData.fTerrainDeformationEpsilon = 0.25f;
+		}
+		if (!rTextFileLoader.GetTokenBoolean("terraindeformationkeeplocalzoffset", &rMeshData.bTerrainDeformationKeepLocalZOffset))
+		{
+			rMeshData.bTerrainDeformationKeepLocalZOffset = FALSE;
+		}
+#endif
 	}
 
 	return TRUE;

@@ -19,6 +19,9 @@ class CInstanceBase
 			DWORD	m_dwStateFlags;
 			DWORD	m_dwEmpireID;
 			DWORD	m_dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+			bool	m_isGuildLeader;
+#endif
 			DWORD	m_dwLevel;
 			DWORD	m_dwVID;
 			DWORD	m_dwRace;
@@ -37,7 +40,14 @@ class CInstanceBase
 #ifdef ENABLE_QUIVER_SYSTEM
 			DWORD	m_dwArrow;
 #endif
+
+
+#ifdef ENABLE_ALIGN_RENEWAL
+			int		m_sAlignment;
+#else
 			short	m_sAlignment;
+#endif
+
 			BYTE	m_byPKMode;
 			CAffectFlagContainer	m_kAffectFlags;
 
@@ -123,11 +133,12 @@ class CInstanceBase
 			AFFECT_PREMIUM_SILVER,
 			AFFECT_PREMIUM_GOLD,
 			AFFECT_RAMADAN_RING,
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			AFFECT_BLEEDING,				// 42
-			AFFECT_RED_POSSESSION,			// 43
-			AFFECT_BLUE_POSSESSION,			// 44
+#ifdef ENABLE_SPRINT_SHIFT
+			AFFECT_SPRINT,
+			AFFECT_SPRINT_HORSE,
 #endif
+
+
 
 			AFFECT_NUM = 64,
 
@@ -192,10 +203,20 @@ class CInstanceBase
 			NEW_AFFECT_DRAGON_SOUL_DECK1 = 541,
 			NEW_AFFECT_DRAGON_SOUL_DECK2 = 542,
 
+
 			NEW_AFFECT_RAMADAN_ABILITY = 300,
 			NEW_AFFECT_RAMADAN_RING    = 301,
 
 			NEW_AFFECT_NOG_POCKET_ABILITY = 302,
+#ifdef ENABLE_SPRINT_SHIFT
+			NEW_AFFECT_SPRINT = 306,
+#endif
+#ifdef ENABLE_ALIGN_RENEWAL
+			NEW_AFFECT_ALIGN_BONUS1 = 900,
+			NEW_AFFECT_ALIGN_BONUS2 = 901,
+			NEW_AFFECT_ALIGN_BONUS3 = 902,
+			NEW_AFFECT_ALIGN_BONUS4 = 903,
+#endif
 
 			NEW_AFFECT_QUEST_START_IDX   = 1000,
 		};
@@ -257,6 +278,9 @@ class CInstanceBase
 			NAMECOLOR_PARTY,
 			NAMECOLOR_WARP,
 			NAMECOLOR_WAYPOINT,
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+			NAMECOLOR_OFFLINE_SHOP,
+#endif
 			NAMECOLOR_EXTRA = NAMECOLOR_FUNC + 10,
 			NAMECOLOR_NUM = NAMECOLOR_EXTRA + 10,
 		};
@@ -274,8 +298,15 @@ class CInstanceBase
 			EMOTICON_FISH			= 11,
 			EMOTICON_NUM			= 128,
 
+
+#ifdef ENABLE_ALIGN_RENEWAL
+			TITLE_NUM				= 15,
+			TITLE_NONE				= 10,
+#else
 			TITLE_NUM				= 9,
 			TITLE_NONE				= 4,
+#endif
+
 		};
 
 		enum
@@ -312,15 +343,7 @@ class CInstanceBase
 			EFFECT_BODYARMOR_SPECIAL3,	// 5-1
 #endif
 
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			EFFECT_CLAW_REFINED7,		//22
-			EFFECT_CLAW_REFINED8,		//23
-			EFFECT_CLAW_REFINED9,		//24
 
-			EFFECT_CLAW_REFINED7_LEFT,	//25
-			EFFECT_CLAW_REFINED8_LEFT,	//26
-			EFFECT_CLAW_REFINED9_LEFT,	//27
-#endif
 
 			EFFECT_REFINED_NUM,
 		};
@@ -365,6 +388,11 @@ class CInstanceBase
 			EFFECT_AFFECT,
 			EFFECT_AFFECT_GYEONGGONG = EFFECT_AFFECT + AFFECT_GYEONGGONG,
 			EFFECT_AFFECT_KWAESOK = EFFECT_AFFECT + AFFECT_KWAESOK,
+#ifdef ENABLE_SPRINT_SHIFT
+			EFFECT_AFFECT_SPRINT = EFFECT_AFFECT + AFFECT_SPRINT,
+			EFFECT_AFFECT_SPRINT_HORSE = EFFECT_AFFECT + AFFECT_SPRINT_HORSE,
+#endif
+
 			EFFECT_AFFECT_END = EFFECT_AFFECT + AFFECT_NUM,
 			EFFECT_EMOTICON,
 			EFFECT_EMOTICON_END = EFFECT_EMOTICON + EMOTICON_NUM,
@@ -500,7 +528,7 @@ class CInstanceBase
 		void					Update();
 		bool					UpdateDeleting();
 
-		void					Transform();
+		void					Transform(bool bUpdateLODLevel);
 		void					Deform();
 		void					Render();
 		void					RenderTrace();
@@ -516,7 +544,15 @@ class CInstanceBase
 		void					SetVirtualID(DWORD wVirtualNumber);
 		void					SetVirtualNumber(DWORD dwVirtualNumber);
 		void					SetInstanceType(int iInstanceType);
+
+
+#ifdef ENABLE_ALIGN_RENEWAL
+		void					SetAlignment(int sAlignment);
+#else
 		void					SetAlignment(short sAlignment);
+#endif
+
+
 		void					SetPKMode(BYTE byPKMode);
 		void					SetKiller(bool bFlag);
 		void					SetPartyMemberFlag(bool bFlag);
@@ -536,13 +572,22 @@ class CInstanceBase
 		bool					ChangeArmor(DWORD dwArmor);
 		void					ChangeWeapon(DWORD eWeapon);
 		void					ChangeHair(DWORD eHair);
+#ifdef ENABLE_GUILD_ICON_LEADER
+		void					ChangeGuild(DWORD dwGuildID, bool isGuildLeader);
+#else
 		void					ChangeGuild(DWORD dwGuildID);
+#endif
 		DWORD					GetWeaponType();
 
 		void					SetComboType(UINT uComboType);
 		void					SetAttackSpeed(UINT uAtkSpd);
 		void					SetMoveSpeed(UINT uMovSpd);
 		void					SetRotationSpeed(float fRotSpd);
+
+#ifdef FIX_SHAMAN_SKILL
+		void SetSkillTarget(DWORD dwVID);
+		void ClearSkillTarget();
+#endif
 
 		const char *			GetNameString();
 #ifdef ENABLE_LEVEL_IN_TRADE
@@ -559,6 +604,9 @@ class CInstanceBase
 		DWORD					GetVirtualNumber();
 		DWORD					GetEmpireID();
 		DWORD					GetGuildID();
+#ifdef ENABLE_GUILD_ICON_LEADER
+		bool					IsGuildLeader() const;
+#endif
 		int						GetAlignment();
 		UINT					GetAlignmentGrade();
 		int						GetAlignmentType();
@@ -580,7 +628,7 @@ class CInstanceBase
 		bool					CanAct();
 		bool					CanMove();
 		bool					CanAttack();
-		bool					CanUseSkill();
+		bool					CanUseSkill(DWORD dwSkillIndex = 0);
 		bool					CanFishing();
 		bool					IsConflictAlignmentInstance(CInstanceBase& rkInstVictim);
 		bool					IsAttackableInstance(CInstanceBase& rkInstVictim);
@@ -617,7 +665,21 @@ class CInstanceBase
 		BOOL					IsInSafe();
 		BOOL					IsEnemy();
 		BOOL					IsStone();
+
+#ifdef __SAVE_BLOCK_ATTR__
+		BOOL						IsInBlock();
+#endif
+
+
+#ifdef ENABLE_STONE_SCALE
+		void					RefreshStoneScale();
+#endif
 		BOOL					IsResource();
+#ifdef ENABLE_CZAS_RUDY
+		void					SetOreMiningRemainSeconds(DWORD dwRemainSec);
+		void					ClearOreMiningRemainSeconds();
+		DWORD					GetOreMiningRemainSeconds() const;
+#endif
 		BOOL					IsNPC();
 		BOOL					IsPC();
 		BOOL					IsPoly();
@@ -936,6 +998,9 @@ class CInstanceBase
 		DWORD					m_dwLevel;
 		DWORD					m_dwEmpireID;
 		DWORD					m_dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+		bool					m_isGuildLeader;
+#endif
 #ifdef ENABLE_GUILD_TOKEN_AUTH
 		uint64_t				m_dwGuildToken{};
 #endif
@@ -985,6 +1050,10 @@ class CInstanceBase
 		void __StoneSmoke_Destroy();
 		void __StoneSmoke_Create(DWORD eSmoke);
 
+	public:
+		float					m_fCachedDistanceFromMain;
+		DWORD					m_dwCachedDistanceFrame;
+
 	protected:
 		// Emoticon
 		//DWORD					m_adwCRCEmoticonEffect[EMOTICON_NUM];
@@ -994,7 +1063,15 @@ class CInstanceBase
 		DWORD					m_eShape;
 		DWORD					m_dwRace;
 		DWORD					m_dwVirtualNumber;
+
+
+#ifdef ENABLE_ALIGN_RENEWAL
+		int						m_sAlignment;
+#else
 		short					m_sAlignment;
+#endif
+
+
 		BYTE					m_byPKMode;
 		bool					m_isKiller;
 		bool					m_isPartyMember;
@@ -1005,8 +1082,16 @@ class CInstanceBase
 		DWORD					m_dwAdvActorVID;
 		DWORD					m_dwLastDmgActorVID;
 
+#ifdef FIX_SHAMAN_SKILL
+		DWORD					m_dwSkillTargetVID;
+#endif
+
 		LONG					m_nAverageNetworkGap;
 		DWORD					m_dwNextUpdateHeightTime;
+#ifdef ENABLE_CZAS_RUDY
+		DWORD					m_dwOreMiningRemainSec;
+		DWORD					m_dwOreMiningSyncTimeMSec;
+#endif
 
 		bool					m_isGoing;
 
@@ -1077,7 +1162,11 @@ class CInstanceBase
 		typedef std::queue<SEffectDamage> CommandDamageQueue; // @fixme025 list to queue
 		CommandDamageQueue m_DamageQueue;
 
+#ifdef natek_fix40
+		bool ProcessDamage();
+#else
 		void ProcessDamage();
+#endif
 
 	public:
 		void AddDamageEffect(DWORD damage,BYTE flag,BOOL bSelf,BOOL bTarget);
@@ -1122,7 +1211,9 @@ class CInstanceBase
 
 	protected:
 		static float __GetBackgroundHeight(float x, float y);
+#ifndef DYNAMIC_TREE
 		static DWORD __GetShadowMapColor(float x, float y);
+#endif
 
 	public:
 		static void ResetPerformanceCounter();
@@ -1162,10 +1253,7 @@ class CInstanceBase
 
 inline int RaceToJob(int race)
 {
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	if (race==8)
-		return 4;
-#endif
+
 	const int JOB_NUM = 4;
 	return race % JOB_NUM;
 }
@@ -1178,9 +1266,7 @@ inline int RaceToSex(int race)
 		case 2:
 		case 5:
 		case 7:
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		case 8:
-#endif
+
 			return 1;
 		case 1:
 		case 3:

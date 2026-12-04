@@ -4,6 +4,7 @@
 #include "../eterLib/ResourceManager.h"
 #include "../eterlib/StateManager.h"
 #include "../EterPack/EterPackManager.h"
+#include "../UserInterface/Locale_inc.h"
 
 #include "AreaTerrain.h"
 #include "MapOutdoor.h"
@@ -128,7 +129,6 @@ bool CTerrain::LoadShadowMap(const char * c_pszFileName)
 	Tracef("%d ms\n", ELTimer_GetMSec() - dwStart);
 	return true;
 }
-
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
@@ -470,9 +470,45 @@ bool CTerrain::LoadHeightMap(const char * c_pszFileName)
 {
 	CTerrainImpl::LoadHeightMap(c_pszFileName);
 	DWORD dwStart = ELTimer_GetMSec();
+#ifdef ENABLE_OPTIMIZE_PERFORMANCE
+	const float fHeightScale = m_fHeightScale;
+	const float fNormalZ = 2.0f * static_cast<float>(CELLSCALE);
+	const float fNormalScale = 127.0f;
+	const int iStride = HEIGHTMAP_RAW_XSIZE;
+
+	for (WORD y = 0; y < NORMALMAP_YSIZE; ++y)
+	{
+		WORD* pRowTop = &m_awRawHeightMap[(y) * iStride];
+		WORD* pRowMid = &m_awRawHeightMap[(y + 1) * iStride];
+		WORD* pRowBot = &m_awRawHeightMap[(y + 2) * iStride];
+		char* pNormal = &m_acNormalMap[(y * NORMALMAP_XSIZE) * 3];
+
+		for (WORD x = 0; x < NORMALMAP_XSIZE; ++x)
+		{
+			float nx = -fHeightScale * (static_cast<float>(pRowMid[x]) - static_cast<float>(pRowMid[x + 2]));
+			float ny = -fHeightScale * (static_cast<float>(pRowTop[x + 1]) - static_cast<float>(pRowBot[x + 1]));
+			float nz = fNormalZ;
+
+			const float fInvLen = fNormalScale / sqrtf(nx * nx + ny * ny + nz * nz);
+			nx *= fInvLen;
+			ny *= fInvLen;
+			nz *= fInvLen;
+
+			int ix, iy, iz;
+			PR_FLOAT_TO_INT(nx, ix);
+			PR_FLOAT_TO_INT(ny, iy);
+			PR_FLOAT_TO_INT(nz, iz);
+
+			*pNormal++ = static_cast<char>(ix);
+			*pNormal++ = static_cast<char>(iy);
+			*pNormal++ = static_cast<char>(iz);
+		}
+	}
+#else
 	for (WORD y = 0; y < NORMALMAP_YSIZE; ++y)
 		for (WORD x = 0; x < NORMALMAP_XSIZE; ++x)
 			CalculateNormal(x, y);
+#endif
 
 	Tracef("LoadHeightMap::CalculateNormal %d ms\n", ELTimer_GetMSec() - dwStart);
 	return true;
@@ -546,11 +582,8 @@ void CTerrain::RAW_DeallocateSplats(bool bBGLoading)
 
 		if (m_lpAlphaTexture[i])
 		{
-			ULONG ulRef;
-			do
-			{
-				ulRef = m_lpAlphaTexture[i]->Release();
-			} while(ulRef > 0);
+			//21.06.2026r fix dx9ex - wymuszanie Release az do zera lamalo ownership COM i grozilo over-release/use-after-free
+			m_lpAlphaTexture[i]->Release();
 		}
 
 		rSplat.pd3dTexture = m_lpAlphaTexture[i] = NULL;
@@ -653,13 +686,8 @@ void CTerrain::RAW_GenerateSplat(bool bBGLoading)
 				{
 					if (m_lpAlphaTexture[i])
 					{
-						ULONG ulRef;
-						do
-						{
-							ulRef = m_lpAlphaTexture[i]->Release();
-							if (ulRef > 0)
-								TraceError(" CTerrain::RAW_GenerateSplat - TileCount > 0 : Alpha Texture Release(%d) ERROR", ulRef);
-						} while(ulRef > 0);
+						//21.06.2026r fix dx9ex - wymuszanie Release az do zera lamalo ownership COM i grozilo over-release/use-after-free
+						m_lpAlphaTexture[i]->Release();
 					}
 
 					rSplat.pd3dTexture = m_lpAlphaTexture[i] = NULL;
@@ -670,6 +698,60 @@ void CTerrain::RAW_GenerateSplat(bool bBGLoading)
 
 				aptr = abyAlphaMap;
 
+#ifdef ENABLE_OPTIMIZE_PERFORMANCE
+				const BYTE* pTileMap = m_abyTileMap;
+				const int iStride = TILEMAP_RAW_XSIZE;
+
+				for (long y = 0; y < SPLATALPHA_RAW_YSIZE; ++y)
+				{
+					const BYTE* pRow = pTileMap + (y * iStride);
+					const BYTE* pRowUp = (y > 0) ? (pRow - iStride) : NULL;
+					const BYTE* pRowDown = (y < SPLATALPHA_RAW_YSIZE - 1) ? (pRow + iStride) : NULL;
+
+					for (long x = 0; x < SPLATALPHA_RAW_XSIZE; ++x)
+					{
+						BYTE byTileNum = pRow[x];
+						if (byTileNum == i)
+						{
+							*aptr++ = 0xFF;
+						}
+						else if (byTileNum > i)
+						{
+							bool bFound = false;
+
+							if (x > 0 && pRow[x - 1] == i)
+								bFound = true;
+							else if (x < SPLATALPHA_RAW_XSIZE - 1 && pRow[x + 1] == i)
+								bFound = true;
+							else if (pRowUp)
+							{
+								if (pRowUp[x] == i)
+									bFound = true;
+								else if (x > 0 && pRowUp[x - 1] == i)
+									bFound = true;
+								else if (x < SPLATALPHA_RAW_XSIZE - 1 && pRowUp[x + 1] == i)
+									bFound = true;
+							}
+
+							if (!bFound && pRowDown)
+							{
+								if (pRowDown[x] == i)
+									bFound = true;
+								else if (x > 0 && pRowDown[x - 1] == i)
+									bFound = true;
+								else if (x < SPLATALPHA_RAW_XSIZE - 1 && pRowDown[x + 1] == i)
+									bFound = true;
+							}
+
+							*aptr++ = bFound ? 0xFF : 0x00;
+						}
+						else
+						{
+							*aptr++ = 0x00;
+						}
+					}
+				}
+#else
 				for (long y = 0; y < SPLATALPHA_RAW_YSIZE; ++y)
 				{
 					for (long x = 0; x < SPLATALPHA_RAW_XSIZE; ++x)
@@ -728,6 +810,7 @@ void CTerrain::RAW_GenerateSplat(bool bBGLoading)
  						++aptr;
 					}
 				}
+#endif
 
 				rSplat.pd3dTexture = AddTexture32(i, abyAlphaMap, SPLATALPHA_RAW_XSIZE, SPLATALPHA_RAW_YSIZE);
 			}
@@ -737,13 +820,8 @@ void CTerrain::RAW_GenerateSplat(bool bBGLoading)
 				{
 					if (m_lpAlphaTexture[i])
 					{
-						ULONG ulRef;
-						do
-						{
-							ulRef = m_lpAlphaTexture[i]->Release();
-							if (ulRef > 0)
-								TraceError(" CTerrain::RAW_GenerateSplat - TileDount 0 : Alpha Texture Release(%d) ERROR", ulRef);
-						} while(ulRef > 0);
+						//21.06.2026r fix dx9ex - wymuszanie Release az do zera lamalo ownership COM i grozilo over-release/use-after-free
+						m_lpAlphaTexture[i]->Release();
 					}
 
 					rSplat.pd3dTexture = m_lpAlphaTexture[i] = NULL;
@@ -755,7 +833,11 @@ void CTerrain::RAW_GenerateSplat(bool bBGLoading)
 	}
 }
 
+#ifdef DIRECTX9
+LPDIRECT3DTEXTURE9 CTerrain::AddTexture32(BYTE byImageNum, BYTE * pbyImage, long lTextureWidth, long lTextureHeight)
+#else
 LPDIRECT3DTEXTURE8 CTerrain::AddTexture32(BYTE byImageNum, BYTE * pbyImage, long lTextureWidth, long lTextureHeight)
+#endif
 {
 	assert(NULL==m_lpAlphaTexture[byImageNum]);
 
@@ -773,17 +855,26 @@ LPDIRECT3DTEXTURE8 CTerrain::AddTexture32(BYTE byImageNum, BYTE * pbyImage, long
 		format = D3DFMT_A4R4G4B4;
 
 	bool bResizedAndSuccess = false;
-
-	IDirect3DTexture8* pkTex=NULL;
+#ifdef DIRECTX9
+	IDirect3DTexture9 * pkTex = nullptr;
+#else
+	IDirect3DTexture8 * pkTex = NULL;
+#endif
 
 	UINT uiNewWidth = 256;
 	UINT uiNewHeight = 256;
-	hr = ms_lpd3dDevice->CreateTexture(
-		uiNewWidth, uiNewHeight, 5, 0,
-		format, D3DPOOL_MANAGED, &pkTex);
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	hr = ms_lpd3dDevice->CreateTexture(uiNewWidth, uiNewHeight, 5, D3DUSAGE_DYNAMIC, format, D3DPOOL_DEFAULT, &pkTex, nullptr);
+#else
+	hr = ms_lpd3dDevice->CreateTexture(uiNewWidth, uiNewHeight, 5, 0, format, D3DPOOL_MANAGED, &pkTex, nullptr);
+#endif //DIRECTX9EX
+#else
+	hr = ms_lpd3dDevice->CreateTexture(uiNewWidth, uiNewHeight, 5, 0, format, D3DPOOL_MANAGED, &pkTex);
+#endif //DIRECTX9
 	if (FAILED(hr))
 	{
-		TraceError("CTerrain::AddTexture32 - CreateTexture Error");
+		TraceError("CTerrain::AddTexture32 - CreateTexture failed hr=0x%08X w=%u h=%u levels=%u usage=%u fmt=%u pool=%u", hr, uiNewWidth, uiNewHeight, 5u, (unsigned)D3DUSAGE_DYNAMIC, (unsigned)format, (unsigned)D3DPOOL_DEFAULT);
 		return NULL;
 	}
 
@@ -1137,30 +1228,55 @@ void CTerrain::AllocateMarkedSplats(BYTE * pbyAlphaMap)
 
 	if (m_lpMarkedTexture)
 	{
-		ULONG ulRef;
-		do
-		{
-			ulRef = m_lpMarkedTexture->Release();
-		} while(ulRef > 0);
+		//21.06.2026r fix dx9ex - wymuszanie Release az do zera lamalo ownership COM i grozilo over-release/use-after-free
+		m_lpMarkedTexture->Release();
+		m_lpMarkedTexture = NULL;
 	}
 
-	do
+	#ifdef DIRECTX9
+	#ifdef DIRECTX9EX
+	hr = ms_lpd3dDevice->CreateTexture(ATTRMAP_XSIZE, ATTRMAP_YSIZE, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &m_lpMarkedTexture, NULL);
+	#else
+	hr = ms_lpd3dDevice->CreateTexture(ATTRMAP_XSIZE, ATTRMAP_YSIZE, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &m_lpMarkedTexture, nullptr);
+	#endif
+	#else
+	hr = ms_lpd3dDevice->CreateTexture(ATTRMAP_XSIZE, ATTRMAP_YSIZE, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &m_lpMarkedTexture);
+	#endif
+	if (FAILED(hr))
 	{
-		hr = ms_lpd3dDevice->CreateTexture(ATTRMAP_XSIZE, ATTRMAP_YSIZE, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &m_lpMarkedTexture);
-	} while(FAILED(hr));
+		//21.06.2026r fix dx9ex - petla do/while na CreateTexture mogla zawiesic klient przy stalej awarii urzadzenia
+		TraceError("CTerrain::AllocateMarkedSplats - CreateTexture failed hr=0x%08X", hr);
+		rAttrSplat.pd3dTexture = NULL;
+		m_bMarked = false;
+		return;
+	}
 
 	D3DLOCKED_RECT d3dlr;
-	do
+	hr = m_lpMarkedTexture->LockRect(0, &d3dlr, 0, 0);
+	if (FAILED(hr))
 	{
-		hr = m_lpMarkedTexture->LockRect(0, &d3dlr, 0, 0);
-	} while(FAILED(hr));
+		//21.06.2026r fix dx9ex - petla do/while na LockRect mogla zawiesic klient i zostawiala texture bez cleanupu
+		TraceError("CTerrain::AllocateMarkedSplats - LockRect failed hr=0x%08X", hr);
+		m_lpMarkedTexture->Release();
+		m_lpMarkedTexture = NULL;
+		rAttrSplat.pd3dTexture = NULL;
+		m_bMarked = false;
+		return;
+	}
 
 	PutImage32(pbyAlphaMap, (BYTE*) d3dlr.pBits, ATTRMAP_XSIZE, d3dlr.Pitch, ATTRMAP_XSIZE, ATTRMAP_YSIZE);
 
-	do
+	hr = m_lpMarkedTexture->UnlockRect(0);
+	if (FAILED(hr))
 	{
-		hr = m_lpMarkedTexture->UnlockRect(0);
-	} while(FAILED(hr));
+		//21.06.2026r fix dx9ex - petla do/while na UnlockRect mogla zawiesic klient i zostawiala texture w nieznanym stanie
+		TraceError("CTerrain::AllocateMarkedSplats - UnlockRect failed hr=0x%08X", hr);
+		m_lpMarkedTexture->Release();
+		m_lpMarkedTexture = NULL;
+		rAttrSplat.pd3dTexture = NULL;
+		m_bMarked = false;
+		return;
+	}
 
 	rAttrSplat.pd3dTexture = m_lpMarkedTexture;
 	m_bMarked = true;
@@ -1171,11 +1287,8 @@ void CTerrain::DeallocateMarkedSplats()
 	TTerainSplat & rSplat = m_MarkedSplatPatch.Splats[0];
 	if (m_lpMarkedTexture)
 	{
-		ULONG ulRef;
-		do
-		{
-			ulRef = m_lpMarkedTexture->Release();
-		} while(ulRef > 0);
+		//21.06.2026r fix dx9ex - wymuszanie Release az do zera lamalo ownership COM i grozilo over-release/use-after-free
+		m_lpMarkedTexture->Release();
 	}
 
 	rSplat.pd3dTexture = NULL;

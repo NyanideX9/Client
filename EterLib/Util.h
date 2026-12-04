@@ -5,7 +5,11 @@
 #include <map>
 #include <vector>
 
+#ifdef DIRECTX9
+#include <MicrosoftDirectX/d3dx9.h>
+#else
 #include <d3dx8.h>
+#endif
 
 template<typename T>
 class CTransitor
@@ -109,4 +113,6 @@ extern void base64_decode(const char * str,char * resultStr);
 
 extern DWORD GetMaxTextureWidth();
 extern DWORD GetMaxTextureHeight();
+extern void SetRuntimeFreeTypeEnabled(bool bEnabled);
+extern bool IsRuntimeFreeTypeEnabled();
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

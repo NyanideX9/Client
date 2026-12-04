@@ -208,6 +208,20 @@ PyObject * chatGetLineStep(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildValue("i", CPythonChat::Instance().GetLineStep(iID));
 }
 
+#ifdef natek_fix42
+PyObject * chatGetChatMode(PyObject* poSelf, PyObject* poArgs)
+{
+	int iID;
+	if (!PyTuple_GetInteger(poArgs, 0, &iID))
+		return Py_BuildException();
+
+	int iChatMode = 0;
+	bool bHasMode = CPythonChat::Instance().GetChatMode(iID, &iChatMode);
+
+	return Py_BuildValue("ii", bHasMode ? 1 : 0, iChatMode);
+}
+#endif
+
 PyObject * chatAppendChat(PyObject* poSelf, PyObject* poArgs)
 {
 	int iType;
@@ -472,6 +486,10 @@ void initChat()
 		{ "GetVisibleLineCount",	chatGetVisibleLineCount,	METH_VARARGS },
 		{ "GetLineStep",			chatGetLineStep,			METH_VARARGS },
 
+#ifdef natek_fix42
+		{ "GetChatMode",			chatGetChatMode,			METH_VARARGS },
+#endif
+
 		// Chat
 		{ "AppendChat",				chatAppendChat,				METH_VARARGS },
 		{ "AppendChatWithDelay",	chatAppendChatWithDelay,	METH_VARARGS },
@@ -508,9 +526,7 @@ void initChat()
 	PyModule_AddIntConstant(poModule, "CHAT_TYPE_WHISPER",		CHAT_TYPE_WHISPER);
 	PyModule_AddIntConstant(poModule, "CHAT_TYPE_BIG_NOTICE",	CHAT_TYPE_BIG_NOTICE);
 	PyModule_AddIntConstant(poModule, "CHAT_TYPE_MONARCH_NOTICE",	CHAT_TYPE_MONARCH_NOTICE);
-#ifdef ENABLE_DICE_SYSTEM
-	PyModule_AddIntConstant(poModule, "CHAT_TYPE_DICE_INFO",	CHAT_TYPE_DICE_INFO);
-#endif
+
 	PyModule_AddIntConstant(poModule, "WHISPER_TYPE_CHAT",		CPythonChat::WHISPER_TYPE_CHAT);
 	PyModule_AddIntConstant(poModule, "WHISPER_TYPE_SYSTEM",	CPythonChat::WHISPER_TYPE_SYSTEM);
 	PyModule_AddIntConstant(poModule, "WHISPER_TYPE_GM",		CPythonChat::WHISPER_TYPE_GM);

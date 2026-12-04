@@ -4,12 +4,26 @@
 #include "AccountConnector.h"
 #include "PythonGuild.h"
 #include "Test.h"
-
 #include "AbstractPlayer.h"
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+#include "PythonPlayerSettingsModule.h"
+#endif
 
 static std::string gs_stServerInfo;
 extern BOOL gs_bEmpireLanuageEnable;
 std::list<std::string> g_kList_strCommand;
+
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+inline bool str_to_numbers(long long& out, const char *in)
+{
+	if (0 == in || 0 == in[0])	return false;
+
+	out = (long long)_strtoui64(in, NULL, 10);
+	return true;
+}
+extern inline bool str_to_numbers(long long& out, const char *in);
+#endif
 
 PyObject* netGetBettingGuildWarValue(PyObject* poSelf, PyObject* poArgs)
 {
@@ -97,6 +111,73 @@ PyObject* netLoadInsultList(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildValue("i", rkNetStream.LoadInsultList(szFileName));
 }
 
+#ifdef __BL_TELEPORT__
+PyObject* netGetTeleportList(PyObject* poSelf, PyObject* poArgs)
+{
+	const CPythonNetworkStream::TTeleportVec& teleportVec = CPythonNetworkStream::Instance().GetTeleportVec();
+	PyObject* poTeleportList = PyList_New(teleportVec.size());
+	if (!poTeleportList)
+		return NULL;
+
+	for (size_t i = 0; i < teleportVec.size(); ++i)
+	{
+		const CPythonNetworkStream::STeleport& teleport = *teleportVec[i];
+		PyObject* poDescList = PyList_New(teleport.desc_vec.size());
+		if (!poDescList)
+		{
+			Py_DECREF(poTeleportList);
+			return NULL;
+		}
+
+		for (size_t j = 0; j < teleport.desc_vec.size(); ++j)
+		{
+			PyObject* poDescLine = Py_BuildValue("s", teleport.desc_vec[j].c_str());
+			if (!poDescLine)
+			{
+				Py_DECREF(poDescList);
+				Py_DECREF(poTeleportList);
+				return NULL;
+			}
+
+			PyList_SetItem(poDescList, j, poDescLine);
+		}
+
+		PyObject* poTeleport = Py_BuildValue("ssOssii",
+			teleport.name.c_str(),
+			teleport.display_name.c_str(),
+			poDescList,
+			teleport.image.c_str(),
+			teleport.minimap.c_str(),
+			teleport.min_level,
+			teleport.price);
+		Py_DECREF(poDescList);
+
+		if (!poTeleport)
+		{
+			Py_DECREF(poTeleportList);
+			return NULL;
+		}
+
+		PyList_SetItem(poTeleportList, i, poTeleport);
+	}
+
+	return poTeleportList;
+}
+
+PyObject* netTeleport(PyObject* poSelf, PyObject* poArgs)
+{
+	int index;
+	if (!PyTuple_GetInteger(poArgs, 0, &index))
+		return Py_BuildException();
+
+	if (index < 0 || index > 255)
+		return Py_BuildException();
+
+	CPythonNetworkStream::Instance().SendTeleportPacket(static_cast<BYTE>(index));
+	return Py_BuildNone();
+}
+#endif
+
 PyObject* netUploadMark(PyObject* poSelf, PyObject* poArgs)
 {
 	char* szFileName;
@@ -134,6 +215,15 @@ PyObject* netGetMainActorVID(PyObject* poSelf, PyObject* poArgs)
 	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
 	return Py_BuildValue("i", rkNetStream.GetMainActorVID());
 }
+
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+PyObject* netEnvanterpaketi(PyObject* poSelf, PyObject* poArgs)
+{	
+	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
+	rkNetStream.Envanter_paketi();
+	return Py_BuildNone();
+}
+#endif
 
 PyObject* netGetMainActorRace(PyObject* poSelf, PyObject* poArgs)
 {
@@ -271,6 +361,10 @@ PyObject* netSetTCPRecvBufferSize(PyObject* poSelf, PyObject* poArgs)
 	int bufSize;
 	if (!PyTuple_GetInteger(poArgs, 0, &bufSize))
 		return Py_BuildException();
+
+#ifdef __ENABLE_LARGE_DYNAMIC_PACKET__
+	bufSize = MAX(bufSize, (300*1024));
+#endif
 
 	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
 	rkNetStream.SetRecvBufferSize(bufSize);
@@ -427,6 +521,24 @@ PyObject* netDirectEnter(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef ENABLE_FIRST_FAST_LOADING
+PyObject* netIsFirstFastLoadingFromSelect(PyObject* poSelf, PyObject* poArgs)
+{
+	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
+	return Py_BuildValue("i", rkNetStream.IsFirstFastLoadingFromSelect());
+}
+#endif
+
+PyObject* netIsFastSameCoreWarpLoading(PyObject* poSelf, PyObject* poArgs)
+{
+#ifdef ENABLE_FAST_WARP
+	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
+	return Py_BuildValue("i", rkNetStream.IsFastSameCoreWarpLoading());
+#else
+	return Py_BuildValue("i", 0);
+#endif
+}
+
 PyObject* netSendSelectCharacterPacket(PyObject* poSelf, PyObject* poArgs)
 {
 	int Index;
@@ -530,6 +642,19 @@ PyObject* netSendChatPacket(PyObject* poSelf, PyObject* poArgs)
 	rkNetStream.SendChatPacket(szLine, iType);
 	return Py_BuildNone();
 }
+
+#ifdef LOTERIA_MOJA
+PyObject* netSendFortuneRewardPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	unsigned long dwSessionId;
+	if (!PyTuple_GetUnsignedLong(poArgs, 0, &dwSessionId))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rkNetStream = CPythonNetworkStream::Instance();
+	rkNetStream.SendFortuneRewardPacket(static_cast<DWORD>(dwSessionId));
+	return Py_BuildNone();
+}
+#endif
 
 PyObject* netSendEmoticon(PyObject* poSelf, PyObject* poArgs)
 {
@@ -725,6 +850,8 @@ PyObject* netSendItemDropPacketNew(PyObject* poSelf, PyObject* poArgs)
 	default:
 		return Py_BuildException();
 	}
+	if (count < 0 || count > 65535)
+		return Py_BuildNone();
 	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
 	rkNetStream.SendItemDropPacketNew(Cell, 0, count);
 	return Py_BuildNone();
@@ -741,6 +868,18 @@ PyObject* netSendElkDropPacket(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef FULL_YANG
+PyObject* netSendGoldDropPacketNew(PyObject* poSelf, PyObject* poArgs)
+{
+	GoldType iElk;
+	if (!PyTuple_GetLongLong(poArgs, 0, &iElk))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
+	rkNetStream.SendItemDropPacketNew(TItemPos (RESERVED_WINDOW, 0), iElk, 0);
+	return Py_BuildNone();
+}
+#else
 PyObject* netSendGoldDropPacketNew(PyObject* poSelf, PyObject* poArgs)
 {
 	int iElk;
@@ -751,6 +890,8 @@ PyObject* netSendGoldDropPacketNew(PyObject* poSelf, PyObject* poArgs)
 	rkNetStream.SendItemDropPacketNew(TItemPos (RESERVED_WINDOW, 0), (DWORD) iElk, 0);
 	return Py_BuildNone();
 }
+#endif
+
 
 #if defined(ENABLE_CHEQUE_SYSTEM) && !defined(DISABLE_CHEQUE_DROP)
 PyObject* netSendChequeDropPacketNew(PyObject* poSelf, PyObject* poArgs)
@@ -800,9 +941,61 @@ PyObject* netSendItemMovePacket(PyObject* poSelf, PyObject* poArgs)
 	}
 
 	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
-	rkNetStream.SendItemMovePacket(Cell, ChangeCell, (BYTE) num);
+	if (num < 0 || num > 65535)
+		return Py_BuildNone();
+
+	rkNetStream.SendItemMovePacket(Cell, ChangeCell, static_cast<WORD>(num));
 	return Py_BuildNone();
 }
+
+#ifdef RENEWAL_SPLIT_ITEMS
+PyObject* netSendFastSplitItemPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	TItemPos Cell;
+	TItemPos ChangeCell;
+	int num;
+	int stack_count;
+
+	switch (PyTuple_Size(poArgs))
+	{
+	case 4:
+		if (!PyTuple_GetInteger(poArgs, 0, &Cell.cell))
+			return Py_BuildException();
+		if (!PyTuple_GetInteger(poArgs, 1, &ChangeCell.cell))
+			return Py_BuildException();
+		if (!PyTuple_GetInteger(poArgs, 2, &num))
+			return Py_BuildException();
+		if (!PyTuple_GetInteger(poArgs, 3, &stack_count))
+			return Py_BuildException();
+		break;
+	case 6:
+		{
+			if (!PyTuple_GetByte(poArgs, 0, &Cell.window_type))
+				return Py_BuildException();
+			if (!PyTuple_GetInteger(poArgs, 1, &Cell.cell))
+				return Py_BuildException();
+			if (!PyTuple_GetByte(poArgs, 2, &ChangeCell.window_type))
+				return Py_BuildException();
+			if (!PyTuple_GetInteger(poArgs, 3, &ChangeCell.cell))
+				return Py_BuildException();
+			if (!PyTuple_GetInteger(poArgs, 4, &num))
+				return Py_BuildException();
+			if (!PyTuple_GetInteger(poArgs, 5, &stack_count))
+				return Py_BuildException();
+		}
+		break;
+	default:
+		return Py_BuildException();
+	}
+
+	if (num <= 0 || num > 65535 || stack_count <= 0 || stack_count > 255)
+		return Py_BuildNone();
+
+	CPythonNetworkStream& rkNetStream = CPythonNetworkStream::Instance();
+	rkNetStream.SendFastSplitItemPacket(Cell, ChangeCell, static_cast<WORD>(num), static_cast<BYTE>(stack_count));
+	return Py_BuildNone();
+}
+#endif
 
 PyObject* netSendItemPickUpPacket(PyObject* poSelf, PyObject* poArgs)
 {
@@ -867,6 +1060,33 @@ PyObject* netSendShopBuyPacket(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef ENABLE_ITEMSHOP
+PyObject* netSendItemShopOpenPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	// 1.1: Otwarcie ItemShop nie przechodzi juz przez tekstowa komende czatu.
+	CPythonNetworkStream::Instance().SendItemShopOpenPacket();
+	return Py_BuildNone();
+}
+
+PyObject* netSendItemShopBuyPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	int iItemID;
+	int iCategory;
+	BYTE bCount;
+	if (!PyTuple_GetInteger(poArgs, 0, &iItemID) ||
+		!PyTuple_GetInteger(poArgs, 1, &iCategory) ||
+		!PyTuple_GetByte(poArgs, 2, &bCount))
+		return Py_BuildException();
+
+	if (iItemID < 0 || iCategory < 0 || bCount == 0)
+		return Py_BuildException();
+
+	CPythonNetworkStream::Instance().SendItemShopBuyPacket(
+		static_cast<DWORD>(iItemID), static_cast<DWORD>(iCategory), bCount);
+	return Py_BuildNone();
+}
+#endif
+
 PyObject* netSendShopSellPacket(PyObject* poSelf, PyObject* poArgs)
 {
 	int iSlotNumber;
@@ -885,8 +1105,16 @@ PyObject* netSendShopSellPacketNew(PyObject* poSelf, PyObject* poArgs)
 	int iCount;
 	if (!PyTuple_GetInteger(poArgs, 1, &iCount))
 		return Py_BuildException();
+	int iWindowType = INVENTORY;
+	if (PyTuple_Size(poArgs) >= 3)
+	{
+		if (!PyTuple_GetInteger(poArgs, 2, &iWindowType))
+			return Py_BuildException();
+	}
+	if (iCount < 0 || iCount > 65535)
+		return Py_BuildException();
 	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
-	rkNetStream.SendShopSellPacketNew(iSlotNumber, iCount);
+	rkNetStream.SendShopSellPacketNew(static_cast<BYTE>(iSlotNumber), static_cast<WORD>(iCount), static_cast<BYTE>(iWindowType));
 	return Py_BuildNone();
 }
 
@@ -901,6 +1129,18 @@ PyObject* netSendExchangeStartPacket(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef FULL_YANG
+PyObject* netSendExchangeElkAddPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	GoldType iElk;
+	if (!PyTuple_GetLongLong(poArgs, 0, &iElk))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
+	rkNetStream.SendExchangeElkAddPacket(iElk);
+	return Py_BuildNone();
+}
+#else
 PyObject* netSendExchangeElkAddPacket(PyObject* poSelf, PyObject* poArgs)
 {
 	int iElk;
@@ -911,6 +1151,9 @@ PyObject* netSendExchangeElkAddPacket(PyObject* poSelf, PyObject* poArgs)
 	rkNetStream.SendExchangeElkAddPacket(iElk);
 	return Py_BuildNone();
 }
+#endif
+
+
 
 #ifdef ENABLE_CHEQUE_SYSTEM
 PyObject* netSendExchangeChequeAddPacket(PyObject* poSelf, PyObject* poArgs)
@@ -938,7 +1181,11 @@ PyObject* netSendExchangeItemAddPacket(PyObject* poSelf, PyObject* poArgs)
 		return Py_BuildException();
 
 	CPythonNetworkStream& rkNetStream=CPythonNetworkStream::Instance();
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	rkNetStream.SendExchangeItemAddPacket(TItemPos(bWindowType, wSlotIndex), iDisplaySlotIndex, iDisplaySlotIndex == -1);
+#else
 	rkNetStream.SendExchangeItemAddPacket(TItemPos(bWindowType, wSlotIndex), iDisplaySlotIndex);
+#endif
 	return Py_BuildNone();
 }
 
@@ -1173,6 +1420,19 @@ PyObject* netSendPartyParameterPacket(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef FULL_YANG
+PyObject* netSendSafeboxSaveMoneyPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	GoldType iMoney;
+	if (!PyTuple_GetLongLong(poArgs, 0, &iMoney))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
+	rns.SendSafeBoxMoneyPacket(SAFEBOX_MONEY_STATE_SAVE, iMoney);
+
+	return Py_BuildNone();
+}
+#else
 PyObject* netSendSafeboxSaveMoneyPacket(PyObject* poSelf, PyObject* poArgs)
 {
 	int iMoney;
@@ -1184,7 +1444,21 @@ PyObject* netSendSafeboxSaveMoneyPacket(PyObject* poSelf, PyObject* poArgs)
 
 	return Py_BuildNone();
 }
+#endif
 
+#ifdef FULL_YANG
+PyObject* netSendSafeboxWithdrawMoneyPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	GoldType iMoney;
+	if (!PyTuple_GetLongLong(poArgs, 0, &iMoney))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
+	rns.SendSafeBoxMoneyPacket(SAFEBOX_MONEY_STATE_WITHDRAW, iMoney);
+
+	return Py_BuildNone();
+}
+#else
 PyObject* netSendSafeboxWithdrawMoneyPacket(PyObject* poSelf, PyObject* poArgs)
 {
 	int iMoney;
@@ -1196,14 +1470,27 @@ PyObject* netSendSafeboxWithdrawMoneyPacket(PyObject* poSelf, PyObject* poArgs)
 
 	return Py_BuildNone();
 }
+#endif
+
 
 PyObject* netSendSafeboxCheckinPacket(PyObject* poSelf, PyObject* poArgs)
 {
 	TItemPos InventoryPos;
 	int iSafeBoxPos;
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	bool SelectPosAuto = false;
+#endif
 
 	switch (PyTuple_Size(poArgs))
 	{
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	case 1:
+		iSafeBoxPos = 0;
+		if (!PyTuple_GetInteger(poArgs, 0, &InventoryPos.cell))
+			return Py_BuildException();
+		SelectPosAuto = true;
+		break;
+#endif
 	case 2:
 		InventoryPos.window_type = INVENTORY;
 		if (!PyTuple_GetInteger(poArgs, 0, &InventoryPos.cell))
@@ -1223,7 +1510,11 @@ PyObject* netSendSafeboxCheckinPacket(PyObject* poSelf, PyObject* poArgs)
 	}
 
 	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	rns.SendSafeBoxCheckinPacket(InventoryPos, iSafeBoxPos, SelectPosAuto);
+#else
 	rns.SendSafeBoxCheckinPacket(InventoryPos, iSafeBoxPos);
+#endif
 
 	return Py_BuildNone();
 }
@@ -1232,9 +1523,19 @@ PyObject* netSendSafeboxCheckoutPacket(PyObject* poSelf, PyObject* poArgs)
 {
 	int iSafeBoxPos;
 	TItemPos InventoryPos;
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	bool SelectPosAuto = false;
+#endif
 
 	switch (PyTuple_Size(poArgs))
 	{
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	case 1:
+		if (!PyTuple_GetInteger(poArgs, 0, &iSafeBoxPos))
+			return Py_BuildException();
+		SelectPosAuto = true;
+		break;
+#endif
 	case 2:
 		if (!PyTuple_GetInteger(poArgs, 0, &iSafeBoxPos))
 			return Py_BuildException();
@@ -1254,7 +1555,11 @@ PyObject* netSendSafeboxCheckoutPacket(PyObject* poSelf, PyObject* poArgs)
 	}
 
 	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	rns.SendSafeBoxCheckoutPacket(iSafeBoxPos, InventoryPos, SelectPosAuto);
+#else
 	rns.SendSafeBoxCheckoutPacket(iSafeBoxPos, InventoryPos);
+#endif
 
 	return Py_BuildNone();
 }
@@ -1270,9 +1575,11 @@ PyObject* netSendSafeboxItemMovePacket(PyObject* poSelf, PyObject* poArgs)
 	int iCount;
 	if (!PyTuple_GetInteger(poArgs, 2, &iCount))
 		return Py_BuildException();
+	if (iCount < 0 || iCount > 65535)
+		return Py_BuildNone();
 
 	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
-	rns.SendSafeBoxItemMovePacket(iSourcePos, iTargetPos, iCount);
+	rns.SendSafeBoxItemMovePacket(iSourcePos, iTargetPos, static_cast<WORD>(iCount));
 
 	return Py_BuildNone();
 }
@@ -1281,9 +1588,19 @@ PyObject* netSendMallCheckoutPacket(PyObject* poSelf, PyObject* poArgs)
 {
 	int iMallPos;
 	TItemPos InventoryPos;
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	bool SelectPosAuto = false;
+#endif
 
 	switch (PyTuple_Size(poArgs))
 	{
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	case 1:
+		if (!PyTuple_GetInteger(poArgs, 0, &iMallPos))
+			return Py_BuildException();
+		SelectPosAuto = true;
+		break;
+#endif
 	case 2:
 		if (!PyTuple_GetInteger(poArgs, 0, &iMallPos))
 			return Py_BuildException();
@@ -1302,8 +1619,13 @@ PyObject* netSendMallCheckoutPacket(PyObject* poSelf, PyObject* poArgs)
 		return Py_BuildException();
 	}
 	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
-	rns.SendMallCheckoutPacket(iMallPos, InventoryPos);
 
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	rns.SendMallCheckoutPacket(iMallPos, InventoryPos, SelectPosAuto);
+#else
+	rns.SendMallCheckoutPacket(iMallPos, InventoryPos);
+#endif
+	
 	return Py_BuildNone();
 }
 
@@ -1527,6 +1849,19 @@ PyObject* netSendGuildChargeGSPPacket(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef FULL_YANG
+PyObject* netSendGuildDepositMoneyPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	GoldType iGSP;
+	if (!PyTuple_GetLongLong(poArgs, 0, &iGSP))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
+	rns.SendGuildDepositMoneyPacket(iGSP);
+
+	return Py_BuildNone();
+}
+#else
 PyObject* netSendGuildDepositMoneyPacket(PyObject* poSelf, PyObject* poArgs)
 {
 	int iGSP;
@@ -1538,7 +1873,31 @@ PyObject* netSendGuildDepositMoneyPacket(PyObject* poSelf, PyObject* poArgs)
 
 	return Py_BuildNone();
 }
+#endif
 
+#ifdef DROP_WIKI
+PyObject* netSendRequestInformationDropItem(PyObject* poSelf, PyObject* poArgs)
+{
+	CPythonNetworkStream& rns = CPythonNetworkStream::Instance();
+	rns.SendRequestInformationDropItem();
+
+	return Py_BuildNone();
+}
+#endif
+
+#ifdef FULL_YANG
+PyObject* netSendGuildWithdrawMoneyPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	GoldType iGSP;
+	if (!PyTuple_GetLongLong(poArgs, 0, &iGSP))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
+	rns.SendGuildWithdrawMoneyPacket(iGSP);
+
+	return Py_BuildNone();
+}
+#else
 PyObject* netSendGuildWithdrawMoneyPacket(PyObject* poSelf, PyObject* poArgs)
 {
 	int iGSP;
@@ -1550,6 +1909,58 @@ PyObject* netSendGuildWithdrawMoneyPacket(PyObject* poSelf, PyObject* poArgs)
 
 	return Py_BuildNone();
 }
+#endif
+
+#ifdef ENABLE_GUILD_REQUEST
+PyObject* netSendGuildRequestPage(PyObject* poSelf, PyObject* poArgs)
+{
+	int iTabIndex;
+	if (!PyTuple_GetInteger(poArgs, 0, &iTabIndex))
+		return Py_BuildException();
+
+	int iPageIndex;
+	if (!PyTuple_GetInteger(poArgs, 1, &iPageIndex))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
+	rns.SendGuildRequestPage(BYTE(iTabIndex), iPageIndex);
+
+	return Py_BuildNone();
+}
+
+PyObject* netSendGuildRequestName(PyObject* poSelf, PyObject* poArgs)
+{
+	int iTabIndex;
+	if (!PyTuple_GetInteger(poArgs, 0, &iTabIndex))
+		return Py_BuildException();
+
+	char* szGuildName;
+	if (!PyTuple_GetString(poArgs, 1, &szGuildName))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
+	rns.SendGuildRequestName(BYTE(iTabIndex), szGuildName);
+
+	return Py_BuildNone();
+}
+
+PyObject* netSendGuildRequest(PyObject* poSelf, PyObject* poArgs)
+{
+	int iID;
+	if (!PyTuple_GetInteger(poArgs, 0, &iID))
+		return Py_BuildException();
+
+	int iRequestIndex;
+	if (!PyTuple_GetInteger(poArgs, 1, &iRequestIndex))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rns=CPythonNetworkStream::Instance();
+	rns.SendGuildRequest(DWORD(iID), BYTE(iRequestIndex));
+
+	return Py_BuildNone();
+}
+#endif
+
 
 PyObject* netSendRequestRefineInfoPacket(PyObject* poSelf, PyObject* poArgs)
 {
@@ -1590,6 +2001,84 @@ PyObject* netSendSelectItemPacket(PyObject* poSelf, PyObject* poArgs)
 
 	return Py_BuildNone();
 }
+
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+PyObject* netSelectWeeklyRankPage(PyObject* poSelf, PyObject* poArgs)
+{
+	int id;
+	if (!PyTuple_GetInteger(poArgs, 0, &id))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rns = CPythonNetworkStream::Instance();
+	rns.SelectWeeklyRankPage(id);
+
+	return Py_BuildNone();
+}
+#endif
+
+#ifdef ENABLE_SAVED_LOCATIONS
+PyObject* netSendSaveLocationPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	int idx;
+	if (!PyTuple_GetInteger(poArgs, 0, &idx))
+		return Py_BuildException();
+
+	char* name;
+	if (!PyTuple_GetString(poArgs, 1, &name))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rkNetStream = CPythonNetworkStream::Instance();
+	rkNetStream.SendLocationSave(idx, name);
+
+	return Py_BuildNone();
+}
+
+PyObject* netSendRenameLocationPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	int idx;
+	if (!PyTuple_GetInteger(poArgs, 0, &idx))
+		return Py_BuildException();
+
+	char* name;
+	if (!PyTuple_GetString(poArgs, 1, &name))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rkNetStream = CPythonNetworkStream::Instance();
+	rkNetStream.SendLocationRename(idx, name);
+
+	return Py_BuildNone();
+}
+#endif
+
+#ifdef ENABLE_LRN_LOCATION_SYSTEM
+PyObject* netSendLocationManagerPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	int action;
+	if (!PyTuple_GetInteger(poArgs, 0, &action))
+		return Py_BuildException();
+
+	int position;
+	if (!PyTuple_GetInteger(poArgs, 1, &position))
+		return Py_BuildException();
+
+	char* name;
+	if (!PyTuple_GetString(poArgs, 2, &name))
+		return Py_BuildException();
+
+	if (action < HEADER_LOCATION_SYSTEM_DELETE || action > HEADER_LOCATION_SYSTEM_WARP)
+		return Py_BuildException();
+
+	if (position < 0 || position >= MAX_LOCATION_POSITION)
+		return Py_BuildException();
+
+	CPythonNetworkStream& rkNetStream = CPythonNetworkStream::Instance();
+	rkNetStream.SendPlayerLocationManager(static_cast<BYTE>(action), static_cast<BYTE>(position), name);
+
+	return Py_BuildNone();
+}
+#endif
+
+
 
 PyObject* netSetPacketSequenceMode(PyObject* poSelf, PyObject* poArgs)
 {
@@ -1634,6 +2123,196 @@ PyObject* netRegisterErrorLog(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+#if defined(KD_MANAGE_INV)
+PyObject* netSendInventoryManagement(PyObject* poSelf, PyObject* poArgs)
+{
+	BYTE subheader;
+	if (!PyTuple_GetByte(poArgs, 0, &subheader))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rkNetStream = CPythonNetworkStream::Instance();
+	rkNetStream.SendInventoryManagement(subheader);
+
+	return Py_BuildNone();
+}
+#endif
+
+
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+PyObject* netLoadResourcesInCache(PyObject* poSelf, PyObject* poArgs)
+{
+	CPythonPlayerSettingsModule::Instance().Load();
+	return Py_BuildNone();
+}
+
+PyObject* netRegisterSkills(PyObject* poSelf, PyObject* poArgs)
+{
+	int32_t race;
+	if (!PyTuple_GetInteger(poArgs, 0, &race))
+		return Py_BuildException();
+
+	int32_t skill_group;
+	if (!PyTuple_GetInteger(poArgs, 1, &skill_group))
+		return Py_BuildException();
+
+	int32_t empire;
+	if (!PyTuple_GetInteger(poArgs, 2, &empire))
+		return Py_BuildException();
+
+	CPythonPlayerSettingsModule::Instance().RegisterSkills(race, skill_group, empire);
+	return Py_BuildNone();
+}
+#endif
+
+
+
+
+
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+PyObject* netSendOfflineShopEndPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	CPythonNetworkStream& rkNetStream = CPythonNetworkStream::Instance();
+	rkNetStream.SendOfflineShopEndPacket();
+	return Py_BuildNone();
+}
+
+PyObject* netSendOfflineShopBuyPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	int iCount;
+	if (!PyTuple_GetInteger(poArgs, 0, &iCount))
+		return Py_BuildException();
+
+	CPythonNetworkStream& rkNetStream = CPythonNetworkStream::Instance();
+	rkNetStream.SendOfflineShopBuyPacket(iCount);
+	return Py_BuildNone();
+}
+
+PyObject * netSendRefreshOfflineShop(PyObject * poSelf, PyObject * poArgs)
+{
+	CPythonNetworkStream & rkNetStream = CPythonNetworkStream::instance();
+	rkNetStream.SendRefreshOfflineShop();
+	return Py_BuildNone();
+}
+
+PyObject * netSendAddOfflineShopItem(PyObject * poSelf, PyObject * poArgs)
+{
+	BYTE bDisplayPos;
+	TItemPos itemPos;
+	long long iPrice;
+
+	if (!PyTuple_GetInteger(poArgs, 0, &itemPos.window_type))
+		return Py_BuildException();
+	
+	if (!PyTuple_GetInteger(poArgs, 1, &itemPos.cell))
+		return Py_BuildException();
+	
+	
+	if (!PyTuple_GetInteger(poArgs, 2, &bDisplayPos))
+		return Py_BuildException();
+
+	char * str;
+	if (!PyTuple_GetString(poArgs, 3, &str))
+		return Py_BuildException();
+	
+	str_to_numbers(iPrice, str);
+
+	CPythonNetworkStream & rkNetStream = CPythonNetworkStream::instance();
+	rkNetStream.SendAddOfflineShopItem(bDisplayPos, itemPos, iPrice);
+	return Py_BuildNone();
+}
+
+PyObject * netSendRemoveOfflineShopItem(PyObject * poSelf, PyObject * poArgs)
+{
+	BYTE bPos;
+	if (!PyTuple_GetInteger(poArgs, 0, &bPos))
+		return Py_BuildException();
+
+	CPythonNetworkStream & rkNetStream = CPythonNetworkStream::instance();
+	rkNetStream.SendRemoveOfflineShopItem(bPos);
+	return Py_BuildNone();
+}
+
+PyObject * netSendDestroyOfflineShop(PyObject * poSelf, PyObject * poArgs)
+{
+	CPythonNetworkStream & rkNetStream = CPythonNetworkStream::instance();
+	rkNetStream.SendDestroyOfflineShop();
+	return Py_BuildNone();
+}
+
+PyObject * netSendRefreshOfflineShopMoney(PyObject * poSelf, PyObject * poArgs)
+{
+	CPythonNetworkStream & rkNetStream = CPythonNetworkStream::instance();
+	rkNetStream.SendRefreshOfflineShopMoney();
+	return Py_BuildNone();
+}
+
+PyObject * netOfflineShopWithdrawMoney(PyObject * poSelf, PyObject * poArgs)
+{
+	long long iMoney;
+	char *str;
+	if (!PyTuple_GetString(poArgs, 0, &str))
+		return Py_BuildException();
+	str_to_numbers(iMoney, str);
+
+	CPythonNetworkStream & rkNetStream = CPythonNetworkStream::instance();
+	rkNetStream.SendOfflineShopWithdrawMoney(iMoney);
+	return Py_BuildNone();
+}
+
+#ifdef ENABLE_SHOP_OFFLINE_HISTORY
+PyObject * netSendRefreshOfflineShopHistory(PyObject * poSelf, PyObject * poArgs)
+{
+	int iType = OFFLINE_SHOP_HISTORY_TYPE_SELL;
+	if (PyTuple_Size(poArgs) > 0)
+	{
+		if (!PyTuple_GetInteger(poArgs, 0, &iType))
+			return Py_BuildException();
+	}
+
+	CPythonNetworkStream & rkNetStream = CPythonNetworkStream::instance();
+	rkNetStream.SendRefreshOfflineShopHistory(static_cast<BYTE>(iType));
+	return Py_BuildNone();
+}
+#endif
+#endif
+
+#ifdef ENABLE_SKILLBOOK_COMB_SYSTEM
+PyObject* netSendSkillBookCombinationPacket(PyObject* poSelf, PyObject* poArgs)
+{
+	TItemPos CombItemPos[SKILLBOOK_COMB_SLOT_MAX];
+	PyObject* pDic;
+	if (!PyTuple_GetObject(poArgs, 0, &pDic))
+		return Py_BuildException();
+
+	BYTE bAction;
+	if (!PyTuple_GetByte(poArgs, 1, &bAction))
+		return Py_BuildException();
+
+	int pos = 0;
+	PyObject* key, * value;
+	int size = PyDict_Size(pDic);
+
+	while (PyDict_Next(pDic, &pos, &key, &value))
+	{
+		int i = PyInt_AsLong(key);
+		if (i > SKILLBOOK_COMB_SLOT_MAX)
+			return Py_BuildException();
+
+		if (!PyTuple_GetByte(value, 0, &CombItemPos[i].window_type)
+			|| !PyTuple_GetInteger(value, 1, &CombItemPos[i].cell))
+		{
+			return Py_BuildException();
+		}
+	}
+
+	CPythonNetworkStream& rns = CPythonNetworkStream::Instance();
+	rns.SendSkillBookCombinationPacket(CombItemPos, bAction);
+
+	return Py_BuildNone();
+}
+#endif
+
 void initnet()
 {
 	static PyMethodDef s_methods[] =
@@ -1645,6 +2324,8 @@ void initnet()
 		{ "PreserveServerCommand",				netPreserveServerCommand,				METH_VARARGS },
 		{ "GetPreservedServerCommand",			netGetPreservedServerCommand,			METH_VARARGS },
 
+
+
 		{ "StartGame",							netStartGame,							METH_VARARGS },
 		{ "Warp",								netWarp,								METH_VARARGS },
 		{ "IsTest",								netIsTest,								METH_VARARGS },
@@ -1652,6 +2333,10 @@ void initnet()
 		{ "IsChatInsultIn",						netIsChatInsultIn,						METH_VARARGS },
 		{ "IsInsultIn",							netIsInsultIn,							METH_VARARGS },
 		{ "LoadInsultList",						netLoadInsultList,						METH_VARARGS },
+#ifdef __BL_TELEPORT__
+		{ "GetTeleportList",					netGetTeleportList,						METH_VARARGS },
+		{ "Teleport",							netTeleport,							METH_VARARGS },
+#endif
 		{ "UploadMark",							netUploadMark,							METH_VARARGS },
 		{ "UploadSymbol",						netUploadSymbol,						METH_VARARGS },
 		{ "GetGuildID",							netGetGuildID,							METH_VARARGS },
@@ -1679,6 +2364,10 @@ void initnet()
 		{ "SetTCPSendBufferSize",				netSetTCPSendBufferSize,				METH_VARARGS },
 		{ "SetUDPRecvBufferSize",				netSetUDPRecvBufferSize,				METH_VARARGS },
 		{ "DirectEnter",						netDirectEnter,							METH_VARARGS },
+#ifdef ENABLE_FIRST_FAST_LOADING
+		{ "IsFirstFastLoadingFromSelect",		netIsFirstFastLoadingFromSelect,		METH_VARARGS },
+#endif
+		{ "IsFastSameCoreWarpLoading",			netIsFastSameCoreWarpLoading,			METH_VARARGS },
 
 		{ "LogOutGame",							netLogOutGame,							METH_VARARGS },
 		{ "ExitGame",							netExitGame,							METH_VARARGS },
@@ -1697,11 +2386,19 @@ void initnet()
 
 		{ "SendItemUsePacket",					netSendItemUsePacket,					METH_VARARGS },
 		{ "SendItemUseToItemPacket",			netSendItemUseToItemPacket,				METH_VARARGS },
+
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+	{ "Envanter_genislet",					netEnvanterpaketi,						METH_VARARGS },
+#endif
+
 		{ "SendItemDropPacket",					netSendItemDropPacket,					METH_VARARGS },
 		{ "SendItemDropPacketNew",				netSendItemDropPacketNew,				METH_VARARGS },
 		{ "SendElkDropPacket",					netSendElkDropPacket,					METH_VARARGS },
 		{ "SendGoldDropPacketNew",				netSendGoldDropPacketNew,				METH_VARARGS },
 		{ "SendItemMovePacket",					netSendItemMovePacket,					METH_VARARGS },
+#ifdef RENEWAL_SPLIT_ITEMS
+		{ "SendFastSplitItemPacket",			netSendFastSplitItemPacket,				METH_VARARGS },
+#endif
 		{ "SendItemPickUpPacket",				netSendItemPickUpPacket,				METH_VARARGS },
 		{ "SendGiveItemPacket",					netSendGiveItemPacket,					METH_VARARGS },
 
@@ -1710,6 +2407,9 @@ void initnet()
 		{ "IsConnect",							netIsConnect,							METH_VARARGS },
 
 		{ "SendChatPacket",						netSendChatPacket,						METH_VARARGS },
+#ifdef LOTERIA_MOJA
+		{ "SendFortuneRewardPacket",			netSendFortuneRewardPacket,				METH_VARARGS },
+#endif
 		{ "SendEmoticon",						netSendEmoticon,						METH_VARARGS },
 		{ "SendWhisperPacket",					netSendWhisperPacket,					METH_VARARGS },
 		{ "SendMobileMessagePacket",			netSendMobileMessagePacket,				METH_VARARGS },
@@ -1720,6 +2420,11 @@ void initnet()
 		{ "SendShopBuyPacket",					netSendShopBuyPacket,					METH_VARARGS },
 		{ "SendShopSellPacket",					netSendShopSellPacket,					METH_VARARGS },
 		{ "SendShopSellPacketNew",				netSendShopSellPacketNew,				METH_VARARGS },
+#ifdef ENABLE_ITEMSHOP
+		// 1.1: Binarne zadania ItemShop maja osobne wejscie Pythona.
+		{ "SendItemShopOpenPacket",			netSendItemShopOpenPacket,			METH_VARARGS },
+		{ "SendItemShopBuyPacket",			netSendItemShopBuyPacket,			METH_VARARGS },
+#endif
 
 		{ "SendExchangeStartPacket",			netSendExchangeStartPacket,				METH_VARARGS },
 		{ "SendExchangeItemAddPacket",			netSendExchangeItemAddPacket,			METH_VARARGS },
@@ -1778,11 +2483,40 @@ void initnet()
 		{ "SendGuildChargeGSPPacket",				netSendGuildChargeGSPPacket,				METH_VARARGS },
 		{ "SendGuildDepositMoneyPacket",			netSendGuildDepositMoneyPacket,				METH_VARARGS },
 		{ "SendGuildWithdrawMoneyPacket",			netSendGuildWithdrawMoneyPacket,			METH_VARARGS },
+#ifdef ENABLE_GUILD_REQUEST
+		{ "SendGuildRequestPage",					netSendGuildRequestPage,					METH_VARARGS },
+		{ "SendGuildRequestName",					netSendGuildRequestName,					METH_VARARGS },
+		{ "SendGuildRequest",						netSendGuildRequest,						METH_VARARGS },
+#endif
+
+#ifdef DROP_WIKI
+		{ "SendRequestInformationDropItem",			netSendRequestInformationDropItem,			METH_VARARGS },
+#endif
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+		{ "LoadResourcesInCache",					netLoadResourcesInCache,					METH_VARARGS },
+		{ "RegisterSkills",							netRegisterSkills,							METH_VARARGS },
+#endif
 
 		// Refine
 		{ "SendRequestRefineInfoPacket",			netSendRequestRefineInfoPacket,				METH_VARARGS },
 		{ "SendRefinePacket",						netSendRefinePacket,						METH_VARARGS },
 		{ "SendSelectItemPacket",					netSendSelectItemPacket,					METH_VARARGS },
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+		{ "SelectWeeklyRankPage",					netSelectWeeklyRankPage,					METH_VARARGS },
+#endif
+#ifdef ENABLE_SAVED_LOCATIONS
+		{ "SendSaveLocationPacket",					netSendSaveLocationPacket,					METH_VARARGS },
+		{ "SendRenameLocationPacket",				netSendRenameLocationPacket,				METH_VARARGS },
+#endif
+#ifdef ENABLE_LRN_LOCATION_SYSTEM
+		{ "SendLocationManagerPacket",				netSendLocationManagerPacket,				METH_VARARGS },
+#endif
+
+
+
+
+
 
 		// SYSTEM
 		{ "SetPacketSequenceMode",					netSetPacketSequenceMode,					METH_VARARGS },
@@ -1794,12 +2528,37 @@ void initnet()
 		// Log
 		{ "RegisterErrorLog",						netRegisterErrorLog,						METH_VARARGS },
 
+
+#if defined(KD_MANAGE_INV)
+		{ "SendInventoryManagement",				netSendInventoryManagement,					METH_VARARGS },
+#endif
+
 #ifdef ENABLE_CHEQUE_SYSTEM
 		{ "SendExchangeChequeAddPacket",			netSendExchangeChequeAddPacket,				METH_VARARGS },
 #endif
 #if defined(ENABLE_CHEQUE_SYSTEM) && !defined(DISABLE_CHEQUE_DROP)
 		{ "SendGoldChequePacketNew",				netSendChequeDropPacketNew,					METH_VARARGS },
 #endif
+
+
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+		{ "SendOfflineShopEndPacket",				netSendOfflineShopEndPacket,			METH_VARARGS },
+		{ "SendOfflineShopBuyPacket",				netSendOfflineShopBuyPacket,			METH_VARARGS },
+		{ "SendAddOfflineShopItem",					netSendAddOfflineShopItem,				METH_VARARGS },
+		{ "SendRemoveOfflineShopItem",				netSendRemoveOfflineShopItem,			METH_VARARGS },
+		{ "SendDestroyOfflineShop",					netSendDestroyOfflineShop,				METH_VARARGS },
+		{ "SendRefreshOfflineShop",					netSendRefreshOfflineShop,				METH_VARARGS },
+		{ "SendRefreshOfflineShopMoney",			netSendRefreshOfflineShopMoney,			METH_VARARGS },
+		{ "SendOfflineShopWithdrawMoney",			netOfflineShopWithdrawMoney,			METH_VARARGS },
+#ifdef ENABLE_SHOP_OFFLINE_HISTORY
+		{ "SendRefreshOfflineShopHistory",			netSendRefreshOfflineShopHistory,		METH_VARARGS },
+#endif
+#endif
+
+#if defined(ENABLE_SKILLBOOK_COMB_SYSTEM)
+		{ "SendSkillBookCombinationPacket", netSendSkillBookCombinationPacket, METH_VARARGS },
+#endif
+
 		{ NULL,										NULL,										NULL },
 	};
 
@@ -1843,6 +2602,11 @@ void initnet()
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 	PyModule_AddIntConstant(poModule, "ACCOUNT_CHARACTER_SLOT_ACCE", CPythonNetworkStream::ACCOUNT_CHARACTER_SLOT_ACCE);
 #endif
+
+#if defined(BL_SORT_LASTPLAYTIME)
+	PyModule_AddIntConstant(poModule, "ACCOUNT_CHARACTER_SLOT_LAST_PLAYTIME", CPythonNetworkStream::ACCOUNT_CHARACTER_SLOT_LAST_PLAYTIME);
+#endif
+
 	PyModule_AddIntConstant(poModule, "SERVER_COMMAND_LOG_OUT",	CPythonNetworkStream::SERVER_COMMAND_LOG_OUT);
 	PyModule_AddIntConstant(poModule, "SERVER_COMMAND_RETURN_TO_SELECT_CHARACTER",	CPythonNetworkStream::SERVER_COMMAND_RETURN_TO_SELECT_CHARACTER);
 	PyModule_AddIntConstant(poModule, "SERVER_COMMAND_QUIT",	CPythonNetworkStream::SERVER_COMMAND_QUIT);

@@ -10,10 +10,15 @@ void CPythonGuild::EnableGuild()
 	m_bGuildEnable = TRUE;
 }
 
+#ifdef FULL_YANG
+void CPythonGuild::SetGuildMoney(GoldType dwMoney)
+#else
 void CPythonGuild::SetGuildMoney(DWORD dwMoney)
+#endif
 {
 	m_GuildInfo.dwGuildMoney = dwMoney;
 }
+
 
 void CPythonGuild::SetGuildEXP(BYTE byLevel, DWORD dwEXP)
 {
@@ -136,7 +141,7 @@ void CPythonGuild::RemoveMember(DWORD dwPID)
 
 void CPythonGuild::RegisterGuildName(DWORD dwID, const char * c_szName)
 {
-	m_GuildNameMap.insert(make_pair(dwID, std::string(c_szName)));
+	m_GuildNameMap[dwID] = c_szName;
 }
 
 BOOL CPythonGuild::IsMainPlayer(DWORD dwPID)
@@ -432,11 +437,19 @@ PyObject * guildGetEnemyGuildName(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildValue("s", strEnemyGuildName.c_str());
 }
 
+#ifdef FULL_YANG
+PyObject * guildGetGuildMoney(PyObject * poSelf, PyObject * poArgs)
+{
+	CPythonGuild::TGuildInfo & rGuildInfo = CPythonGuild::Instance().GetGuildInfoRef();
+	return PyLong_FromLongLong(rGuildInfo.dwGuildMoney);
+}
+#else
 PyObject * guildGetGuildMoney(PyObject * poSelf, PyObject * poArgs)
 {
 	CPythonGuild::TGuildInfo & rGuildInfo = CPythonGuild::Instance().GetGuildInfoRef();
 	return Py_BuildValue("i", rGuildInfo.dwGuildMoney);
 }
+#endif
 
 PyObject * guildGetGuildBoardCommentCount(PyObject * poSelf, PyObject * poArgs)
 {
@@ -474,8 +487,11 @@ PyObject * guildGetGuildExperience(PyObject * poSelf, PyObject * poArgs)
 		return Py_BuildValue("ii", 0, 0);
 
 	unsigned lastExp = LocaleService_GetLastExp(rGuildInfo.dwGuildLevel);
+	unsigned remainExp = 0;
+	if (lastExp > rGuildInfo.dwCurrentExperience)
+		remainExp = lastExp - rGuildInfo.dwCurrentExperience;
 
-	return Py_BuildValue("ii", rGuildInfo.dwCurrentExperience, lastExp - rGuildInfo.dwCurrentExperience);
+	return Py_BuildValue("ii", rGuildInfo.dwCurrentExperience, remainExp);
 }
 
 PyObject * guildGetGuildMemberCount(PyObject * poSelf, PyObject * poArgs)

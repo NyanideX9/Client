@@ -6,6 +6,9 @@
 #include "../EterLocale/StringCodec.h"
 #include "../EterBase/Utils.h"
 #include "../EterLocale/Arabic.h"
+#include "ResourceManager.h"
+#include "../UserInterface/Locale_inc.h"
+
 #ifdef ENABLE_EMOJI_SYSTEM
 #include "ResourceManager.h"
 #include <array>
@@ -13,7 +16,15 @@
 #include <fmt/fmt.h>
 #endif
 
+#ifdef ENABLE_BATCHED_TEXT_RENDERING
+	#include <vector>
+#endif
+
 extern DWORD GetDefaultCodePage();
+
+float g_fEmojiOffsetX = 0.0f;
+float g_fEmojiOffsetY = 0.0f;
+float g_fEmojiSpacing = 0.0f;
 
 const float c_fFontFeather = 0.5f;
 
@@ -23,6 +34,175 @@ static int gs_mx = 0;
 static int gs_my = 0;
 
 static std::wstring gs_hyperlinkText;
+
+namespace
+{
+	constexpr float kFontQuadEndCorrection = 0.5f;
+
+	bool SetTextPDTStream(SPDTVertex* pVertices, UINT uVtxCount)
+	{
+#ifdef TEXTLINE_OPTIMIZATION
+		return CGraphicBase::SetPDTTextLineStream((SPDTVertexRaw*)pVertices, uVtxCount);
+#else
+		return CGraphicBase::SetPDTStream(pVertices, uVtxCount);
+#endif
+	}
+}
+
+#ifdef ENABLE_BATCHED_TEXT_RENDERING
+namespace
+{
+	struct TTextVertexBatch
+	{
+		LPDIRECT3DTEXTURE8	pTexture;
+		std::vector<SVertex>	vtxBatch;
+	};
+
+	typedef std::vector<TTextVertexBatch> TTextVertexBatchVector;
+
+	std::vector<SVertex>& GetTextVertexBatch(TTextVertexBatchVector& rBatchVector, LPDIRECT3DTEXTURE8 pTexture)
+	{
+		if (rBatchVector.empty() || rBatchVector.back().pTexture != pTexture)
+		{
+			// DEV: nowy batch powstaje tylko po zmianie atlasu, aby zachować kolejność mieszania alfa glifów.
+			rBatchVector.emplace_back();
+			rBatchVector.back().pTexture = pTexture;
+		}
+
+		return rBatchVector.back().vtxBatch;
+	}
+
+	void AppendQuadAsTriangleList(std::vector<SVertex>& vtxBatch, const SVertex (&akVertex)[4])
+	{
+		vtxBatch.push_back(akVertex[0]);
+		vtxBatch.push_back(akVertex[1]);
+		vtxBatch.push_back(akVertex[2]);
+		vtxBatch.push_back(akVertex[2]);
+		vtxBatch.push_back(akVertex[1]);
+		vtxBatch.push_back(akVertex[3]);
+	}
+
+#ifdef TEXTLINE_OPTIMIZATION
+	bool DrawTextVertexBatch(const std::vector<SVertex>& vtxBatch)
+	{
+		if (vtxBatch.empty())
+			return true;
+
+		const UINT kMaxBatchVertices = (1024 * 10) - 1;
+		UINT uBegin = 0;
+		const UINT uVertexCount = static_cast<UINT>(vtxBatch.size());
+
+		while (uBegin < uVertexCount)
+		{
+			UINT uDrawCount = std::min<UINT>(kMaxBatchVertices, uVertexCount - uBegin);
+			uDrawCount -= uDrawCount % 3;
+
+			if (!uDrawCount)
+				break;
+
+			if (!CGraphicBase::SetPDTTextLineStream((SPDTVertexRaw*)&vtxBatch[uBegin], uDrawCount))
+				return false;
+
+			STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLELIST, 0, uDrawCount / 3);
+			uBegin += uDrawCount;
+		}
+
+		return true;
+	}
+#endif
+}
+#endif
+
+
+#ifdef ENABLE_DYNAMIC_FONTS
+static CGraphicText* pkDefaultFont_RELOAD = NULL;
+
+typedef std::list < CGraphicTextInstance * > t_GraphicTextInstances;
+static t_GraphicTextInstances GraphicTextInstances;
+static t_GraphicTextInstances DynamicGraphicTextInstances;
+
+static void __GraphicTextInstancesErase(t_GraphicTextInstances& rInstances, CGraphicTextInstance* t)
+{
+	t_GraphicTextInstances::iterator it = std::find(rInstances.begin(), rInstances.end(), t);
+	if (it != rInstances.end())
+		rInstances.erase(it);
+}
+
+static void __GraphicTextInstancesSync(CGraphicTextInstance* t)
+{
+	if (!t)
+		return;
+
+	if (GraphicTextInstances.end() == std::find(GraphicTextInstances.begin(), GraphicTextInstances.end(), t))
+		GraphicTextInstances.push_back(t);
+
+	if (t->GetDynamicFontOff())
+	{
+		__GraphicTextInstancesErase(DynamicGraphicTextInstances, t);
+		return;
+	}
+
+	if (DynamicGraphicTextInstances.end() == std::find(DynamicGraphicTextInstances.begin(), DynamicGraphicTextInstances.end(), t))
+		DynamicGraphicTextInstances.push_back(t);
+}
+
+extern void GraphicTextInstancesReload(CGraphicText* pkDefaultFont)
+{
+	pkDefaultFont_RELOAD = pkDefaultFont;
+
+	t_GraphicTextInstances::iterator it = DynamicGraphicTextInstances.begin();
+	for (; it != DynamicGraphicTextInstances.end(); ++it)
+	{
+		CGraphicTextInstance * t = *it;
+		if (!t)
+		{
+			continue;
+		}
+
+		if (pkDefaultFont_RELOAD)
+			t->SetTextPointer(pkDefaultFont_RELOAD);
+
+		t->DisableUpdate();
+		t->Update();
+	}
+}
+
+extern void GraphicTextInstancesReloadAll(CGraphicText* pkDefaultFont)
+{
+	pkDefaultFont_RELOAD = pkDefaultFont;
+
+	t_GraphicTextInstances::iterator it = GraphicTextInstances.begin();
+	for (; it != GraphicTextInstances.end(); ++it)
+	{
+		CGraphicTextInstance* t = *it;
+		if (!t)
+			continue;
+
+		if (pkDefaultFont_RELOAD && !t->GetDynamicFontOff())
+			t->SetTextPointer(pkDefaultFont_RELOAD);
+
+		t->DisableUpdate();
+		t->Update();
+	}
+}
+
+void __GraphicTextInstancesList(CGraphicTextInstance * t, bool add = true)
+{
+	if (!t)
+	{
+		return;
+	}
+
+	if (add)
+	{
+		__GraphicTextInstancesSync(t);
+		return;
+	}
+
+	__GraphicTextInstancesErase(GraphicTextInstances, t);
+	__GraphicTextInstancesErase(DynamicGraphicTextInstances, t);
+}
+#endif
 
 void CGraphicTextInstance::Hyperlink_UpdateMousePos(int x, int y)
 {
@@ -51,7 +231,7 @@ int CGraphicTextInstance::__DrawCharacter(CGraphicFontTexture * pFontTexture, WO
 		m_pCharInfoVector.push_back(pInsCharInfo);
 
 		m_textWidth += pInsCharInfo->advance;
-		m_textHeight = std::max<WORD>(pInsCharInfo->height, m_textHeight);
+		m_textHeight = std::max<WORD>(pInsCharInfo->lineHeight, m_textHeight);
 		return pInsCharInfo->advance;
 	}
 
@@ -72,10 +252,11 @@ void CGraphicTextInstance::__GetTextPos(DWORD index, float* x, float* y)
 		{
 			sx = 0;
 			sy += fFontMaxHeight;
+			fFontMaxHeight = 0.0f;
 		}
 
 		sx += float(m_pCharInfoVector[i]->advance);
-		fFontMaxHeight = std::max<float>(float(m_pCharInfoVector[i]->height), fFontMaxHeight);
+		fFontMaxHeight = std::max<float>(float(m_pCharInfoVector[i]->lineHeight), fFontMaxHeight);
 	}
 
 	*x = sx;
@@ -171,9 +352,10 @@ bool CGraphicTextInstance::EmojiPathProcess(const std::wstring& emojiBuffer, SEm
 			m_emojiVector.push_back(kEmoji);
 			memset(&kEmoji, 0, sizeof(SEmoji));
 
-			for (int i = 0; i < pImage->GetWidth() / (pSpaceInfo->width - 1); ++i)
+			const int spaceAdvance = pSpaceInfo ? std::max<int>(1, static_cast<int>(pSpaceInfo->advance)) : 1;
+			for (int i = 0; i < pImage->GetWidth() / spaceAdvance; ++i)
 				x += __DrawCharacter(pFontTexture, dataCodePage, ' ', dwColor);
-			if (pImage->GetWidth() % (pSpaceInfo->width - 1) > 1)
+			if (pImage->GetWidth() % spaceAdvance > 1)
 				x += __DrawCharacter(pFontTexture, dataCodePage, ' ', dwColor);
 			break;
 		}
@@ -205,7 +387,7 @@ void CGraphicTextInstance::Update()
 
 	CGraphicFontTexture::TCharacterInfomation* pSpaceInfo = pFontTexture->GetCharacterInfomation(dataCodePage, ' ');
 
-	int spaceHeight = pSpaceInfo ? pSpaceInfo->height : 12;
+	int spaceHeight = pSpaceInfo ? pSpaceInfo->lineHeight : 12;
 
 	m_pCharInfoVector.clear();
 	m_dwColorInfoVector.clear();
@@ -650,6 +832,10 @@ void CGraphicTextInstance::Render(RECT * pClipRect)
 			break;
 	}
 
+#ifdef ENABLE_BATCHED_TEXT_RENDERING
+	TTextVertexBatchVector vtxBatches;
+#endif
+
 	STATEMANAGER.SaveRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
 	STATEMANAGER.SaveRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 	DWORD dwFogEnable = STATEMANAGER.GetRenderState(D3DRS_FOGENABLE);
@@ -657,7 +843,11 @@ void CGraphicTextInstance::Render(RECT * pClipRect)
 	STATEMANAGER.SetRenderState(D3DRS_FOGENABLE, FALSE);
 	STATEMANAGER.SetRenderState(D3DRS_LIGHTING, FALSE);
 
-	STATEMANAGER.SetVertexShader(D3DFVF_XYZ|D3DFVF_DIFFUSE|D3DFVF_TEX1);
+#ifdef DIRECTX9
+	STATEMANAGER.SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#else
+	STATEMANAGER.SetVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#endif
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG1,	D3DTA_TEXTURE);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLORARG2,	D3DTA_DIFFUSE);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP,	D3DTOP_MODULATE);
@@ -679,6 +869,9 @@ void CGraphicTextInstance::Render(RECT * pClipRect)
 		float fFontHeight;
 		float fFontMaxHeight;
 		float fFontAdvance;
+		float fFontOffsetX;
+		float fFontOffsetY;
+		float fFontLineHeight;
 
 		SVertex akVertex[4];
 		akVertex[0].z=m_v3Position.z;
@@ -702,13 +895,17 @@ void CGraphicTextInstance::Render(RECT * pClipRect)
 				fFontWidth=float(pCurCharInfo->width);
 				fFontHeight=float(pCurCharInfo->height);
 				fFontAdvance=float(pCurCharInfo->advance);
+				fFontOffsetX=float(pCurCharInfo->xOffset);
+				fFontOffsetY=float(pCurCharInfo->yOffset);
+				fFontLineHeight=float(pCurCharInfo->lineHeight);
 
-				if ((fCurX+fFontWidth)-m_v3Position.x > m_fLimitWidth)
+				if ((fCurX+fFontOffsetX+fFontWidth)-m_v3Position.x > m_fLimitWidth)
 				{
 					if (m_isMultiLine)
 					{
 						fCurX=fStanX;
 						fCurY+=fFontMaxHeight;
+						fFontMaxHeight=0.0f;
 					}
 					else
 					{
@@ -725,13 +922,17 @@ void CGraphicTextInstance::Render(RECT * pClipRect)
 					}
 				}
 
-				fFontSx = fCurX - 0.5f;
-				fFontSy = fCurY - 0.5f;
+				fFontSx = fCurX + fFontOffsetX - 0.5f;
+				fFontSy = fCurY + fFontOffsetY - 0.5f;
 				fFontEx = fFontSx + fFontWidth;
 				fFontEy = fFontSy + fFontHeight;
 
 				pFontTexture->SelectTexture(pCurCharInfo->index);
-				STATEMANAGER.SetTexture(0, pFontTexture->GetD3DTexture());
+				#ifdef ENABLE_BATCHED_TEXT_RENDERING
+					std::vector<SVertex>& vtxBatch = GetTextVertexBatch(vtxBatches, pFontTexture->GetD3DTexture());
+				#else
+					STATEMANAGER.SetTexture(0, pFontTexture->GetD3DTexture());
+				#endif
 
 				akVertex[0].u=pCurCharInfo->left;
 				akVertex[0].v=pCurCharInfo->top;
@@ -749,47 +950,64 @@ void CGraphicTextInstance::Render(RECT * pClipRect)
 				akVertex[0].y=fFontSy-feather;
 				akVertex[1].y=fFontEy+feather;
 				akVertex[2].y=fFontSy-feather;
-				akVertex[3].y=fFontEy+feather;
+				akVertex[3].y=fFontEy+feather-kFontQuadEndCorrection;
 
 				akVertex[0].x=fFontSx-fFontHalfWeight-feather;
 				akVertex[1].x=fFontSx-fFontHalfWeight-feather;
-				akVertex[2].x=fFontEx-fFontHalfWeight+feather;
-				akVertex[3].x=fFontEx-fFontHalfWeight+feather;
+				akVertex[2].x=fFontEx-fFontHalfWeight+feather-kFontQuadEndCorrection;
+				akVertex[3].x=fFontEx-fFontHalfWeight+feather-kFontQuadEndCorrection;
 
-				if (CGraphicBase::SetPDTStream((SPDTVertex*)akVertex, 4))
-					STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+#ifdef ENABLE_BATCHED_TEXT_RENDERING
+					AppendQuadAsTriangleList(vtxBatch, akVertex);
+#else
+					if (SetTextPDTStream((SPDTVertex*)akVertex, 4))
+						STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+#endif
 
 				akVertex[0].x=fFontSx+fFontHalfWeight-feather;
 				akVertex[1].x=fFontSx+fFontHalfWeight-feather;
-				akVertex[2].x=fFontEx+fFontHalfWeight+feather;
-				akVertex[3].x=fFontEx+fFontHalfWeight+feather;
+				akVertex[2].x=fFontEx+fFontHalfWeight+feather-kFontQuadEndCorrection;
+				akVertex[3].x=fFontEx+fFontHalfWeight+feather-kFontQuadEndCorrection;
 
-				if (CGraphicBase::SetPDTStream((SPDTVertex*)akVertex, 4))
-					STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+#ifdef ENABLE_BATCHED_TEXT_RENDERING
+					AppendQuadAsTriangleList(vtxBatch, akVertex);
+#else
+					if (SetTextPDTStream((SPDTVertex*)akVertex, 4))
+						STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+#endif
 
 				akVertex[0].x=fFontSx-feather;
 				akVertex[1].x=fFontSx-feather;
-				akVertex[2].x=fFontEx+feather;
-				akVertex[3].x=fFontEx+feather;
+				akVertex[2].x=fFontEx+feather-kFontQuadEndCorrection;
+				akVertex[3].x=fFontEx+feather-kFontQuadEndCorrection;
 
 				akVertex[0].y=fFontSy-fFontHalfWeight-feather;
 				akVertex[1].y=fFontEy-fFontHalfWeight+feather;
 				akVertex[2].y=fFontSy-fFontHalfWeight-feather;
-				akVertex[3].y=fFontEy-fFontHalfWeight+feather;
+				akVertex[3].y=fFontEy-fFontHalfWeight+feather-kFontQuadEndCorrection;
 
-				// 20041216.myevan.DrawPrimitiveUP
-				if (CGraphicBase::SetPDTStream((SPDTVertex*)akVertex, 4))
-					STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+#ifdef ENABLE_BATCHED_TEXT_RENDERING
+					AppendQuadAsTriangleList(vtxBatch, akVertex);
+#else
+					// 20041216.myevan.DrawPrimitiveUP
+					if (SetTextPDTStream((SPDTVertex*)akVertex, 4))
+						STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+#endif
 
 				akVertex[0].y=fFontSy+fFontHalfWeight-feather;
 				akVertex[1].y=fFontEy+fFontHalfWeight+feather;
 				akVertex[2].y=fFontSy+fFontHalfWeight-feather;
-				akVertex[3].y=fFontEy+fFontHalfWeight+feather;
+				akVertex[3].y=fFontEy+fFontHalfWeight+feather-kFontQuadEndCorrection;
 
-				// 20041216.myevan.DrawPrimitiveUP
-				if (CGraphicBase::SetPDTStream((SPDTVertex*)akVertex, 4))
-					STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+#ifdef ENABLE_BATCHED_TEXT_RENDERING
+					AppendQuadAsTriangleList(vtxBatch, akVertex);
+#else
+					// 20041216.myevan.DrawPrimitiveUP
+					if (SetTextPDTStream((SPDTVertex*)akVertex, 4))
+						STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+#endif
 
+				fFontMaxHeight=std::max<float>(fFontMaxHeight, fFontLineHeight);
 				fCurX += fFontAdvance;
 			}
 		}
@@ -804,15 +1022,18 @@ void CGraphicTextInstance::Render(RECT * pClipRect)
 
 			fFontWidth=float(pCurCharInfo->width);
 			fFontHeight=float(pCurCharInfo->height);
-			fFontMaxHeight=std::max<float>(fFontHeight, pCurCharInfo->height);
 			fFontAdvance=float(pCurCharInfo->advance);
+			fFontOffsetX=float(pCurCharInfo->xOffset);
+			fFontOffsetY=float(pCurCharInfo->yOffset);
+			fFontLineHeight=float(pCurCharInfo->lineHeight);
 
-			if ((fCurX+fFontWidth)-m_v3Position.x > m_fLimitWidth)
+			if ((fCurX+fFontOffsetX+fFontWidth)-m_v3Position.x > m_fLimitWidth)
 			{
 				if (m_isMultiLine)
 				{
 					fCurX=fStanX;
 					fCurY+=fFontMaxHeight;
+					fFontMaxHeight=0.0f;
 				}
 				else
 				{
@@ -829,13 +1050,17 @@ void CGraphicTextInstance::Render(RECT * pClipRect)
 				}
 			}
 
-			fFontSx = fCurX-0.5f;
-			fFontSy = fCurY-0.5f;
+			fFontSx = fCurX+fFontOffsetX-0.5f;
+			fFontSy = fCurY+fFontOffsetY-0.5f;
 			fFontEx = fFontSx + fFontWidth;
 			fFontEy = fFontSy + fFontHeight;
 
 			pFontTexture->SelectTexture(pCurCharInfo->index);
-			STATEMANAGER.SetTexture(0, pFontTexture->GetD3DTexture());
+#ifdef ENABLE_BATCHED_TEXT_RENDERING
+				std::vector<SVertex>& vtxBatch = GetTextVertexBatch(vtxBatches, pFontTexture->GetD3DTexture());
+#else
+				STATEMANAGER.SetTexture(0, pFontTexture->GetD3DTexture());
+#endif
 
 			akVertex[0].x=fFontSx;
 			akVertex[0].y=fFontSy;
@@ -847,24 +1072,55 @@ void CGraphicTextInstance::Render(RECT * pClipRect)
 			akVertex[1].u=pCurCharInfo->left;
 			akVertex[1].v=pCurCharInfo->bottom;
 
-			akVertex[2].x=fFontEx;
-			akVertex[2].y=fFontSy;
+			akVertex[2].x=fFontEx-kFontQuadEndCorrection;
+			akVertex[2].y=fFontSy-kFontQuadEndCorrection;
 			akVertex[2].u=pCurCharInfo->right;
 			akVertex[2].v=pCurCharInfo->top;
 
-			akVertex[3].x=fFontEx;
-			akVertex[3].y=fFontEy;
+			akVertex[3].x=fFontEx-kFontQuadEndCorrection;
+			akVertex[3].y=fFontEy-kFontQuadEndCorrection;
 			akVertex[3].u=pCurCharInfo->right;
 			akVertex[3].v=pCurCharInfo->bottom;
 
 			akVertex[0].color = akVertex[1].color = akVertex[2].color = akVertex[3].color = m_dwColorInfoVector[i];
 
-			if (CGraphicBase::SetPDTStream((SPDTVertex*)akVertex, 4))
-				STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+#ifdef ENABLE_BATCHED_TEXT_RENDERING
+					AppendQuadAsTriangleList(vtxBatch, akVertex);
+#else
+					if (SetTextPDTStream((SPDTVertex*)akVertex, 4))
+						STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2);
+#endif
 
+			fFontMaxHeight=std::max<float>(fFontMaxHeight, fFontLineHeight);
 			fCurX += fFontAdvance;
 		}
 	}
+
+
+#ifdef ENABLE_BATCHED_TEXT_RENDERING
+	for (TTextVertexBatchVector::const_iterator it = vtxBatches.begin(); it != vtxBatches.end(); ++it)
+	{
+		const TTextVertexBatch& c_rBatch = *it;
+		const std::vector<SVertex>& c_rvtxBatch = c_rBatch.vtxBatch;
+		if (c_rvtxBatch.empty())
+			continue;
+
+		STATEMANAGER.SetTexture(0, c_rBatch.pTexture);
+#ifdef TEXTLINE_OPTIMIZATION
+		if (!DrawTextVertexBatch(c_rvtxBatch))
+		{
+			// DEV: po błędzie blokady bufora przerywamy tylko bieżący tekst; stany DirectX zostaną odtworzone poniżej.
+			break;
+		}
+#else
+		if (FAILED(STATEMANAGER.DrawPrimitiveUP(D3DPT_TRIANGLELIST, c_rvtxBatch.size() / 3, c_rvtxBatch.data(), sizeof(SVertex))))
+		{
+			// DEV: błąd rysowania nie może przejść dalej z nieaktualnym stanem tekstury.
+			break;
+		}
+#endif
+	}
+#endif
 
 	if (m_isCursor)
 	{
@@ -929,7 +1185,7 @@ void CGraphicTextInstance::Render(RECT * pClipRect)
 		STATEMANAGER.SetTexture(0, NULL);
 
 		CGraphicBase::SetDefaultIndexBuffer(CGraphicBase::DEFAULT_IB_FILL_RECT);
-		if (CGraphicBase::SetPDTStream(vertices, 4))
+		if (SetTextPDTStream(vertices, 4))
 			STATEMANAGER.DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 4, 0, 2);
 
 		int ulbegin = CIME::GetULBegin();
@@ -1022,11 +1278,21 @@ void CGraphicTextInstance::DestroySystem()
 
 CGraphicTextInstance* CGraphicTextInstance::New()
 {
+#ifdef ENABLE_DYNAMIC_FONTS
+	CGraphicTextInstance* t = ms_kPool.Alloc();
+	__GraphicTextInstancesList(t);
+	return t;
+#else
 	return ms_kPool.Alloc();
+#endif
 }
 
 void CGraphicTextInstance::Delete(CGraphicTextInstance* pkInst)
 {
+#ifdef ENABLE_DYNAMIC_FONTS
+	__GraphicTextInstancesList(pkInst, false);
+#endif
+
 	pkInst->Destroy();
 	ms_kPool.Free(pkInst);
 }
@@ -1143,6 +1409,14 @@ void CGraphicTextInstance::SetValue(const char* c_szText, size_t len)
 	m_isUpdate = false;
 }
 
+#ifdef ENABLE_DYNAMIC_FONTS
+void CGraphicTextInstance::SetDynamicFont(bool f)
+{
+	dynamic_font_off = f;
+	__GraphicTextInstancesList(this);
+}
+#endif
+
 void CGraphicTextInstance::SetPosition(float fx, float fy, float fz)
 {
 	m_v3Position.x = fx;
@@ -1152,7 +1426,23 @@ void CGraphicTextInstance::SetPosition(float fx, float fy, float fz)
 
 void CGraphicTextInstance::SetTextPointer(CGraphicText* pText)
 {
+#ifdef ENABLE_DYNAMIC_FONTS
+	if (pkDefaultFont_RELOAD && !dynamic_font_off)
+	{
+		m_roText = pkDefaultFont_RELOAD;
+		return;
+	}
+#endif
+
 	m_roText = pText;
+    m_isUpdate = false;
+    Update();
+
+}
+
+CGraphicText* CGraphicTextInstance::GetTextPointer() const
+{
+	return m_roText.GetPointer();
 }
 
 const std::string & CGraphicTextInstance::GetValueStringReference()
@@ -1172,10 +1462,11 @@ WORD CGraphicTextInstance::GetTextLineCount()
 		pCurCharInfo = *itor;
 
 		float fFontWidth=float(pCurCharInfo->width);
+		float fFontOffsetX=float(pCurCharInfo->xOffset);
 		float fFontAdvance=float(pCurCharInfo->advance);
 		//float fFontHeight=float(pCurCharInfo->height);
 
-		if (fx+fFontWidth > m_fLimitWidth)
+		if (fx+fFontOffsetX+fFontWidth > m_fLimitWidth)
 		{
 			fx = 0.0f;
 			++wLineCount;
@@ -1199,7 +1490,7 @@ int CGraphicTextInstance::PixelPositionToCharacterPosition(int iPixelPosition)
 	for (int i = 0; i < (int)m_pCharInfoVector.size(); ++i)
 	{
 		CGraphicFontTexture::TCharacterInfomation* pCurCharInfo = m_pCharInfoVector[i];
-		icurPosition += pCurCharInfo->width;
+		icurPosition += pCurCharInfo->advance;
 
 		if (iPixelPosition < icurPosition)
 			return i;
@@ -1243,8 +1534,10 @@ void CGraphicTextInstance::__Initialize()
 	m_textHeight = 0;
 
 	m_v3Position.x = m_v3Position.y = m_v3Position.z = 0.0f;
-
 	m_dwOutLineColor=0xff000000;
+#ifdef ENABLE_DYNAMIC_FONTS
+	dynamic_font_off = false;
+#endif
 }
 
 void CGraphicTextInstance::Destroy()
@@ -1253,6 +1546,10 @@ void CGraphicTextInstance::Destroy()
 	m_pCharInfoVector.clear();
 	m_dwColorInfoVector.clear();
 	m_hyperlinkVector.clear();
+#ifdef ENABLE_DYNAMIC_FONTS
+	__GraphicTextInstancesList(this, false);
+#endif
+
 #ifdef ENABLE_EMOJI_SYSTEM
 	for (auto & rEmo : m_emojiVector)
 	{
@@ -1268,6 +1565,9 @@ void CGraphicTextInstance::Destroy()
 CGraphicTextInstance::CGraphicTextInstance()
 {
 	__Initialize();
+#ifdef ENABLE_DYNAMIC_FONTS
+	__GraphicTextInstancesList(this);
+#endif
 }
 
 CGraphicTextInstance::~CGraphicTextInstance()

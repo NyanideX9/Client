@@ -1,6 +1,10 @@
 #pragma once
 
+#ifdef DIRECTX9
+#include <MicrosoftDirectX/d3dx9.h>
+#else
 #include <d3dx8.h>
+#endif
 
 class CRay
 {

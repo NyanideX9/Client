@@ -1,25 +1,62 @@
 #include "stdafx.h"
 #include "PythonMessenger.h"
 
+
+
+#ifdef natek_fix25
 void CPythonMessenger::RemoveFriend(const char * c_szKey)
 {
 	m_FriendNameMap.erase(c_szKey);
+#ifdef MESSENGER_LAST_PLAYER_TIME
+	m_FriendLastPlayTimeMap.erase(c_szKey);
+#endif
+
+	if (m_poMessengerHandler)
+		PyCallClassMemberFunc(m_poMessengerHandler, "OnRemoveList", Py_BuildValue("(is)", MESSENGER_GRUOP_INDEX_FRIEND, c_szKey));
 }
+#else
+void CPythonMessenger::RemoveFriend(const char * c_szKey)
+{
+	m_FriendNameMap.erase(c_szKey);
+#ifdef MESSENGER_LAST_PLAYER_TIME
+	m_FriendLastPlayTimeMap.erase(c_szKey);
+#endif
+}
+#endif
 
 void CPythonMessenger::OnFriendLogin(const char * c_szKey/*, const char * c_szName*/)
 {
 	m_FriendNameMap.insert(c_szKey);
+#ifdef MESSENGER_LAST_PLAYER_TIME
+	m_FriendLastPlayTimeMap.erase(c_szKey);
+#endif
 
 	if (m_poMessengerHandler)
 		PyCallClassMemberFunc(m_poMessengerHandler, "OnLogin", Py_BuildValue("(is)", MESSENGER_GRUOP_INDEX_FRIEND, c_szKey));
 }
 
+#ifdef MESSENGER_LAST_PLAYER_TIME
+void CPythonMessenger::OnFriendLogout(const char * c_szKey, DWORD dwLastPlayTime)
+#else
 void CPythonMessenger::OnFriendLogout(const char * c_szKey)
+#endif
 {
 	m_FriendNameMap.insert(c_szKey);
+#ifdef MESSENGER_LAST_PLAYER_TIME
+	if (dwLastPlayTime)
+		m_FriendLastPlayTimeMap[c_szKey] = dwLastPlayTime;
+	else
+		m_FriendLastPlayTimeMap.erase(c_szKey);
+#endif
 
 	if (m_poMessengerHandler)
+	{
+#ifdef MESSENGER_LAST_PLAYER_TIME
+		PyCallClassMemberFunc(m_poMessengerHandler, "OnLogout", Py_BuildValue("(issi)", MESSENGER_GRUOP_INDEX_FRIEND, c_szKey, "", static_cast<int>(dwLastPlayTime)));
+#else
 		PyCallClassMemberFunc(m_poMessengerHandler, "OnLogout", Py_BuildValue("(is)", MESSENGER_GRUOP_INDEX_FRIEND, c_szKey));
+#endif
+	}
 }
 
 BOOL CPythonMessenger::IsFriendByKey(const char * c_szKey)
@@ -72,6 +109,9 @@ void CPythonMessenger::LogoutGuildMember(const char * c_szName)
 
 void CPythonMessenger::RefreshGuildMember()
 {
+	if (!m_poMessengerHandler)
+		return;
+
 	for (TGuildMemberStateMap::iterator itor = m_GuildMemberStateMap.begin(); itor != m_GuildMemberStateMap.end(); ++itor)
 	{
 		if (itor->second)
@@ -85,10 +125,19 @@ void CPythonMessenger::Destroy()
 {
 	m_FriendNameMap.clear();
 	m_GuildMemberStateMap.clear();
+#ifdef MESSENGER_LAST_PLAYER_TIME
+	m_FriendLastPlayTimeMap.clear();
+#endif
+	SetMessengerHandler(NULL);
 }
 
 void CPythonMessenger::SetMessengerHandler(PyObject* poHandler)
 {
+	if (poHandler == Py_None)
+		poHandler = NULL;
+
+	Py_XINCREF(poHandler);
+	Py_XDECREF(m_poMessengerHandler);
 	m_poMessengerHandler = poHandler;
 }
 

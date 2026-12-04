@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 
 #include "../eterLib/ResourceManager.h"
 #include "../eterLib/StateManager.h"
@@ -11,6 +14,24 @@
 #include "Property.h"
 
 #include <boost/algorithm/string.hpp>
+
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+template<typename T>
+constexpr T LinearInterpolation(const T& tMin, const T& tMax, float fRatio)
+{
+	return T((1.0f - fRatio) * tMin + fRatio * tMax);
+}
+
+template<typename T>
+constexpr T HermiteInterpolation(const T& tMin, const T& tMax, float fRatio)
+{
+	fRatio = fMINMAX(0.0f, fRatio, 1.0f);
+	fRatio = fRatio * fRatio * (3.0f - 2.0f * fRatio);
+	return LinearInterpolation(tMin, tMax, fRatio);
+}
+#endif
+
 
 CDynamicPool<CArea::TObjectInstance>	CArea::ms_ObjectInstancePool;
 CDynamicPool<CAttributeInstance>		CArea::ms_AttributeInstancePool;
@@ -72,6 +93,150 @@ void CArea::__UpdateAniThingList()
 	}
 }
 
+
+
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+bool CArea::__UpdateLoadedObjectInstances(D3DXVECTOR3& v3Player)
+{
+	const float fMaxDist = GetMaxLoadingDistanceSqr();
+	if (m_bHasCompletedObjectInstanceUpdate &&
+		m_v3LastObjectInstanceUpdatePosition.x == v3Player.x &&
+		m_v3LastObjectInstanceUpdatePosition.y == v3Player.y &&
+		m_fLastObjectInstanceUpdateDistanceSqr == fMaxDist)
+	{
+		return false;
+	}
+
+	const DWORD dwStartTime = ELTimer_GetMSec();
+	bool bAnyModified = false;
+	bool bCompletedFullScan = true;
+	m_bHasCompletedObjectInstanceUpdate = false;
+
+	DWORD i = 0;
+	for (auto it = m_ObjectInstanceVector.begin(); it != m_ObjectInstanceVector.end(); ++it, ++i)
+	{
+		const TObjectData* c_pObjectData;
+
+		if (!GetObjectDataPointer(i, &c_pObjectData))
+			continue;
+
+		bool bDidModify = false;
+		const float fDist = (v3Player.x - c_pObjectData->Position.x) * (v3Player.x - c_pObjectData->Position.x)
+			+ (v3Player.y - c_pObjectData->Position.y) * (v3Player.y - c_pObjectData->Position.y);
+
+		if (fMaxDist > fDist)
+		{
+			if ((*it) == nullptr)
+			{
+				*it = ms_ObjectInstancePool.Alloc();
+				(*it)->Clear();
+
+				__SetObjectInstance(*it, c_pObjectData);
+
+				if ((*it)->dwType == prt::PROPERTY_TYPE_BUILDING)
+					m_GraphicThingInstanceCRCMap.emplace(TGraphicThingInstanceCRCMap::value_type((*it)->pThingInstance, c_pObjectData->dwCRC));
+
+				Refresh(*it, false);
+				bDidModify = true;
+			}
+		}
+		else
+		{
+			if ((*it) != nullptr)
+			{
+				if ((*it)->dwType == prt::PROPERTY_TYPE_BUILDING)
+					m_GraphicThingInstanceCRCMap.erase((*it)->pThingInstance);
+
+				Refresh(*it, true);
+
+				__Clear_DestroyObjectInstance(*it);
+				*it = nullptr;
+				bDidModify = true;
+			}
+		}
+
+		if (bDidModify)
+		{
+			bAnyModified = true;
+			const DWORD dwElapsed = ELTimer_GetMSec() - dwStartTime;
+			if (dwElapsed > 2)
+			{
+				bCompletedFullScan = false;
+				break;
+			}
+		}
+	}
+
+	if (bCompletedFullScan)
+	{
+		m_v3LastObjectInstanceUpdatePosition = v3Player;
+		m_fLastObjectInstanceUpdateDistanceSqr = fMaxDist;
+		m_bHasCompletedObjectInstanceUpdate = true;
+	}
+
+	return bAnyModified;
+}
+
+extern DWORD GetUpdateFPS();
+void CArea::__UpdateEffectList(D3DXVECTOR3& v3Player)
+{
+	m_kVct_pkEftInstSort.clear();
+
+	const int iUpdateFPS = MAX(2, GetUpdateFPS());
+	const float fMaxDist = GetMaxLoadingDistanceSqr();
+
+	if (CEffectManager* pEffectManager = CEffectManager::InstancePtr())
+	{
+		for (auto i = m_EffectInstanceMap.begin(); i != m_EffectInstanceMap.end();)
+		{
+			CEffectInstance* pEffectInstance = i->second;
+
+			const D3DXMATRIX& gMatrix = pEffectInstance->GetGlobalMatrix();
+			const float fDist = (v3Player.x - gMatrix._41) * (v3Player.x - gMatrix._41) + (v3Player.y - gMatrix._42) * (v3Player.y - gMatrix._42);
+			const int iDistRatio = HermiteInterpolation(1, iUpdateFPS / 2, fDist / fMaxDist);
+
+			if (m_iUpdateCount % iDistRatio == 0)
+				pEffectInstance->Update();
+
+			if (!pEffectInstance->isAlive())
+			{
+				i = m_EffectInstanceMap.erase(i);
+				pEffectManager->DestroyUnsafeEffectInstance(pEffectInstance);
+				continue;
+			}
+
+			if (pEffectInstance->isShow())
+			{
+				m_kVct_pkEftInstSort.emplace_back(pEffectInstance);
+			}
+
+			++i;
+		}
+	}
+
+	++m_iUpdateCount;
+	if (m_iUpdateCount > iUpdateFPS)
+		m_iUpdateCount = 0;
+}
+
+extern void GetDistanceSetInfo(int* peNum, float* pfStart, float* pfEnd, float* pfFarClip);
+float CArea::GetMaxLoadingDistanceSqr() const
+{
+	int peNum;
+	float pfStart, pfEnd, pfFarClip;
+	GetDistanceSetInfo(&peNum, &pfStart, &pfEnd, &pfFarClip);
+	return pfFarClip * pfFarClip;
+}
+
+bool CArea::Update(D3DXVECTOR3& v3Player)
+{
+	const bool bAreaChanged = __UpdateLoadedObjectInstances(v3Player);
+	__UpdateAniThingList();
+	__UpdateEffectList(v3Player);
+	return bAreaChanged;
+}
+#else
 void CArea::__UpdateEffectList()
 {
 	//if (!CEffectManager::InstancePtr())
@@ -101,6 +266,8 @@ void CArea::Update()
 {
 	__UpdateAniThingList();
 }
+#endif
+
 
 void CArea::UpdateAroundAmbience(float fX, float fY, float fZ)
 {
@@ -131,6 +298,13 @@ struct CArea_FEffectInstanceRender
 
 void CArea::RenderEffect()
 {
+#ifdef ENABLE_AREA_OPTIMIZATION
+	STATEMANAGER.SetTexture(0, nullptr);
+	STATEMANAGER.SetTexture(1, nullptr);
+
+	std::sort(m_kVct_pkEftInstSort.begin(), m_kVct_pkEftInstSort.end(), CArea_LessEffectInstancePtrRenderOrder());
+	std::for_each(m_kVct_pkEftInstSort.begin(), m_kVct_pkEftInstSort.end(), CArea_FEffectInstanceRender());
+#else
 	__UpdateEffectList();
 
 	// Effect
@@ -163,6 +337,7 @@ void CArea::RenderEffect()
 		std::for_each(s_kVct_pkEftInstSort.begin(), s_kVct_pkEftInstSort.end(), CArea_FEffectInstanceRender());
 
 	}
+#endif
 }
 
 DWORD CArea::DEBUG_GetRenderedCRCNum()
@@ -381,9 +556,140 @@ void CArea::RenderDungeon()
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP,	D3DTOP_DISABLE);
 }
 
+#ifdef DYNAMIC_TREE
+/* - DYNAMIC_OBJECT_SHADOWS ---------------------------- */
+void CArea::RenderShadowObjects()
+{
+	for (CGraphicThingInstance* pInst : m_ShadowThingCloneInstaceVector)
+		if (pInst && pInst->isShow())
+			pInst->RenderToShadowMap();    // depth-only, alpha-tested
+}
+/* ----------------------------------------------------- */
+#endif
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+void CArea::Refresh(TObjectInstance* pObjectInstance, bool bRemove)
+{
+	if (!pObjectInstance)
+		return;
+
+	if (prt::PROPERTY_TYPE_TREE == pObjectInstance->dwType)
+	{
+		if (pObjectInstance->pTree)
+		{
+			if (bRemove)
+			{
+				auto it = std::find(m_TreeCloneInstaceVector.begin(), m_TreeCloneInstaceVector.end(), pObjectInstance->pTree);
+				if (it != m_TreeCloneInstaceVector.end())
+					m_TreeCloneInstaceVector.erase(it);
+			}
+			else
+			{
+				m_TreeCloneInstaceVector.emplace_back(pObjectInstance->pTree);
+
+				const float* pfPosition;
+				pfPosition = pObjectInstance->pTree->GetPosition();
+				pObjectInstance->pTree->UpdateBoundingSphere();
+				pObjectInstance->pTree->UpdateCollisionData();
+			}
+		}
+	}
+	else if (prt::PROPERTY_TYPE_BUILDING == pObjectInstance->dwType)
+	{
+		if (bRemove)
+		{
+			auto it = std::find(m_ThingCloneInstaceVector.begin(), m_ThingCloneInstaceVector.end(), pObjectInstance->pThingInstance);
+			if (it != m_ThingCloneInstaceVector.end())
+				m_ThingCloneInstaceVector.erase(it);
+
+			if (pObjectInstance->pThingInstance->IsMotionThing())
+			{
+				auto it = std::find(m_AniThingCloneInstanceVector.begin(), m_AniThingCloneInstanceVector.end(), pObjectInstance->pThingInstance);
+				if (it != m_AniThingCloneInstanceVector.end())
+					m_AniThingCloneInstanceVector.erase(it);
+			}
+
+			if (pObjectInstance->isShadowFlag)
+			{
+				auto it = std::find(m_ShadowThingCloneInstaceVector.begin(), m_ShadowThingCloneInstaceVector.end(), pObjectInstance->pThingInstance);
+				if (it != m_ShadowThingCloneInstaceVector.end())
+					m_ShadowThingCloneInstaceVector.erase(it);
+			}
+		}
+		else
+		{
+			pObjectInstance->pThingInstance->Update();
+			pObjectInstance->pThingInstance->Transform();
+			pObjectInstance->pThingInstance->Show();
+			pObjectInstance->pThingInstance->DeformAll();
+			m_ThingCloneInstaceVector.emplace_back(pObjectInstance->pThingInstance);
+
+			pObjectInstance->pThingInstance->BuildBoundingSphere();
+			pObjectInstance->pThingInstance->UpdateBoundingSphere();
+
+			if (pObjectInstance->pThingInstance->IsMotionThing())
+			{
+				m_AniThingCloneInstanceVector.emplace_back(pObjectInstance->pThingInstance);
+				pObjectInstance->pThingInstance->SetMotion(0);
+			}
+
+			if (pObjectInstance->isShadowFlag)
+			{
+				m_ShadowThingCloneInstaceVector.emplace_back(pObjectInstance->pThingInstance);
+			}
+
+			if (pObjectInstance->pAttributeInstance)
+			{
+				pObjectInstance->pThingInstance->UpdateCollisionData(&pObjectInstance->pAttributeInstance->GetObjectPointer()->GetCollisionDataVector());
+				pObjectInstance->pAttributeInstance->RefreshObject(pObjectInstance->pThingInstance->GetTransform());
+				pObjectInstance->pThingInstance->UpdateHeightInstance(pObjectInstance->pAttributeInstance);
+			}
+		}
+	}
+	else if (prt::PROPERTY_TYPE_EFFECT == pObjectInstance->dwType)
+	{
+	}
+	else if (prt::PROPERTY_TYPE_AMBIENCE == pObjectInstance->dwType)
+	{
+		if (bRemove)
+		{
+			auto it = std::find(m_AmbienceCloneInstanceVector.begin(), m_AmbienceCloneInstanceVector.end(), pObjectInstance->pAmbienceInstance);
+			if (it != m_AmbienceCloneInstanceVector.end())
+				m_AmbienceCloneInstanceVector.erase(it);
+		}
+		else
+		{
+			m_AmbienceCloneInstanceVector.emplace_back(pObjectInstance->pAmbienceInstance);
+		}
+	}
+	else if (prt::PROPERTY_TYPE_DUNGEON_BLOCK == pObjectInstance->dwType)
+	{
+		if (bRemove)
+		{
+			auto it = std::find(m_DungeonBlockCloneInstanceVector.begin(), m_DungeonBlockCloneInstanceVector.end(), pObjectInstance->pDungeonBlock);
+			if (it != m_DungeonBlockCloneInstanceVector.end())
+				m_DungeonBlockCloneInstanceVector.erase(it);
+		}
+		else
+		{
+			pObjectInstance->pDungeonBlock->Update();
+			pObjectInstance->pDungeonBlock->Deform();
+			pObjectInstance->pDungeonBlock->UpdateBoundingSphere();
+			m_DungeonBlockCloneInstanceVector.emplace_back(pObjectInstance->pDungeonBlock);
+
+			if (pObjectInstance->pAttributeInstance)
+			{
+				pObjectInstance->pDungeonBlock->UpdateCollisionData(&pObjectInstance->pAttributeInstance->GetObjectPointer()->GetCollisionDataVector());
+				pObjectInstance->pAttributeInstance->RefreshObject(pObjectInstance->pDungeonBlock->GetTransform());
+				pObjectInstance->pDungeonBlock->UpdateHeightInstance(pObjectInstance->pAttributeInstance);
+			}
+		}
+	}
+}
+#else
 void CArea::Refresh()
 {
-	m_TreeCloneInstaceVector.clear();
+	 m_TreeCloneInstaceVector.clear();
 	m_ThingCloneInstaceVector.clear();
 	m_DungeonBlockCloneInstanceVector.clear();
 	m_AniThingCloneInstanceVector.clear();
@@ -424,7 +730,11 @@ void CArea::Refresh()
 				pObjectInstance->pThingInstance->SetMotion(0);
 			}
 
-			if (pObjectInstance->isShadowFlag)
+			if (pObjectInstance->isShadowFlag
+#ifdef DYNAMIC_TREE
+				&& !pObjectInstance->pThingInstance->IsHeightObject()
+#endif
+			)
 			{
 				m_ShadowThingCloneInstaceVector.push_back(pObjectInstance->pThingInstance);
 			}
@@ -459,16 +769,26 @@ void CArea::Refresh()
 		}
 	}
 }
+#endif
+
 
 void CArea::__Load_BuildObjectInstances()
 {
 	m_ObjectInstanceVector.clear();
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+	m_ObjectInstanceVector.resize(GetObjectDataCount(), nullptr);
+	m_bHasCompletedObjectInstanceUpdate = false;
+#else
 	m_ObjectInstanceVector.resize(GetObjectDataCount());
+#endif
+
 
 	m_GraphicThingInstanceCRCMap.clear();
 
  	std::sort(m_ObjectDataVector.begin(), m_ObjectDataVector.end(), ObjectDataComp());
 
+#ifndef ENABLE_AREA_OPTIMIZATION
 	DWORD i=0;
 	TObjectInstanceVector::iterator it;
 	for (it = m_ObjectInstanceVector.begin(); it!=m_ObjectInstanceVector.end();++it,++i)
@@ -491,8 +811,8 @@ void CArea::__Load_BuildObjectInstances()
 	//////////
 	Refresh();
 	//////////
+#endif
 }
-
 void CArea::__SetObjectInstance(TObjectInstance * pObjectInstance, const TObjectData * c_pData)
 {
 	CProperty * pProperty;
@@ -554,6 +874,12 @@ void CArea::__SetObjectInstance_SetEffect(TObjectInstance * pObjectInstance, con
 
 	CEffectInstance * pEffectInstance{nullptr}; //@fixme030
 	rem.CreateUnsafeEffectInstance(pObjectInstance->dwEffectID, &pEffectInstance);
+	if (!pEffectInstance)
+	{
+		pObjectInstance->dwEffectID = 0xffffffff;
+		TraceError("CArea::SetEffect effect instance create error %s\n", Data.strFileName.c_str());
+		return;
+	}
 
 	D3DXMATRIX mat;
 	D3DXMatrixRotationYawPitchRoll(&mat,
@@ -568,7 +894,12 @@ void CArea::__SetObjectInstance_SetEffect(TObjectInstance * pObjectInstance, con
 
 	pEffectInstance->SetGlobalMatrix(mat);
 
+#ifdef ENABLE_AREA_OPTIMIZATION
+	pObjectInstance->dwEffectInstanceIndex = (DWORD)pEffectInstance;
+#else
 	pObjectInstance->dwEffectInstanceIndex = m_EffectInstanceMap.size();
+#endif
+
 	m_EffectInstanceMap.insert(TEffectInstanceMap::value_type(pObjectInstance->dwEffectInstanceIndex, pEffectInstance));
 }
 
@@ -996,7 +1327,12 @@ const bool CArea::GetObjectInstancePointer(const DWORD & dwIndex, const TObjectI
 		return false;
 
 	*ppObjectInstance = m_ObjectInstanceVector[dwIndex];
+#ifdef ENABLE_AREA_OPTIMIZATION
+	return (*ppObjectInstance) != nullptr;
+#else
 	return true;
+#endif
+
 }
 
 void CArea::EnablePortal(BOOL bFlag)
@@ -1025,6 +1361,10 @@ void CArea::RefreshPortal()
 	{
 		TObjectData & rData = m_ObjectDataVector[i];
 		TObjectInstance * pInstance = m_ObjectInstanceVector[i];
+#ifdef ENABLE_AREA_OPTIMIZATION
+		if (!pInstance)
+			continue;
+#endif
 
 		for (int j = 0; j < PORTAL_ID_MAX_NUM; ++j)
 		{
@@ -1045,11 +1385,18 @@ void CArea::RefreshPortal()
 	m_TreeCloneInstaceVector.clear();
 	m_ThingCloneInstaceVector.clear();
 	m_DungeonBlockCloneInstanceVector.clear();
+#ifdef DYNAMIC_TREE
+	m_ShadowThingCloneInstaceVector.clear();
+#endif
 
 	TObjectInstanceVector::iterator it;
 	for(it = m_ObjectInstanceVector.begin(); it != m_ObjectInstanceVector.end(); ++it)
 	{
 		TObjectInstance * pObjectInstance = *it;
+#ifdef ENABLE_AREA_OPTIMIZATION
+		if (!pObjectInstance)
+			continue;
+#endif
 
 		if (m_bPortalEnable)
 		{
@@ -1066,6 +1413,10 @@ void CArea::RefreshPortal()
 		{
 			assert(pObjectInstance->pThingInstance);
 			m_ThingCloneInstaceVector.push_back(pObjectInstance->pThingInstance);
+#ifdef DYNAMIC_TREE
+			if (pObjectInstance->isShadowFlag && !pObjectInstance->pThingInstance->IsHeightObject())
+				m_ShadowThingCloneInstaceVector.push_back(pObjectInstance->pThingInstance);
+#endif
 		}
 		else if (prt::PROPERTY_TYPE_DUNGEON_BLOCK == pObjectInstance->dwType)
 		{
@@ -1081,11 +1432,22 @@ void CArea::Clear()
 {
 	// Real Instances
 	TObjectInstanceVector::iterator it;
-	for (it = m_ObjectInstanceVector.begin();it!=m_ObjectInstanceVector.end();++it)
+	for (it = m_ObjectInstanceVector.begin(); it != m_ObjectInstanceVector.end(); ++it)
+	{
+#ifdef ENABLE_AREA_OPTIMIZATION
+		if ((*it) != nullptr)
+			__Clear_DestroyObjectInstance(*it);
+#else
 		__Clear_DestroyObjectInstance(*it);
+#endif
+	}
 
 	m_ObjectDataVector.clear();
 	m_ObjectInstanceVector.clear();
+#ifdef ENABLE_AREA_OPTIMIZATION
+	m_bHasCompletedObjectInstanceUpdate = false;
+#endif
+
 
 	// Clones
 	m_TreeCloneInstaceVector.clear();
@@ -1114,6 +1476,21 @@ void CArea::Clear()
 
 void CArea::__Clear_DestroyObjectInstance(TObjectInstance * pObjectInstance)
 {
+#ifdef ENABLE_AREA_OPTIMIZATION
+	if (pObjectInstance->dwEffectInstanceIndex != 0)
+	{
+		TEffectInstanceIterator f = m_EffectInstanceMap.find(pObjectInstance->dwEffectInstanceIndex);
+		if (m_EffectInstanceMap.end() != f)
+		{
+			CEffectInstance * pEffectInstance = f->second;
+			m_EffectInstanceMap.erase(f);
+
+			if (CEffectManager::InstancePtr())
+				CEffectManager::Instance().DestroyUnsafeEffectInstance(pEffectInstance);
+		}
+		pObjectInstance->dwEffectInstanceIndex = 0;
+	}
+#else
 	if (pObjectInstance->dwEffectInstanceIndex!=0xffffffff)
 	{
 		TEffectInstanceIterator f= m_EffectInstanceMap.find(pObjectInstance->dwEffectInstanceIndex);
@@ -1127,6 +1504,7 @@ void CArea::__Clear_DestroyObjectInstance(TObjectInstance * pObjectInstance)
 		}
 		pObjectInstance->dwEffectInstanceIndex = 0xffffffff;
 	}
+#endif
 
 	if (pObjectInstance->pAttributeInstance)
 	{
@@ -1187,7 +1565,14 @@ void CArea::SetMapOutDoor(CMapOutdoor * pOwnerOutdoorMap)
 
 CArea::CArea()
 {
+#ifdef ENABLE_AREA_OPTIMIZATION
+	m_iUpdateCount = 0;
+	m_v3LastObjectInstanceUpdatePosition = D3DXVECTOR3(0.0f, 0.0f, 0.0f);
+	m_fLastObjectInstanceUpdateDistanceSqr = 0.0f;
+	m_bHasCompletedObjectInstanceUpdate = false;
+#endif
 	m_wX = m_wY = 0xFF;
+
 }
 
 CArea::~CArea()
@@ -1233,7 +1618,11 @@ void CArea::TAmbienceInstance::UpdateStepSound(float fxCenter, float fyCenter, f
 	float fDistance = sqrtf((fx - fxCenter)*(fx - fxCenter) + (fy - fyCenter)*(fy - fyCenter) + (fz - fzCenter)*(fz - fzCenter));
 	if (DWORD(fDistance) < dwRange)
 	{
+#ifdef ENABLE_STEPTIMER_FPS
+		float fcurTime = static_cast<float>(DX::StepTimer::instance().GetTotalSeconds());
+#else
 		float fcurTime = CTimer::Instance().GetCurrentSecond();
+#endif
 
 		if (fcurTime > fNextPlayTime)
 		{
@@ -1244,7 +1633,11 @@ void CArea::TAmbienceInstance::UpdateStepSound(float fxCenter, float fyCenter, f
 			iPlaySoundIndex = CSoundManager::Instance().PlayAmbienceSound3D(fx, fy, fz, c_szFileName);
 //			Tracef(" %d : StepPlay [%f] : %s\n", iPlaySoundIndex, fDistance, c_szFileName);
 
+#ifdef ENABLE_STEPTIMER_FPS
+			fNextPlayTime = static_cast<float>(DX::StepTimer::instance().GetTotalSeconds());
+#else
 			fNextPlayTime = CTimer::Instance().GetCurrentSecond();
+#endif
 			fNextPlayTime += AmbienceData.fPlayInterval + frandom(0.0f, AmbienceData.fPlayIntervalVariation);
 		}
 	}

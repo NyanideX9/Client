@@ -3,6 +3,10 @@
 
 #include "Pool.h"
 #include "GrpText.h"
+
+#include "GrpImageInstance.h"
+#include "../UserInterface/Locale_inc.h"
+
 #ifdef ENABLE_EMOJI_SYSTEM
 #include "GrpImageInstance.h"
 #endif
@@ -74,6 +78,13 @@ class CGraphicTextInstance
 		WORD GetLineHeight() const;
 #endif
 
+	#ifdef ENABLE_DYNAMIC_FONTS
+		void DisableUpdate() { m_isUpdate = false; }
+		void SetDynamicFont(bool f);
+		bool GetDynamicFontOff() const { return dynamic_font_off; }
+	#endif
+		CGraphicText* GetTextPointer() const;
+
 	protected:
 		void __Initialize();
 		int  __DrawCharacter(CGraphicFontTexture * pFontTexture, WORD codePage, wchar_t text, DWORD dwColor);
@@ -122,6 +133,10 @@ class CGraphicTextInstance
 
 		std::string m_stText;
 		D3DXVECTOR3 m_v3Position;
+
+	#ifdef ENABLE_DYNAMIC_FONTS
+		bool dynamic_font_off;
+	#endif
 
 	private:
 		bool m_isUpdate;

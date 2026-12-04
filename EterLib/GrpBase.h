@@ -83,6 +83,15 @@ typedef struct SPNTVertex
 	TTextureCoordinate	texCoord;
 } TPNTVertex;
 
+typedef struct SSkinnedVertex
+{
+	TPosition			position;
+	TNormal				normal;
+	TTextureCoordinate	texCoord;
+	float				blendWeights[4];
+	BYTE				blendIndices[4];
+} TSkinnedVertex;
+
 typedef struct SPNT2Vertex
 {
 	TPosition	position;
@@ -132,6 +141,7 @@ class CGraphicBase
 {
 	public:
 		static DWORD GetAvailableTextureMemory();
+		static void GetAdapterDescription(char* pszName, DWORD dwNameSize);
 		static const D3DXMATRIX& GetViewMatrix();
 		static const D3DXMATRIX & GetIdentityMatrix();
 
@@ -213,6 +223,9 @@ class CGraphicBase
 		static void SetDefaultIndexBuffer(UINT eDefIB);
 		static bool SetPDTStream(SPDTVertexRaw* pVertices, UINT uVtxCount);
 		static bool SetPDTStream(SPDTVertex* pVertices, UINT uVtxCount);
+#ifdef TEXTLINE_OPTIMIZATION
+		static bool SetPDTTextLineStream(SPDTVertexRaw* pVertices, UINT uVtxCount);
+#endif
 
 	protected:
 		static D3DXMATRIX				ms_matIdentity;
@@ -246,8 +259,15 @@ class CGraphicBase
 
 		static HWND						ms_hWnd;
 		static HDC						ms_hDC;
+	#ifdef DIRECTX9EX
+		static LPDIRECT3D9EX			ms_lpd3d;
+		static LPDIRECT3DDEVICE9EX		ms_lpd3dDevice;
+	#else
 		static LPDIRECT3D8				ms_lpd3d;
 		static LPDIRECT3DDEVICE8		ms_lpd3dDevice;
+	#endif
+
+
 		static ID3DXMatrixStack*		ms_lpd3dMatStack;
 		static D3DVIEWPORT8				ms_Viewport;
 
@@ -300,9 +320,15 @@ class CGraphicBase
 		{
 			PDT_VERTEX_NUM = 16,
 			PDT_VERTEXBUFFER_NUM = 100,
+#ifdef TEXTLINE_OPTIMIZATION
+			PDT_TEXTLINE_VERTEX_NUM = 1024 * 10,
+#endif
 		};
 
 		static LPDIRECT3DVERTEXBUFFER8	ms_alpd3dPDTVB[PDT_VERTEXBUFFER_NUM];
+#ifdef TEXTLINE_OPTIMIZATION
+		static LPDIRECT3DVERTEXBUFFER8	ms_alpd3dTextLinePDTVB;
+#endif
 		static LPDIRECT3DINDEXBUFFER8	ms_alpd3dDefIB[DEFAULT_IB_NUM];
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

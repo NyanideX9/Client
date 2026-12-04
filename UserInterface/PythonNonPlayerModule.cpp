@@ -86,7 +86,7 @@ PyObject * nonplayerLoadNonPlayerData(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildNone();
 }
 
-#if defined(WJ_SHOW_MOB_INFO_EX) || defined(ENABLE_ELEMENTAL_TARGET)
+#if defined(WJ_SHOW_MOB_INFO_EX) || defined(ENABLE_ELEMENTAL_TARGET) || defined(ENABLE_BONUS_TARGET)
 PyObject * nonplayerGetVnumByVID(PyObject * poSelf, PyObject * poArgs)
 {
 	int iVirtualID;
@@ -108,6 +108,8 @@ PyObject* nonplayerGetMonsterRaceFlag(PyObject* poSelf, PyObject* poArgs)
 
 	CPythonNonPlayer& rkNonPlayer = CPythonNonPlayer::Instance();
 	const CPythonNonPlayer::TMobTable* pkTab = rkNonPlayer.GetTable(iVNum);
+	if (!pkTab)
+		return Py_BuildValue("i", 0);
 
 	return Py_BuildValue("i", pkTab->dwRaceFlag);
 }
@@ -363,7 +365,7 @@ void initNonPlayer()
 
 		{ "LoadNonPlayerData",			nonplayerLoadNonPlayerData,			METH_VARARGS },
 
-#if defined(WJ_SHOW_MOB_INFO_EX) || defined(ENABLE_ELEMENTAL_TARGET)
+#if defined(WJ_SHOW_MOB_INFO_EX) || defined(ENABLE_ELEMENTAL_TARGET) || defined(ENABLE_BONUS_TARGET)
 		{ "GetVnumByVID",				nonplayerGetVnumByVID,				METH_VARARGS },
 		{ "GetMonsterRaceFlag",			nonplayerGetMonsterRaceFlag,		METH_VARARGS },
 
@@ -401,7 +403,7 @@ void initNonPlayer()
 	PyModule_AddIntConstant(poModule, "BOSS", 4);
 	PyModule_AddIntConstant(poModule, "KING", 5);
 
-#if defined(WJ_SHOW_MOB_INFO_EX) || defined(ENABLE_ELEMENTAL_TARGET)
+#if defined(WJ_SHOW_MOB_INFO_EX) || defined(ENABLE_ELEMENTAL_TARGET) || defined(ENABLE_BONUS_TARGET)
 	PyModule_AddIntConstant(poModule, "AIFLAG_AGGRESSIVE", CPythonNonPlayer::AIFLAG_AGGRESSIVE);
 	PyModule_AddIntConstant(poModule, "AIFLAG_NOMOVE", CPythonNonPlayer::AIFLAG_NOMOVE);
 	PyModule_AddIntConstant(poModule, "AIFLAG_COWARD", CPythonNonPlayer::AIFLAG_COWARD);

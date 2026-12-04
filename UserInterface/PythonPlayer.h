@@ -3,8 +3,36 @@
 #include "AbstractPlayer.h"
 #include "Packet.h"
 #include "PythonSkill.h"
+#include "locale_inc.h"
+
 
 class CInstanceBase;
+
+#ifdef ENABLE_ULTIMATE_REGEN
+struct SUltimateRegenClientEntry
+{
+	std::string	stMapName;
+	DWORD		dwMobVnum;
+	long		lSafeRange;
+};
+#endif
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+extern std::map<int, CGraphicImage*> m_kMap_iEmotionIndex_pkIconImage;
+
+extern const DWORD c_iSkillIndex_Tongsol;
+extern const DWORD c_iSkillIndex_Combo;
+extern const DWORD c_iSkillIndex_Fishing;
+extern const DWORD c_iSkillIndex_Mining;
+extern const DWORD c_iSkillIndex_Making;
+extern const DWORD c_iSkillIndex_Language1;
+extern const DWORD c_iSkillIndex_Language2;
+extern const DWORD c_iSkillIndex_Language3;
+extern const DWORD c_iSkillIndex_Polymorph;
+extern const DWORD c_iSkillIndex_Riding;
+extern const DWORD c_iSkillIndex_Summon;
+
+#endif
 
 enum
 {
@@ -16,9 +44,7 @@ enum
 	MAIN_RACE_ASSASSIN_M,
 	MAIN_RACE_SURA_W,
 	MAIN_RACE_SHAMAN_M,
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	MAIN_RACE_WOLFMAN_M,
-#endif
+
 	MAIN_RACE_MAX_NUM,
 };
 
@@ -84,6 +110,54 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 			METIN_SOCKET_TYPE_GOLD,
 		};
 
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+		enum EEmotions
+		{
+			EMOTION_CLAP = 1,
+			EMOTION_CONGRATULATION,
+			EMOTION_FORGIVE,
+			EMOTION_ANGRY,
+			EMOTION_ATTRACTIVE,
+			EMOTION_SAD,
+			EMOTION_SHY,
+			EMOTION_CHEERUP,
+			EMOTION_BANTER,
+			EMOTION_JOY,
+			EMOTION_CHEERS_1,
+			EMOTION_CHEERS_2,
+			EMOTION_DANCE_1,
+			EMOTION_DANCE_2,
+			EMOTION_DANCE_3,
+			EMOTION_DANCE_4,
+			EMOTION_DANCE_5,
+			EMOTION_DANCE_6,
+			EMOTION_KISS = 51,
+			EMOTION_FRENCH_KISS,
+			EMOTION_SLAP,
+#ifdef ENABLE_EXPRESSING_EMOTION
+			EMOTION_PUSHUP = 60,
+			EMOTION_DANCE_7,
+			EMOTION_EXERCISE,
+			EMOTION_DOZE,
+			EMOTION_SELFIE,
+			EMOTION_CHARGING,
+			EMOTION_NOSAY,
+			EMOTION_WEATHER_1,
+			EMOTION_WEATHER_2,
+			EMOTION_WEATHER_3,
+			EMOTION_HUNGRY,
+			EMOTION_SIREN,
+			EMOTION_ALCOHOL,
+			EMOTION_CALL,
+			EMOTION_CELEBRATION,
+			EMOTION_LETTER,
+			EMOTION_BUSY,
+			EMOTION_WHIRL,
+#endif
+		};
+#endif
+
 		typedef struct SSkillInstance
 		{
 			DWORD dwIndex;
@@ -93,6 +167,9 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 			float fcurEfficientPercentage;
 			float fnextEfficientPercentage;
 			BOOL isCoolTime;
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+			int iBooks;
+#endif
 
 			float fCoolTime;
 			float fLastUsedTime;
@@ -125,13 +202,31 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 		{
 			TItemData			aItem[c_Inventory_Count];
 			TItemData			aDSItem[c_DragonSoul_Inventory_Count];
+#ifdef ENABLE_SWITCHBOT
+			TItemData			aSwitchbotItem[SWITCHBOT_SLOT_COUNT];
+#endif
 			TQuickSlot			aQuickSlot[QUICKSLOT_MAX_NUM];
 			TSkillInstance		aSkill[SKILL_MAX_NUM];
+#ifdef FULL_YANG
+			GoldType			m_alPoint[POINT_MAX_NUM];
+#else
 			long				m_alPoint[POINT_MAX_NUM];
+#endif
+
+
 			long				lQuickPageIndex;
 
+#ifdef FULL_YANG
+			void SetPoint(UINT ePoint, GoldType lPoint);
+			GoldType GetPoint(UINT ePoint);
+			void SetGold(GoldType gold);
+			GoldType GetGold();
+#else
 			void SetPoint(UINT ePoint, long lPoint);
 			long GetPoint(UINT ePoint);
+#endif
+
+
 		} TPlayerStatus;
 
 		typedef struct SPartyMemberInfo
@@ -239,6 +334,10 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 		CInstanceBase* NEW_FindActorPtr(DWORD dwVID);
 		CInstanceBase* NEW_GetMainActorPtr();
 
+#ifdef ENABLE_ULTIMATE_REGEN
+		bool	LoadNewRegen();
+		bool	CheckBossSafeRange();
+#endif
 		// flying target set
 		void	Clear();
 		void	ClearSkillDict();
@@ -249,6 +348,12 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 		// Play Time
 		DWORD	GetPlayTime();
 		void	SetPlayTime(DWORD dwPlayTime);
+
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+		void		SetCurrentOfflineShopMoney(long long dwMoney);
+		long long	GetCurrentOfflineShopMoney();
+#endif
+
 
 		// System
 		void	SetMainCharacterIndex(int iIndex);
@@ -270,14 +375,22 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 		DWORD	GetRace();
 
 		void	SetWeaponPower(DWORD dwMinPower, DWORD dwMaxPower, DWORD dwMinMagicPower, DWORD dwMaxMagicPower, DWORD dwAddPower);
+
+#ifdef FULL_YANG
+		void	SetStatus(DWORD dwType, GoldType lValue);
+		int		GetStatus(DWORD dwType);
+		void	SetGold(GoldType value);
+		GoldType	GetGold();
+#else
 		void	SetStatus(DWORD dwType, long lValue);
 		int		GetStatus(DWORD dwType);
+#endif
 
 		// Item
 		void	MoveItemData(TItemPos SrcCell, TItemPos DstCell);
 		void	SetItemData(TItemPos Cell, const TItemData & c_rkItemInst);
 		const TItemData * GetItemData(TItemPos Cell) const;
-		void	SetItemCount(TItemPos Cell, BYTE byCount);
+		void	SetItemCount(TItemPos Cell, WORD wCount);
 		void	SetItemMetinSocket(TItemPos Cell, DWORD dwMetinSocketIndex, DWORD dwMetinNumber);
 		void	SetItemAttribute(TItemPos Cell, DWORD dwAttrIndex, BYTE byType, short sValue);
 		DWORD	GetItemIndex(TItemPos Cell);
@@ -322,10 +435,17 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 		int		GetSkillIndex(DWORD dwSlotIndex);
 		int		GetSkillGrade(DWORD dwSlotIndex);
 		int		GetSkillLevel(DWORD dwSlotIndex);
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+		int		GetSkillRemainBook(DWORD dwSlotIndex);
+#endif
 		float	GetSkillCurrentEfficientPercentage(DWORD dwSlotIndex);
 		float	GetSkillNextEfficientPercentage(DWORD dwSlotIndex);
 		void	SetSkillLevel(DWORD dwSlotIndex, DWORD dwSkillLevel);
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+		void	SetSkillLevel_(DWORD dwSkillIndex, DWORD dwSkillGrade, DWORD dwSkillLevel, DWORD dwBooks);
+#else
 		void	SetSkillLevel_(DWORD dwSkillIndex, DWORD dwSkillGrade, DWORD dwSkillLevel);
+#endif
 		BOOL	IsToggleSkill(DWORD dwSlotIndex);
 		void	ClickSkillSlot(DWORD dwSlotIndex);
 		void	ChangeCurrentSkillNumberOnly(DWORD dwSlotIndex);
@@ -389,6 +509,10 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 
 		// Combo
 		void	SetComboSkillFlag(BOOL bFlag);
+#ifdef ENABLE_SPRINT_SHIFT
+		void	SetSprintSkillFlag(BOOL bFlag);
+#endif
+
 
 		// System
 		void	SetMovableGroundDistance(float fDistance);
@@ -478,7 +602,7 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 		void	RefreshInstances();
 
 		bool	__CanShot(CInstanceBase& rkInstMain, CInstanceBase& rkInstTarget);
-		bool	__CanUseSkill();
+		bool	__CanUseSkill(DWORD dwSkillIndex);
 
 		bool	__CanMove();
 
@@ -494,6 +618,7 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 		bool	__CheckRestSkillCoolTime(DWORD dwSkillSlotIndex);
 		bool	__CheckShortLife(TSkillInstance & rkSkillInst, CPythonSkill::TSkillData& rkSkillData);
 		bool	__CheckShortMana(TSkillInstance & rkSkillInst, CPythonSkill::TSkillData& rkSkillData);
+
 		bool	__CheckShortArrow(TSkillInstance & rkSkillInst, CPythonSkill::TSkillData& rkSkillData);
 		bool	__CheckDashAffect(CInstanceBase& rkInstMain);
 
@@ -558,6 +683,10 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 
 		// Attack
 		DWORD					m_dwAutoAttackTargetVID;
+
+#ifdef natek_fix24
+		bool isAutoAttackActive;
+#endif
 
 		// NEW_Move
 		EMode					m_eReservedMode;
@@ -637,7 +766,15 @@ class CPythonPlayer : public CSingleton<CPythonPlayer>, public IAbstractPlayer
 		DWORD					m_dwTargetEndTime;
 		DWORD					m_dwPlayTime;
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+		long long				m_dwCurrentOfflineShopMoney;
+#endif
+
 		SAutoPotionInfo			m_kAutoPotionInfo[AUTO_POTION_TYPE_NUM];
+
+#ifdef ENABLE_ULTIMATE_REGEN
+		std::vector<SUltimateRegenClientEntry>	m_vecUltimateRegenEntries;
+#endif
 
 	protected:
 		float					MOVABLE_GROUND_DISTANCE;

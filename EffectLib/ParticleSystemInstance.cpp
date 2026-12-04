@@ -4,8 +4,11 @@
 #include "ParticleSystemData.h"
 #include "ParticleSystemInstance.h"
 #include "ParticleInstance.h"
+#include "EffectManager.h"
 
 CDynamicPool<CParticleSystemInstance>	CParticleSystemInstance::ms_kPool;
+
+
 
 using namespace NEffectUpdateDecorator;
 
@@ -93,6 +96,8 @@ void CParticleSystemInstance::CreateParticles(float fElapsedTime)
 		CParticleInstance * pInstance;
 
 		pInstance = CParticleInstance::New();
+		if (!pInstance)
+			break;
 		pInstance->m_pParticleProperty = m_pParticleProperty;
 		pInstance->m_pEmitterProperty = m_pEmitterProperty;
 
@@ -348,6 +353,38 @@ bool CParticleSystemInstance::OnUpdate(float fElapsedTime)
 
 namespace NParticleRenderer
 {
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	TPTVertex LerpParticleVertex(const TPTVertex & c_rLeftBottom, const TPTVertex & c_rRightBottom, const TPTVertex & c_rLeftTop, const TPTVertex & c_rRightTop, float fU, float fV)
+	{
+		TPTVertex kVertex;
+
+		D3DXVECTOR3 v3Bottom = c_rLeftBottom.position + (c_rRightBottom.position - c_rLeftBottom.position) * fU;
+		D3DXVECTOR3 v3Top = c_rLeftTop.position + (c_rRightTop.position - c_rLeftTop.position) * fU;
+		kVertex.position = v3Bottom + (v3Top - v3Bottom) * fV;
+
+		D3DXVECTOR2 v2Bottom = c_rLeftBottom.texCoord + (c_rRightBottom.texCoord - c_rLeftBottom.texCoord) * fU;
+		D3DXVECTOR2 v2Top = c_rLeftTop.texCoord + (c_rRightTop.texCoord - c_rLeftTop.texCoord) * fU;
+		kVertex.texCoord = v2Bottom + (v2Top - v2Bottom) * fV;
+
+		return kVertex;
+	}
+
+	struct TerrainDeformedRenderer
+	{
+		CParticleSystemInstance * pSystem;
+		const D3DXMATRIX * pmat;
+		TerrainDeformedRenderer(CParticleSystemInstance * pSystem, const D3DXMATRIX * pmat = NULL)
+			: pSystem(pSystem), pmat(pmat)
+		{
+		}
+
+		inline void operator () (CParticleInstance * pInstance)
+		{
+			pSystem->RenderTerrainDeformedParticle(pInstance, pmat);
+		}
+	};
+#endif
+
 	struct TwoSideRenderer
 	{
 		const D3DXMATRIX * pmat;
@@ -409,6 +446,97 @@ namespace NParticleRenderer
 	};
 }
 
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+void CParticleSystemInstance::RenderTerrainDeformedParticle(CParticleInstance * pInstance, const D3DXMATRIX * c_pmatLocal, float fZRotation)
+{
+	pInstance->Transform(c_pmatLocal, fZRotation);
+
+	if (!m_pParticleProperty->m_bTerrainDeformationEnable ||
+		BILLBOARD_TYPE_LIE != m_pParticleProperty->m_byBillboardType ||
+		m_pParticleProperty->m_bStretchFlag ||
+		!CEffectManager::HasTerrainHeightProvider())
+	{
+		STATEMANAGER.DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, pInstance->GetParticleMeshPointer(), sizeof(TPTVertex));
+		return;
+	}
+
+	const int iSegmentCount = m_pParticleProperty->m_iTerrainDeformationSegmentCount;
+	const DWORD dwGridVertexCount = DWORD((iSegmentCount + 1) * (iSegmentCount + 1));
+	const DWORD dwRenderVertexCount = DWORD(iSegmentCount * iSegmentCount * 6);
+
+	if (dwRenderVertexCount == 0 ||
+		m_TerrainDeformGridVertexVector.capacity() < dwGridVertexCount ||
+		m_TerrainDeformVertexVector.capacity() < dwRenderVertexCount)
+	{
+		STATEMANAGER.DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, pInstance->GetParticleMeshPointer(), sizeof(TPTVertex));
+		return;
+	}
+
+	m_TerrainDeformGridVertexVector.resize(dwGridVertexCount);
+	m_TerrainDeformVertexVector.resize(dwRenderVertexCount);
+
+	const TPTVertex * c_pSourceVertex = pInstance->GetParticleMeshPointer();
+	const TPTVertex & c_rLeftBottom = c_pSourceVertex[0];
+	const TPTVertex & c_rLeftTop = c_pSourceVertex[1];
+	const TPTVertex & c_rRightBottom = c_pSourceVertex[2];
+	const TPTVertex & c_rRightTop = c_pSourceVertex[3];
+	const D3DXVECTOR3 c_vCenter = (c_rLeftBottom.position + c_rLeftTop.position + c_rRightBottom.position + c_rRightTop.position) * 0.25f;
+	const float fCenterZ = (c_rLeftBottom.position.z + c_rLeftTop.position.z + c_rRightBottom.position.z + c_rRightTop.position.z) * 0.25f;
+	const float fEpsilon = m_pParticleProperty->m_fTerrainDeformationEpsilon;
+	const BOOL bKeepLocalZOffset = m_pParticleProperty->m_bTerrainDeformationKeepLocalZOffset;
+	float fCenterTerrainOffset = 0.0f;
+
+	if (bKeepLocalZOffset)
+	{
+		float fCenterTerrainHeight;
+		if (CEffectManager::QueryTerrainHeight(c_vCenter.x, c_vCenter.y, &fCenterTerrainHeight))
+			fCenterTerrainOffset = fCenterZ - fCenterTerrainHeight;
+	}
+
+	for (int y = 0; y <= iSegmentCount; ++y)
+	{
+		const float fV = float(y) / float(iSegmentCount);
+		for (int x = 0; x <= iSegmentCount; ++x)
+		{
+			const float fU = float(x) / float(iSegmentCount);
+			const DWORD dwGridIndex = DWORD(y * (iSegmentCount + 1) + x);
+			TPTVertex kVertex = NParticleRenderer::LerpParticleVertex(c_rLeftBottom, c_rRightBottom, c_rLeftTop, c_rRightTop, fU, fV);
+
+			float fTerrainHeight;
+			if (CEffectManager::QueryTerrainHeight(kVertex.position.x, kVertex.position.y, &fTerrainHeight))
+			{
+				const float fLocalOffset = bKeepLocalZOffset ? (kVertex.position.z - fCenterZ) + fCenterTerrainOffset : 0.0f;
+				kVertex.position.z = fTerrainHeight + fLocalOffset + fEpsilon;
+			}
+
+			m_TerrainDeformGridVertexVector[dwGridIndex] = kVertex;
+		}
+	}
+
+	DWORD dwOutIndex = 0;
+	for (int y = 0; y < iSegmentCount; ++y)
+	{
+		for (int x = 0; x < iSegmentCount; ++x)
+		{
+			const DWORD dw00 = DWORD(y * (iSegmentCount + 1) + x);
+			const DWORD dw10 = dw00 + 1;
+			const DWORD dw01 = DWORD((y + 1) * (iSegmentCount + 1) + x);
+			const DWORD dw11 = dw01 + 1;
+
+			m_TerrainDeformVertexVector[dwOutIndex++] = m_TerrainDeformGridVertexVector[dw00];
+			m_TerrainDeformVertexVector[dwOutIndex++] = m_TerrainDeformGridVertexVector[dw10];
+			m_TerrainDeformVertexVector[dwOutIndex++] = m_TerrainDeformGridVertexVector[dw01];
+
+			m_TerrainDeformVertexVector[dwOutIndex++] = m_TerrainDeformGridVertexVector[dw10];
+			m_TerrainDeformVertexVector[dwOutIndex++] = m_TerrainDeformGridVertexVector[dw11];
+			m_TerrainDeformVertexVector[dwOutIndex++] = m_TerrainDeformGridVertexVector[dw01];
+		}
+	}
+
+	STATEMANAGER.DrawPrimitiveUP(D3DPT_TRIANGLELIST, dwRenderVertexCount / 3, &m_TerrainDeformVertexVector[0], sizeof(TPTVertex));
+}
+#endif
+
 void CParticleSystemInstance::OnRender()
 {
 	CScreen::Identity();
@@ -417,6 +545,21 @@ void CParticleSystemInstance::OnRender()
 	STATEMANAGER.SetTextureStageState(0,D3DTSS_COLOROP,m_pParticleProperty->m_byColorOperationType);
 	if (m_pParticleProperty->m_byBillboardType < BILLBOARD_TYPE_2FACE)
 	{
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		if (m_pParticleProperty->m_bTerrainDeformationEnable &&
+			BILLBOARD_TYPE_LIE == m_pParticleProperty->m_byBillboardType)
+		{
+			if (!m_pParticleProperty->m_bAttachFlag)
+			{
+				ForEachParticleRendering(NParticleRenderer::TerrainDeformedRenderer(this));
+			}
+			else
+			{
+				ForEachParticleRendering(NParticleRenderer::TerrainDeformedRenderer(this, mc_pmatLocal));
+			}
+			return;
+		}
+#endif
 		if (!m_pParticleProperty->m_bAttachFlag)
 		{
 			ForEachParticleRendering(NParticleRenderer::NormalRenderer());
@@ -460,6 +603,17 @@ void CParticleSystemInstance::OnSetDataPointer(CEffectElementBase * pElement)
 	m_iLoopCount = m_pEmitterProperty->GetLoopCount();
 	m_ParticleInstanceListVector.resize(m_pParticleProperty->GetTextureAnimationFrameCount()*2+2);
 
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	m_TerrainDeformVertexVector.clear();
+	m_TerrainDeformGridVertexVector.clear();
+	if (m_pParticleProperty->m_bTerrainDeformationEnable)
+	{
+		const int iSegmentCount = m_pParticleProperty->m_iTerrainDeformationSegmentCount;
+		m_TerrainDeformVertexVector.reserve(iSegmentCount * iSegmentCount * 6);
+		m_TerrainDeformGridVertexVector.reserve((iSegmentCount + 1) * (iSegmentCount + 1));
+	}
+#endif
+
 	/////
 
 	assert(m_kVct_pkImgInst.empty());
@@ -469,6 +623,8 @@ void CParticleSystemInstance::OnSetDataPointer(CEffectElementBase * pElement)
 		CGraphicImage * pImage = m_pParticleProperty->m_ImageVector[i];
 
 		CGraphicImageInstance* pkImgInstNew = CGraphicImageInstance::New();
+		if (!pkImgInstNew)
+			break;
 		pkImgInstNew->SetImagePointer(pImage);
 		m_kVct_pkImgInst.push_back(pkImgInstNew);
 	}
@@ -479,6 +635,10 @@ void CParticleSystemInstance::OnInitialize()
 	m_dwCurrentEmissionCount = 0;
 	m_iLoopCount = 0;
 	m_fEmissionResidue = 0.0f;
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	m_TerrainDeformVertexVector.clear();
+	m_TerrainDeformGridVertexVector.clear();
+#endif
 }
 
 void CParticleSystemInstance::OnDestroy()
@@ -501,6 +661,11 @@ void CParticleSystemInstance::OnDestroy()
 
 	std::for_each(m_kVct_pkImgInst.begin(), m_kVct_pkImgInst.end(), CGraphicImageInstance::Delete);
 	m_kVct_pkImgInst.clear();
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	m_TerrainDeformVertexVector.clear();
+	m_TerrainDeformGridVertexVector.clear();
+#endif
 }
 
 CParticleSystemInstance::CParticleSystemInstance()

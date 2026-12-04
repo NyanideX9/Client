@@ -29,6 +29,7 @@ void CActorInstance::__BlendAlpha_Initialize()
 	m_kBlendAlpha.m_fBaseAlpha=0.0f;
 	m_kBlendAlpha.m_fDstAlpha=0.0f;
 	m_kBlendAlpha.m_iOldRenderMode=RENDER_MODE_NORMAL;
+	m_kBlendAlpha.m_dwWallStartMs=0;
 }
 
 void CActorInstance::__BlendAlpha_Apply(float fDstAlpha, float fDuration)
@@ -39,6 +40,30 @@ void CActorInstance::__BlendAlpha_Apply(float fDstAlpha, float fDuration)
 	m_kBlendAlpha.m_fDuration=fDuration;
 	m_kBlendAlpha.m_fDstAlpha=fDstAlpha;
 	m_kBlendAlpha.m_iOldRenderMode=m_iRenderMode;
+	m_kBlendAlpha.m_dwWallStartMs=ELTimer_GetMSec();
+}
+
+bool CActorInstance::IsAlphaBlendOverdue() const
+{
+	if (!m_kBlendAlpha.m_isBlending)
+		return false;
+
+	const DWORD dwLimitMs = (DWORD)(m_kBlendAlpha.m_fDuration * 1000.0f) + 3000;
+	return (ELTimer_GetMSec() - m_kBlendAlpha.m_dwWallStartMs) > dwLimitMs;
+}
+
+void CActorInstance::CompleteAlphaBlend()
+{
+	if (!m_kBlendAlpha.m_isBlending)
+		return;
+
+	if (1.0f > m_kBlendAlpha.m_fDstAlpha)
+		SetBlendRenderMode();
+	else
+		m_iRenderMode = m_kBlendAlpha.m_iOldRenderMode;
+
+	SetAlphaValue(m_kBlendAlpha.m_fDstAlpha);
+	__BlendAlpha_UpdateComplete();
 }
 
 void CActorInstance::__BlendAlpha_Update()

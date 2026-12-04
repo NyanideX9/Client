@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "../UserInterface/GameType.h"
 
 bool PyTuple_GetTextInstance(PyObject* poArgs, int pos, CGraphicTextInstance** ppTextInstance)
 {
@@ -119,11 +120,11 @@ PyObject* grpTextSetFontName(PyObject* poSelf, PyObject* poArgs)
 	if (!PyTuple_GetString(poArgs, 1, &szFontName))
 		return Py_BuildException();
 
-	std::string stFontName = szFontName;
-	stFontName += ".fnt";
+	CGraphicText* pResource = LoadFontTextResource(szFontName);
+	if (!pResource)
+		return Py_BuildException();
 
-	CResource* pResource = CResourceManager::Instance().GetResourcePointer(stFontName.c_str());
-	pTextInstance->SetTextPointer(static_cast<CGraphicText*>(pResource));
+	pTextInstance->SetTextPointer(pResource);
 	return Py_BuildNone();
 }
 

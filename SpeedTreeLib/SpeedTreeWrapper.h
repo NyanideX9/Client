@@ -34,16 +34,23 @@
 ///////////////////////////////////////////////////////////////////////
 //	Include files
 
+#include "SpeedTreeConfig.h"
 #include "SpeedTreeMaterial.h"
 #include <SpeedTreeRT.h>
-
-#include <d3d8.h>
-#include <d3d8types.h>
-#include <d3dx8.h>
+#include "../UserInterface/Locale_inc.h"
+#ifdef DIRECTX9
+#include <DirectX9/d3d9.h>
+#include <DirectX9/d3d9types.h>
+#include <DirectX9/d3dx9.h>
+#else
+#include <DirectX8/d3d8.h>
+#include <DirectX8/d3d8types.h>
+#include <DirectX8/d3dx8.h>
+#endif
 #include <vector>
 
-#include "../eterLib/GrpObjectInstance.h"
-#include "../eterLib/GrpImageInstance.h"
+#include "../EterLib/GrpObjectInstance.h"
+#include "../EterLib/GrpImageInstance.h"
 
 #ifndef SAFE_DELETE
 #define SAFE_DELETE(p)       { if (p) { delete (p);     (p) = NULL; } }
@@ -98,9 +105,12 @@ public:
 	virtual	~CSpeedTreeWrapper();
 
 	const float *				GetPosition();
+#ifdef DIRECTX9
+	static void					SetVertexShaders(LPDIRECT3DVERTEXDECLARATION9 pBranchVertexShader, LPDIRECT3DVERTEXDECLARATION9 pLeafVertexShader, LPDIRECT3DVERTEXSHADER9 pVertexShader);
+#else
 	static void					SetVertexShaders(DWORD dwBranchVertexShader, DWORD dwLeafVertexShader);
-
-	// geometry
+#endif
+	// geometry 
 	bool                        LoadTree(const char * pszSptFile, const BYTE * c_pbBlock = NULL, unsigned int uiBlockSize = 0, unsigned int nSeed = 1, float fSize = -1.0f, float fSizeVariance = -1.0f);
 	const float *				GetBoundingBox(void) const						{ return m_afBoundingBox; }
 	void						GetTreeSize(float & r_fSize, float & r_fVariance);
@@ -140,7 +150,11 @@ public:
 	void						Advance(void);
 
 	// utility
+#ifdef DIRECTX9
+	LPDIRECT3DTEXTURE9			GetBranchTexture(void) const;
+#else
 	LPDIRECT3DTEXTURE8			GetBranchTexture(void) const;
+#endif
 	void						CleanUpMemory(void);
 
 private:
@@ -164,20 +178,40 @@ private:
 	CSpeedTreeRT::SGeometry*		m_pGeometryCache;				// cache for pulling geometry from SpeedTree avoids lots of reallocation
 
 	// branch buffers
+#ifdef DIRECTX9
+    LPDIRECT3DVERTEXBUFFER9			m_pBranchVertexBuffer;
+#else
 	LPDIRECT3DVERTEXBUFFER8			m_pBranchVertexBuffer;			// branch vertex buffer
+#endif
 	unsigned int					m_unBranchVertexCount;			// number of vertices in branches
+#ifdef DIRECTX9
+    LPDIRECT3DINDEXBUFFER9			m_pBranchIndexBuffer;
+#else
 	LPDIRECT3DINDEXBUFFER8			m_pBranchIndexBuffer;			// branch index buffer
+#endif
 	unsigned short*					m_pBranchIndexCounts;			// number of indexes per branch LOD level
 
 	// frond buffers
+#ifdef DIRECTX9
+    LPDIRECT3DVERTEXBUFFER9 m_pFrondVertexBuffer;
+#else
 	LPDIRECT3DVERTEXBUFFER8			m_pFrondVertexBuffer;			// frond vertex buffer
+#endif
 	unsigned int					m_unFrondVertexCount;			// number of vertices in frond
+#ifdef DIRECTX9
+    LPDIRECT3DINDEXBUFFER9			m_pFrondIndexBuffer;
+#else
 	LPDIRECT3DINDEXBUFFER8			m_pFrondIndexBuffer;			// frond index buffer
+#endif
 	unsigned short*					m_pFrondIndexCounts;			// number of indexes per frond LOD level
 
 	// leaf buffers
 	unsigned short					m_usNumLeafLods;				// the number of leaf LODs
+#ifdef DIRECTX9
+    LPDIRECT3DVERTEXBUFFER9*		m_pLeafVertexBuffer;
+#else
 	LPDIRECT3DVERTEXBUFFER8*		m_pLeafVertexBuffer;			// leaf vertex buffer
+#endif
 	bool*							m_pLeavesUpdatedByCpu;			// stores which LOD's have been updated already per frame
 
 	// tree properties
@@ -193,10 +227,15 @@ private:
 	CGraphicImageInstance			m_BranchImageInstance;
 	CGraphicImageInstance			m_ShadowImageInstance;			// shadow texture object (used if shadows are enabled)
 	CGraphicImageInstance			m_CompositeImageInstance;
-
+#ifdef DIRECTX9
+	static LPDIRECT3DVERTEXDECLARATION9 ms_dwBranchVertexShader;
+	static LPDIRECT3DVERTEXDECLARATION9 ms_pLeafVertexShaderDecl;
+	static LPDIRECT3DVERTEXSHADER9 ms_pLeafVertexShader;
+#else
 	static DWORD					ms_dwBranchVertexShader;
 	static DWORD					ms_dwLeafVertexShader;
+#endif
 };
 
 #pragma warning(pop)
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

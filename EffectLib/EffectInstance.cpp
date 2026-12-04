@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "EffectInstance.h"
 #include "ParticleSystemInstance.h"
 #include "SimpleLightInstance.h"
@@ -6,6 +9,8 @@
 #include "../eterBase/Stl.h"
 #include "../eterLib/StateManager.h"
 #include "../MilesLib/SoundManager.h"
+
+
 
 CDynamicPool<CEffectInstance>	CEffectInstance::ms_kPool;
 int CEffectInstance::ms_iRenderingEffectCount = 0;
@@ -78,20 +83,35 @@ void CEffectInstance::OnUpdate()
 #ifdef WORLD_EDITOR
 	FEffectUpdator f(CTimer::Instance().GetElapsedSecond());
 #else
+#ifdef ENABLE_STEPTIMER_FPS
+	FEffectUpdator f(static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds()) - m_fLastTime);
+#else
 	FEffectUpdator f(CTimer::Instance().GetCurrentSecond()-m_fLastTime);
+#endif
 #endif
 	f = std::for_each(m_ParticleInstanceVector.begin(), m_ParticleInstanceVector.end(),f);
 	f = std::for_each(m_MeshInstanceVector.begin(), m_MeshInstanceVector.end(),f);
 	f = std::for_each(m_LightInstanceVector.begin(), m_LightInstanceVector.end(),f);
 	m_isAlive = f.isAlive;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	m_fLastTime = static_cast<float>(DX::StepTimer::instance().GetTotalSeconds());
+#else
 	m_fLastTime = CTimer::Instance().GetCurrentSecond();
+#endif
 }
 
 void CEffectInstance::OnRender()
 {
+
+
+#ifdef DIRECTX9
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_ANISOTROPIC);
+	STATEMANAGER.SaveSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_ANISOTROPIC);
+#else
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_NONE);
 	STATEMANAGER.SaveTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_NONE);
+#endif
 	STATEMANAGER.SaveRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
 	STATEMANAGER.SaveRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
 	STATEMANAGER.SaveRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
@@ -106,13 +126,22 @@ void CEffectInstance::OnRender()
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TFACTOR);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_TEXTURE);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP,   D3DTOP_MODULATE);
-	STATEMANAGER.SetVertexShader(D3DFVF_XYZ|D3DFVF_TEX1);
+#ifdef DIRECTX9
+	STATEMANAGER.SaveFVF(D3DFVF_XYZ | D3DFVF_TEX1);
+#else
+	STATEMANAGER.SetVertexShader(D3DFVF_XYZ | D3DFVF_TEX1);
+#endif
 	std::for_each(m_ParticleInstanceVector.begin(),m_ParticleInstanceVector.end(),std::void_mem_fun(&CEffectElementBaseInstance::Render));
 	std::for_each(m_MeshInstanceVector.begin(),m_MeshInstanceVector.end(),std::void_mem_fun(&CEffectElementBaseInstance::Render));
 
 	/////
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_MINFILTER);
+	STATEMANAGER.RestoreSamplerState(0, D3DSAMP_MAGFILTER);
+#else
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_MINFILTER);
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_MAGFILTER);
+#endif
 	STATEMANAGER.RestoreRenderState(D3DRS_ALPHABLENDENABLE);
 	STATEMANAGER.RestoreRenderState(D3DRS_SRCBLEND);
 	STATEMANAGER.RestoreRenderState(D3DRS_DESTBLEND);
@@ -122,6 +151,16 @@ void CEffectInstance::OnRender()
 
 	++ms_iRenderingEffectCount;
 }
+
+#ifdef ENABLE_EFFECT_RENDER_OPTIMIZATION
+void CEffectInstance::RenderElements()
+{
+	std::for_each(m_ParticleInstanceVector.begin(), m_ParticleInstanceVector.end(), std::void_mem_fun(&CEffectElementBaseInstance::Render));
+	std::for_each(m_MeshInstanceVector.begin(), m_MeshInstanceVector.end(), std::void_mem_fun(&CEffectElementBaseInstance::Render));
+
+	++ms_iRenderingEffectCount;
+}
+#endif
 
 void CEffectInstance::SetGlobalMatrix(const D3DXMATRIX & c_rmatGlobal)
 {
@@ -168,6 +207,8 @@ void CEffectInstance::SetDeactive()
 void CEffectInstance::__SetParticleData(CParticleSystemData * pData)
 {
 	CParticleSystemInstance * pInstance = CParticleSystemInstance::New();
+	if (!pInstance)
+		return;
 	pInstance->SetDataPointer(pData);
 	pInstance->SetLocalMatrixPointer(&m_matGlobal);
 
@@ -176,6 +217,8 @@ void CEffectInstance::__SetParticleData(CParticleSystemData * pData)
 void CEffectInstance::__SetMeshData(CEffectMeshScript * pMesh)
 {
 	CEffectMeshInstance * pMeshInstance = CEffectMeshInstance::New();
+	if (!pMeshInstance)
+		return;
 	pMeshInstance->SetDataPointer(pMesh);
 	pMeshInstance->SetLocalMatrixPointer(&m_matGlobal);
 
@@ -185,6 +228,8 @@ void CEffectInstance::__SetMeshData(CEffectMeshScript * pMesh)
 void CEffectInstance::__SetLightData(CLightData* pData)
 {
 	CLightInstance * pInstance = CLightInstance::New();
+	if (!pInstance)
+		return;
 	pInstance->SetDataPointer(pData);
 	pInstance->SetLocalMatrixPointer(&m_matGlobal);
 
@@ -193,11 +238,21 @@ void CEffectInstance::__SetLightData(CLightData* pData)
 
 void CEffectInstance::SetEffectDataPointer(CEffectData * pEffectData)
 {
+	if (!pEffectData)
+	{
+		m_isAlive = FALSE;
+		return;
+	}
+
 	m_isAlive=true;
 
 	m_pkEftData=pEffectData;
 
+#ifdef ENABLE_STEPTIMER_FPS
+	m_fLastTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+#else
 	m_fLastTime = CTimer::Instance().GetCurrentSecond();
+#endif
 	m_fBoundingSphereRadius = pEffectData->GetBoundingSphereRadius();
 	m_v3BoundingSpherePosition = pEffectData->GetBoundingSpherePosition();
 
@@ -205,22 +260,36 @@ void CEffectInstance::SetEffectDataPointer(CEffectData * pEffectData)
 		CGraphicObjectInstance::RegisterBoundingSphere();
 
 	DWORD i;
+	const DWORD c_dwMaxEffectElementCount = 64;
+	DWORD dwParticleCount = pEffectData->GetParticleCount();
+	DWORD dwMeshCount = pEffectData->GetMeshCount();
+	DWORD dwLightCount = pEffectData->GetLightCount();
 
-	for (i = 0; i < pEffectData->GetParticleCount(); ++i)
+	if (dwParticleCount > c_dwMaxEffectElementCount ||
+		dwMeshCount > c_dwMaxEffectElementCount ||
+		dwLightCount > c_dwMaxEffectElementCount)
+	{
+		TraceError("CEffectInstance::SetEffectDataPointer - invalid element count (p=%u, m=%u, l=%u)",
+			dwParticleCount, dwMeshCount, dwLightCount);
+		m_isAlive = FALSE;
+		return;
+	}
+
+	for (i = 0; i < dwParticleCount; ++i)
 	{
 		CParticleSystemData * pParticle = pEffectData->GetParticlePointer(i);
 
 		__SetParticleData(pParticle);
 	}
 
-	for (i = 0; i < pEffectData->GetMeshCount(); ++i)
+	for (i = 0; i < dwMeshCount; ++i)
 	{
 		CEffectMeshScript * pMesh = pEffectData->GetMeshPointer(i);
 
 		__SetMeshData(pMesh);
 	}
 
-	for (i = 0; i < pEffectData->GetLightCount(); ++i)
+	for (i = 0; i < dwLightCount; ++i)
 	{
 		CLightData * pLight = pEffectData->GetLightPointer(i);
 
@@ -269,8 +338,12 @@ void CEffectInstance::__Initialize()
 	m_pSoundInstanceVector = NULL;
 	m_fBoundingSphereRadius = 0.0f;
 	m_v3BoundingSpherePosition.x = m_v3BoundingSpherePosition.y = m_v3BoundingSpherePosition.z = 0.0f;
+#ifdef ENABLE_EFFECT_LIMIT
+	m_fCachedDistFromPlayer = 0.0f;
+#endif
 
 	m_pkEftData=NULL;
+	m_fLastTime = 0.0f;
 #ifdef __ENABLE_STEALTH_FIX__
 	ReleaseAlwaysHidden();
 #endif

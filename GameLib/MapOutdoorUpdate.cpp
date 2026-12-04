@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterlib/Camera.h"
 #include "../PRTerrainLib/StdAfx.h"
 
@@ -7,6 +10,9 @@
 #include "AreaTerrain.h"
 #include "TerrainQuadtree.h"
 #include "ActorInstance.h"
+#ifdef TELEMETRIA_TELEPORT
+#include "../EterBase/TeleportTiming.h"
+#endif
 
 class PCBlocker_CDynamicSphereInstanceVector
 {
@@ -94,8 +100,18 @@ bool CMapOutdoor::Update(float fX, float fY, float fZ)
 		{
 			for (WORD usX = sReferenceCoordMinX; usX <= sReferenceCoordMaxX; ++usX)
 			{
+			#ifdef TELEMETRIA_TELEPORT
+				DWORD dwTerrainStart = ELTimer_GetMSec();
+			#endif
 				LoadTerrain(usX, usY, wCellCoordX, wCellCoordY);
-  				LoadArea(usX, usY, wCellCoordX, wCellCoordY);
+			#ifdef TELEMETRIA_TELEPORT
+				DWORD dwTerrainMs = ELTimer_GetMSec() - dwTerrainStart;
+				DWORD dwAreaStart = ELTimer_GetMSec();
+			#endif
+				LoadArea(usX, usY, wCellCoordX, wCellCoordY);
+			#ifdef TELEMETRIA_TELEPORT
+				TeleportTiming::AddMapSector(dwTerrainMs, ELTimer_GetMSec() - dwAreaStart);
+			#endif
 			}
 		}
 
@@ -107,7 +123,12 @@ bool CMapOutdoor::Update(float fX, float fY, float fZ)
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t3=ELTimer_GetMSec();
 #endif
+#ifdef ENABLE_STEPTIMER_FPS
+	const float now = static_cast<float>(DX::StepTimer::instance().GetTotalSeconds());
+	CSpeedTreeForestDirectX8::Instance().UpdateSystem(now);
+#else
 	CSpeedTreeForestDirectX8::Instance().UpdateSystem(CTimer::Instance().GetCurrentSecond());
+#endif
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t4=ELTimer_GetMSec();
 #endif
@@ -250,6 +271,7 @@ void CMapOutdoor::__Game_UpdateArea(D3DXVECTOR3& v3Player)
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t3=timeGetTime();
 #endif
+
 	__CollectShadowReceiver(v3Player, v3Light);
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t4=timeGetTime();
@@ -262,8 +284,11 @@ void CMapOutdoor::__Game_UpdateArea(D3DXVECTOR3& v3Player)
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t6=timeGetTime();
 #endif
+#ifdef ENABLE_AREA_OPTIMIZATION
+	__UpdateAroundAreaList(v3Player);
+#else
 	__UpdateAroundAreaList();
-
+#endif
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t7=timeGetTime();
 	{
@@ -291,22 +316,39 @@ void CMapOutdoor::__NEW_WorldEditor_UpdateArea()
 	__UpdateAroundAreaList();
 }
 #endif
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+void CMapOutdoor::__UpdateAroundAreaList(D3DXVECTOR3& v3Player)
+#else
 void CMapOutdoor::__UpdateAroundAreaList()
+#endif
 {
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD ft1=timeGetTime();
 #endif
 	DWORD at[AROUND_AREA_NUM];
+#ifdef ENABLE_AREA_OPTIMIZATION
+	bool bAreaChanged = false;
+#endif
 	for (int i = 0; i < AROUND_AREA_NUM; ++i)
 	{
 		DWORD t1=timeGetTime();
 		CArea * pArea;
 		if (GetAreaPointer(i, &pArea))
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+			bAreaChanged |= pArea->Update(v3Player);
+#else
 			pArea->Update();
+#endif
+
 		DWORD t2=timeGetTime();
 
 		at[i]=t2-t1;
 	}
+#ifdef ENABLE_AREA_OPTIMIZATION
+	m_bAreaChangedThisFrame = bAreaChanged;
+#endif
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD ft2=timeGetTime();
 	if (ft2-ft1>5)
@@ -829,6 +871,11 @@ void CMapOutdoor::__ClearGarvage()
 
 void CMapOutdoor::__UpdateGarvage()
 {
+#ifdef ENABLE_TERRAIN_GARBAGE_EARLY_EXIT
+	if (m_TerrainDeleteVector.empty() && m_AreaDeleteVector.empty())
+		return;
+#endif
+
 	const DWORD dwTerrainEraseInterval = 1000 * 60;
 	static DWORD dwEraseTime = ELTimer_GetMSec();
 

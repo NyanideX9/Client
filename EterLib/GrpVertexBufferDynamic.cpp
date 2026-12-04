@@ -14,8 +14,11 @@ bool CDynamicVertexBuffer::Create(int vtxCount, int fvf)
 
 	m_vtxCount = vtxCount;
 	m_fvf = fvf;
-
+#ifdef DIRECTX9EX
+	return CGraphicVertexBuffer::Create(m_vtxCount, m_fvf, D3DUSAGE_DYNAMIC | D3DUSAGE_WRITEONLY, D3DPOOL_DEFAULT);
+#else
 	return CGraphicVertexBuffer::Create(m_vtxCount, m_fvf, D3DUSAGE_DYNAMIC, D3DPOOL_SYSTEMMEM);
+#endif
 }
 
 CDynamicVertexBuffer::CDynamicVertexBuffer()

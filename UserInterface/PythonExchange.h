@@ -7,7 +7,11 @@ class CPythonExchange : public CSingleton<CPythonExchange>
 	public:
 		enum
 		{
+		#ifdef ENABLE_NEW_EXCHANGE_UI
+			EXCHANGE_ITEM_MAX_NUM = 30,
+		#else
 			EXCHANGE_ITEM_MAX_NUM = 12,
+		#endif
 		};
 
 		typedef struct trade
@@ -18,12 +22,17 @@ class CPythonExchange : public CSingleton<CPythonExchange>
 #endif
 
 			DWORD					item_vnum[EXCHANGE_ITEM_MAX_NUM];
-			BYTE					item_count[EXCHANGE_ITEM_MAX_NUM];
+			WORD					item_count[EXCHANGE_ITEM_MAX_NUM];
 			DWORD					item_metin[EXCHANGE_ITEM_MAX_NUM][ITEM_SOCKET_SLOT_MAX_NUM];
 			TPlayerItemAttribute	item_attr[EXCHANGE_ITEM_MAX_NUM][ITEM_ATTRIBUTE_SLOT_MAX_NUM];
 
 			BYTE					accept;
+#ifdef FULL_YANG
+			GoldType					elk;
+#else
 			DWORD					elk;
+#endif
+
 #ifdef ENABLE_CHEQUE_SYSTEM
 			DWORD					cheque;
 #endif
@@ -55,14 +64,21 @@ class CPythonExchange : public CSingleton<CPythonExchange>
 		DWORD			GetLevelFromTarget();
 #endif
 
+#ifdef FULL_YANG
+		void			SetElkToTarget(GoldType elk);
+		void			SetElkToSelf(GoldType elk);
+		GoldType			GetElkFromTarget();
+		GoldType			GetElkFromSelf();
+#else
 		void			SetElkToTarget(DWORD elk);
 		void			SetElkToSelf(DWORD elk);
-
 		DWORD			GetElkFromTarget();
 		DWORD			GetElkFromSelf();
+#endif
 
-		void			SetItemToTarget(DWORD pos, DWORD vnum, BYTE count);
-		void			SetItemToSelf(DWORD pos, DWORD vnum, BYTE count);
+
+		void			SetItemToTarget(DWORD pos, DWORD vnum, WORD wCount);
+		void			SetItemToSelf(DWORD pos, DWORD vnum, WORD wCount);
 
 		void			SetItemMetinSocketToTarget(int pos, int imetinpos, DWORD vnum);
 		void			SetItemMetinSocketToSelf(int pos, int imetinpos, DWORD vnum);
@@ -76,8 +92,8 @@ class CPythonExchange : public CSingleton<CPythonExchange>
 		DWORD			GetItemVnumFromTarget(BYTE pos);
 		DWORD			GetItemVnumFromSelf(BYTE pos);
 
-		BYTE			GetItemCountFromTarget(BYTE pos);
-		BYTE			GetItemCountFromSelf(BYTE pos);
+		WORD			GetItemCountFromTarget(BYTE pos);
+		WORD			GetItemCountFromSelf(BYTE pos);
 
 		DWORD			GetItemMetinSocketFromTarget(BYTE pos, int iMetinSocketPos);
 		DWORD			GetItemMetinSocketFromSelf(BYTE pos, int iMetinSocketPos);

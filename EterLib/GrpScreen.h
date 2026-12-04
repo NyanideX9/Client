@@ -39,6 +39,11 @@ public:
 	void DrawMinorGrid(float xMin, float yMin, float xMax, float yMax, float xminorStep, float yminorStep, float zPos=0);
 	void DrawGrid(float xMin, float yMin, float xMax, float yMax, float xmajorStep, float ymajorStep, float xminorStep, float yminorStep, float zPos=0);
 
+#if defined(ENABLE_FOV_OPTION)
+	void RenderTriangle3d(float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz);
+	void RenderMiniMapFilter(float fx, float fy, float fz, float fRadius, int iStep = 50, float fAngle = 360.0f, float fRotation = 0.0f, const D3DXVECTOR3& rCenterOffset = D3DXVECTOR3(0.0f, 0.0f, 0.0f));
+#endif
+
 	void RenderD3DXMesh(LPD3DXMESH lpMesh, const D3DXMATRIX * c_pmatWorld, float fx, float fy, float fz, float fRadius, D3DFILLMODE d3dFillMode);
 	void RenderSphere(const D3DXMATRIX * c_pmatWorld, float fx, float fy, float fz, float fRadius, D3DFILLMODE d3dFillMode = D3DFILL_SOLID);
 	void RenderCylinder(const D3DXMATRIX * c_pmatWorld, float fx, float fy, float fz, float fRadius, float fLength, D3DFILLMODE d3dFillMode = D3DFILL_SOLID);

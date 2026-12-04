@@ -72,11 +72,13 @@ bool CGrannyModelInstance::CreateDeviceObjects()
 {
 	__CreateDynamicVertexBuffer();
 
+
 	return true;
 }
 
 void CGrannyModelInstance::DestroyDeviceObjects()
 {
+
 	__DestroyDynamicVertexBuffer();
 }
 
@@ -105,7 +107,14 @@ void CGrannyModelInstance::__Initialize()
 	m_pgrnCtrl = NULL;
 	m_pgrnAni = NULL;
 
+#ifdef ENABLE_GPU_SKINNING
+	D3DXMatrixIdentity(&m_matWorldTransform);
+	m_meshToMatrices.clear();
+#endif
+
+
 	m_dwOldUpdateFrame=0;
+
 }
 
 CGrannyModelInstance::CGrannyModelInstance()
@@ -134,6 +143,7 @@ void CGrannyModelInstance::Delete(CGrannyModelInstance* pkInst)
 
 void CGrannyModelInstance::DestroySystem()
 {
+
 	ms_kPool.Destroy();
 }
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

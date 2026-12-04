@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../EffectLib/EffectManager.h"
 
 #include "ActorInstance.h"
@@ -107,10 +110,7 @@ bool CActorInstance::__IsLeftHandWeapon(DWORD type)
 		return true;
 	else if (CItemData::WEAPON_BOW == type)
 		return true;
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	else if (CItemData::WEAPON_CLAW == type)
-		return true;
-#endif
+
 	else
 		return false;
 }
@@ -121,10 +121,7 @@ bool CActorInstance::__IsRightHandWeapon(DWORD type)
 		return true;
 	else if (CItemData::WEAPON_BOW == type)
 		return false;
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	else if (CItemData::WEAPON_CLAW == type)
-		return true;
-#endif
+
 	else
 		return true;
 }
@@ -185,19 +182,11 @@ void CActorInstance::AttachWeapon(DWORD dwParentPartIndex, DWORD dwPartIndex, CI
 	if (!pItemData)
 		return;
 
-#if defined(ENABLE_WOLFMAN_CHARACTER) && defined(AUTODETECT_LYCAN_RODNPICK_BONE)
-	const char * szBoneName;
-	if ((GetRace()==8) && (pItemData->GetType()==CItemData::ITEM_TYPE_ROD || pItemData->GetType()==CItemData::ITEM_TYPE_PICK))
-	{
-		szBoneName = "equip_right";
-	}
-	else if (!GetAttachingBoneName(dwPartIndex, &szBoneName))
-		return;
-#else
+
 	const char * szBoneName;
 	if (!GetAttachingBoneName(dwPartIndex, &szBoneName))
 		return;
-#endif
+
 
 	if (CRaceData::PART_WEAPON_LEFT == dwPartIndex)
 	{
@@ -271,11 +260,25 @@ DWORD CActorInstance::AttachEffectByName(DWORD dwParentPartIndex, const char * c
 
 DWORD CActorInstance::AttachEffectByID(DWORD dwParentPartIndex, const char * c_pszBoneName, DWORD dwEffectID, const D3DXVECTOR3 * c_pv3Position)
 {
+	return AttachEffectByID(dwParentPartIndex, c_pszBoneName, dwEffectID, c_pv3Position, CEffectManager::EFFECT_PRIORITY_NORMAL);
+}
+
+DWORD CActorInstance::AttachEffectByID(DWORD dwParentPartIndex, const char * c_pszBoneName, DWORD dwEffectID, const D3DXVECTOR3 * c_pv3Position, int iEffectPriority)
+{
+	CEffectManager& rkEftMgr=CEffectManager::Instance();
+	if (m_isMain)
+		iEffectPriority = CEffectManager::EFFECT_PRIORITY_CRITICAL;
+
+#ifdef ENABLE_EFFECT_LIMIT
+	if (!CEffectManager::CanCreateEffect(GetPosition(), iEffectPriority))
+		return 0;
+#endif
+
 	TAttachingEffect ae;
 	ae.iLifeType = EFFECT_LIFE_INFINITE;
 	ae.dwEndTime = 0;
 	ae.dwModelIndex = dwParentPartIndex;
-	ae.dwEffectIndex = CEffectManager::Instance().GetEmptyIndex();
+	ae.dwEffectIndex = rkEftMgr.GetEmptyIndex();
 	ae.isAttaching = TRUE;
 	if (c_pv3Position)
 	{
@@ -285,8 +288,9 @@ DWORD CActorInstance::AttachEffectByID(DWORD dwParentPartIndex, const char * c_p
 	{
 		D3DXMatrixIdentity(&ae.matTranslation);
 	}
-	CEffectManager& rkEftMgr=CEffectManager::Instance();
-	rkEftMgr.CreateEffectInstance(ae.dwEffectIndex, dwEffectID);
+	rkEftMgr.CreateEffectInstance(ae.dwEffectIndex, dwEffectID, iEffectPriority);
+	if (!rkEftMgr.IsAliveEffect(ae.dwEffectIndex))
+		return 0;
 
 	if (c_pszBoneName)
 	{
@@ -465,13 +469,22 @@ void CActorInstance::RefreshActorInstance()
 						StringPath(c_pAttachingData->pEffectData->strFileName);
 						DWORD dwCRC = GetCaseCRC32(c_pAttachingData->pEffectData->strFileName.c_str(),c_pAttachingData->pEffectData->strFileName.length());
 
+						CEffectManager& rkEftMgr = CEffectManager::Instance();
+						int iEffectPriority = m_isMain ? CEffectManager::EFFECT_PRIORITY_CRITICAL : CEffectManager::EFFECT_PRIORITY_NORMAL;
+#ifdef ENABLE_EFFECT_LIMIT
+						if (!CEffectManager::CanCreateEffect(GetPosition(), iEffectPriority))
+							continue;
+#endif
+
 						TAttachingEffect ae;
 						ae.iLifeType = EFFECT_LIFE_INFINITE;
 						ae.dwEndTime = 0;
 						ae.dwModelIndex = j;
-						ae.dwEffectIndex = CEffectManager::Instance().GetEmptyIndex();
+						ae.dwEffectIndex = rkEftMgr.GetEmptyIndex();
 						ae.isAttaching = TRUE;
-						CEffectManager::Instance().CreateEffectInstance(ae.dwEffectIndex, dwCRC);
+						rkEftMgr.CreateEffectInstance(ae.dwEffectIndex, dwCRC, iEffectPriority);
+						if (!rkEftMgr.IsAliveEffect(ae.dwEffectIndex))
+							continue;
 
 						int iBoneIndex;
 						if (!FindBoneIndex(j,c_pAttachingData->strAttachingBoneName.c_str(), &iBoneIndex))
@@ -532,7 +545,11 @@ void CActorInstance::UpdateAttachingInstances()
 	CEffectManager& rkEftMgr=CEffectManager::Instance();
 
 	std::list<TAttachingEffect>::iterator it;
+#ifdef ENABLE_STEPTIMER_FPS
+	DWORD dwCurrentTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 	DWORD dwCurrentTime = CTimer::Instance().GetCurrentMillisecond();
+#endif
 	for (it = m_AttachingEffectList.begin(); it!= m_AttachingEffectList.end();)
 	{
 		if (EFFECT_LIFE_WITH_MOTION == it->iLifeType)

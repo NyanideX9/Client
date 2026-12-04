@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "PythonEventManager.h"
 #include "PythonNetworkStream.h"
 #include "PythonNonPlayer.h"
@@ -12,7 +15,7 @@
 
 #include "PythonMiniMap.h"
 
-const long c_lNormal_Waiting_Time = 10;
+const long c_lNormal_Waiting_Time = 0;
 const int c_fLine_Temp = 16;
 
 void ShowArgument(script::TArgList & rArgumentList)
@@ -338,7 +341,11 @@ void CPythonEventManager::UpdateEventSet(int iIndex, int ix, int iy)
 	///////////////////////////////////////////////////////////////////////////////////////////////
 
 	// Process EventSet
+#ifdef ENABLE_STEPTIMER_FPS
+	long lElapsedTime = static_cast<long>(DX::StepTimer::instance().GetElapsedMillieSeconds());
+#else
 	long lElapsedTime = CTimer::Instance().GetElapsedMilliecond();
+#endif
 
 	pEventSet->lLastDelayTime = max(0, pEventSet->lLastDelayTime - lElapsedTime);
 

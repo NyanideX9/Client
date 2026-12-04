@@ -62,6 +62,44 @@ class CGrannyLODController : public CGraphicBase
 			}
 		};
 
+#ifdef ENABLE_GPU_SKINNING
+		struct FRenderSkinnedMeshesOnly
+		{
+			void operator() (CGrannyLODController * pController)
+			{
+				if (pController->isModelInstance())
+					pController->RenderSkinnedMeshesOnly();
+			}
+		};
+
+		struct FRenderRigidMeshesOnly
+		{
+			void operator() (CGrannyLODController * pController)
+			{
+				if (pController->isModelInstance())
+					pController->RenderRigidMeshesOnly();
+			}
+		};
+
+		struct FBlendRenderSkinnedMeshesOnly
+		{
+			void operator() (CGrannyLODController * pController)
+			{
+				if (pController->isModelInstance())
+					pController->BlendRenderSkinnedMeshesOnly();
+			}
+		};
+
+		struct FBlendRenderRigidMeshesOnly
+		{
+			void operator() (CGrannyLODController * pController)
+			{
+				if (pController->isModelInstance())
+					pController->BlendRenderRigidMeshesOnly();
+			}
+		};
+#endif
+
 		struct FRenderWithTwoTexture
 		{
 			void operator() (CGrannyLODController * pController)
@@ -243,6 +281,13 @@ class CGrannyLODController : public CGraphicBase
 		void	RenderWithTwoTexture();
 		void	BlendRenderWithOneTexture();
 		void	BlendRenderWithTwoTexture();
+
+#ifdef ENABLE_GPU_SKINNING
+		void	RenderSkinnedMeshesOnly();
+		void	RenderRigidMeshesOnly();
+		void	BlendRenderSkinnedMeshesOnly();
+		void	BlendRenderRigidMeshesOnly();
+#endif
 
 		void	Update(float fElapsedTime, float fDistanceFromCenter, float fDistanceFromCamera);
 		void	UpdateLODLevel(float fDistanceFromCenter, float fDistanceFromCamera);

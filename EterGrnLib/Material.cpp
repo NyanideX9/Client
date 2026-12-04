@@ -341,10 +341,14 @@ void CGrannyMaterial::__ApplySpecularRenderState()
 
 	STATEMANAGER.SetTransform(D3DTS_TEXTURE1, &ms_matSpecular);
 	STATEMANAGER.SaveTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
+#ifdef DIRECTX9
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+#else
 	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+#endif
 }
-
 void CGrannyMaterial::__RestoreSpecularRenderState()
 {
 	if (TRUE == STATEMANAGER.GetRenderState(D3DRS_ALPHABLENDENABLE))
@@ -354,8 +358,13 @@ void CGrannyMaterial::__RestoreSpecularRenderState()
 	}
 
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS);
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_ADDRESSU);
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_ADDRESSV);
+#else
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ADDRESSU);
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ADDRESSV);
+#endif
 
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXCOORDINDEX);
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);

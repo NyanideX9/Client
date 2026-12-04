@@ -20,6 +20,9 @@ class CTimer : public CSingleton<CTimer>
 		DWORD	GetElapsedMilliecond();
 
 		void	UseCustomTime();
+#ifdef ENABLE_STEPTIMER_FPS
+		void	SetStep(DWORD dwCurrent, DWORD dwElapsed);
+#endif
 
 	protected:
 		bool	m_bUseRealTime;

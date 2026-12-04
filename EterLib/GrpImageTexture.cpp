@@ -2,12 +2,26 @@
 #include "../eterBase/MappedFile.h"
 #include "../eterPack/EterPackManager.h"
 #include "GrpImageTexture.h"
+#include "../UserInterface/Locale_inc.h"
 
 bool CGraphicImageTexture::Lock(int* pRetPitch, void** ppRetPixels, int level)
 {
 	D3DLOCKED_RECT lockedRect;
+#ifdef DIRECTX9EX
+	HRESULT hr = m_lpd3dTexture->LockRect(level, &lockedRect, NULL, 0);
+	if (FAILED(hr))
+	{
+		D3DSURFACE_DESC desc;
+		if (SUCCEEDED(m_lpd3dTexture->GetLevelDesc(level, &desc)))
+			TraceError("CGraphicImageTexture::LockRect: hr=0x%08X pool=%u format=%u", hr, desc.Pool, desc.Format);
+		else
+			TraceError("CGraphicImageTexture::LockRect: hr=0x%08X", hr);
+		return false;
+	}
+#else
 	if (FAILED(m_lpd3dTexture->LockRect(level, &lockedRect, NULL, 0)))
 		return false;
+#endif
 
 	*pRetPitch = lockedRect.Pitch;
 	*ppRetPixels = (void*)lockedRect.pBits;
@@ -44,7 +58,15 @@ bool CGraphicImageTexture::CreateDeviceObjects()
 
 	if (m_stFileName.empty())
 	{
+	#ifdef DIRECTX9
+	#ifdef DIRECTX9EX
+		if (FAILED(ms_lpd3dDevice->CreateTexture(m_width, m_height, 1, D3DUSAGE_DYNAMIC, m_d3dFmt, D3DPOOL_DEFAULT, &m_lpd3dTexture, nullptr)))
+	#else
+		if (FAILED(ms_lpd3dDevice->CreateTexture(m_width, m_height, 1, 0, m_d3dFmt, D3DPOOL_MANAGED, &m_lpd3dTexture, nullptr)))
+	#endif //DIRECTX9EX
+	#else
 		if (FAILED(ms_lpd3dDevice->CreateTexture(m_width, m_height, 1, 0, m_d3dFmt, D3DPOOL_MANAGED, &m_lpd3dTexture)))
+	#endif //DIRECTX9EX
 			return false;
 	}
 	else
@@ -102,8 +124,19 @@ bool CGraphicImageTexture::CreateDDSTexture(CDXTCImage & image, const BYTE * /*c
 	int mipmapCount = image.m_dwMipMapCount == 0 ? 1 : image.m_dwMipMapCount;
 
 	D3DFORMAT format;
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	LPDIRECT3DTEXTURE9 lpd3dTexture = NULL;
+	LPDIRECT3DTEXTURE9 lpd3dStaging = NULL;
+	D3DPOOL pool = D3DPOOL_DEFAULT;
+#else
+	LPDIRECT3DTEXTURE9 lpd3dTexture;
+	D3DPOOL pool = ms_bSupportDXT ? D3DPOOL_MANAGED : D3DPOOL_SCRATCH;;
+#endif
+#else
 	LPDIRECT3DTEXTURE8 lpd3dTexture;
 	D3DPOOL pool = ms_bSupportDXT ? D3DPOOL_MANAGED : D3DPOOL_SCRATCH;;
+#endif
 
 	if(image.m_CompFormat == PF_DXT5)
 		format = D3DFMT_DXT5;
@@ -113,8 +146,7 @@ bool CGraphicImageTexture::CreateDDSTexture(CDXTCImage & image, const BYTE * /*c
 		format = D3DFMT_DXT1;
 
 	UINT uTexBias=0;
-	if (IsLowTextureMemory())
-		uTexBias=1;
+	//22.06.2026 edit dx9ex - high quality path keeps original DDS dimensions and full mip chain instead of skipping top mip levels on low-memory heuristics
 
 	UINT uMinMipMapIndex=0;
 	if (uTexBias>0)
@@ -127,7 +159,41 @@ bool CGraphicImageTexture::CreateDDSTexture(CDXTCImage & image, const BYTE * /*c
 			mipmapCount-=uTexBias;
 		}
 	}
+#ifdef DIRECTX9EX
+	if (FAILED(D3DXCreateTexture(	ms_lpd3dDevice, image.m_nWidth, image.m_nHeight,
+										mipmapCount, 0, format, D3DPOOL_SYSTEMMEM, &lpd3dStaging)))
+	{
+		TraceError("CreateDDSTexture: Cannot creatre texture" );
+		return false;
+	}
 
+	if (FAILED(D3DXCreateTexture(	ms_lpd3dDevice, image.m_nWidth, image.m_nHeight,
+									mipmapCount, 0, format, pool, &lpd3dTexture)))
+	{
+		TraceError("CreateDDSTexture: Cannot creatre texture");
+		lpd3dStaging->Release();
+		return false;
+	}
+
+	for (DWORD i = 0; i < mipmapCount; ++i)
+	{
+		D3DLOCKED_RECT lockedRect;
+		HRESULT hr = lpd3dStaging->LockRect(i, &lockedRect, NULL, 0);
+		if (FAILED(hr))
+		{
+			D3DSURFACE_DESC desc;
+			if (SUCCEEDED(lpd3dStaging->GetLevelDesc(i, &desc)))
+				TraceError("CreateDDSTexture: LockRect failed hr=0x%08X pool=%u format=%u level=%u", hr, desc.Pool, desc.Format, i);
+			else
+				TraceError("CreateDDSTexture: LockRect failed hr=0x%08X level=%u", hr, i);
+		}
+		else
+		{
+			image.Copy(i+uMinMipMapIndex, (BYTE*)lockedRect.pBits, lockedRect.Pitch);
+			lpd3dStaging->UnlockRect(i);
+		}
+	}
+#else
 	if (FAILED(D3DXCreateTexture(	ms_lpd3dDevice, image.m_nWidth, image.m_nHeight,
 									mipmapCount, 0, format, pool, &lpd3dTexture)))
 	{
@@ -149,6 +215,20 @@ bool CGraphicImageTexture::CreateDDSTexture(CDXTCImage & image, const BYTE * /*c
 			lpd3dTexture->UnlockRect(i);
 		}
 	}
+#endif
+
+#ifdef DIRECTX9EX
+	HRESULT hrUpdate = ms_lpd3dDevice->UpdateTexture(lpd3dStaging, lpd3dTexture);
+	if (FAILED(hrUpdate))
+	{
+		TraceError("CreateDDSTexture: UpdateTexture failed hr=0x%08X", hrUpdate);
+		lpd3dStaging->Release();
+		lpd3dTexture->Release();
+		return false;
+	}
+
+	lpd3dStaging->Release();
+#endif
 
 	if(ms_bSupportDXT)
 	{
@@ -156,10 +236,8 @@ bool CGraphicImageTexture::CreateDDSTexture(CDXTCImage & image, const BYTE * /*c
 	}
 	else
 	{
-		if(image.m_CompFormat == PF_DXT3 || image.m_CompFormat == PF_DXT5)
-			format = D3DFMT_A4R4G4B4;
-		else
-			format = D3DFMT_A1R5G5B5;
+		format = D3DFMT_A8R8G8B8;
+		//22.06.2026 edit dx9ex - when hardware cannot use DXT directly, decompress to 32-bit RGBA instead of legacy 16-bit fallback
 
 		UINT imgWidth=image.m_nWidth;
 		UINT imgHeight=image.m_nHeight;
@@ -172,19 +250,36 @@ bool CGraphicImageTexture::CreateDDSTexture(CDXTCImage & image, const BYTE * /*c
 			imgHeight>>=uTexBias;
 		}
 
-		if (FAILED(D3DXCreateTexture(	ms_lpd3dDevice, imgWidth, imgHeight,
+
+#ifdef DIRECTX9EX
+		if (FAILED(D3DXCreateTexture(	ms_lpd3dDevice, imgWidth, imgHeight, 
+										mipmapCount, 0, format, D3DPOOL_DEFAULT, &m_lpd3dTexture)))
+#else
+		if (FAILED(D3DXCreateTexture(ms_lpd3dDevice, imgWidth, imgHeight,
 										mipmapCount, 0, format, D3DPOOL_MANAGED, &m_lpd3dTexture)))
+#endif
 		{
+				//21.06.2026r fix dx9ex - przy nieudanym fallbacku DDS tymczasowa tekstura zrodlowa nie byla zwalniana, co powodowalo wyciek VRAM/system memory
+				lpd3dTexture->Release();
 				TraceError("CreateDDSTexture: Cannot creatre texture");
 				return false;
 		}
-
+	#ifdef DIRECTX9
+		IDirect3DTexture9* pkTexSrc=lpd3dTexture;
+		IDirect3DTexture9* pkTexDst=m_lpd3dTexture;
+	#else
 		IDirect3DTexture8* pkTexSrc=lpd3dTexture;
 		IDirect3DTexture8* pkTexDst=m_lpd3dTexture;
-
-		for(int i=0; i<mipmapCount; ++i) {
-			IDirect3DSurface8* ppsSrc = NULL;
-			IDirect3DSurface8* ppsDst = NULL;
+	#endif
+		for(int i=0; i<mipmapCount; ++i)
+		{
+		#ifdef DIRECTX9
+			IDirect3DSurface9* ppsSrc = nullptr;
+			IDirect3DSurface9* ppsDst = nullptr;
+		#else
+			IDirect3DSurface8* ppsSrc = nullptr;
+			IDirect3DSurface8* ppsDst = nullptr;
+		#endif
 
 			if (SUCCEEDED(pkTexSrc->GetSurfaceLevel(i, &ppsSrc)))
 			{
@@ -207,20 +302,48 @@ bool CGraphicImageTexture::CreateDDSTexture(CDXTCImage & image, const BYTE * /*c
 	return true;
 }
 
+
+
+
 bool CGraphicImageTexture::CreateFromMemoryFile(UINT bufSize, const void * c_pvBuf, D3DFORMAT d3dFmt, DWORD dwFilter)
 {
 	assert(ms_lpd3dDevice != NULL);
 	assert(m_lpd3dTexture == NULL);
 
 	static CDXTCImage image;
+	DWORD dwResolvedFilter = dwFilter;
+	if (dwResolvedFilter == D3DX_DEFAULT || dwResolvedFilter == D3DX_FILTER_LINEAR)
+	{
+		dwResolvedFilter = D3DX_FILTER_TRIANGLE | D3DX_FILTER_DITHER;
+		//22.06.2026 edit dx9ex - load-time filtering switched from legacy linear/default to higher quality triangle+dither resampling
+	}
 
-	if (image.LoadHeaderFromMemory((const BYTE *) c_pvBuf))
+	//21.06.2026r fix dx9ex - parser DDS czytal naglowek bez znajomosci rozmiaru bufora, co oslabialo walidacje uszkodzonych danych z pamieci
+	if (image.LoadHeaderFromMemory((const BYTE *) c_pvBuf, static_cast<int>(bufSize)))
 	{
 		return (CreateDDSTexture(image, (const BYTE *) c_pvBuf));
 	}
 	else
 	{
 		D3DXIMAGE_INFO imageInfo;
+	#ifdef DIRECTX9EX
+		if (FAILED(D3DXCreateTextureFromFileInMemoryEx(
+					ms_lpd3dDevice,
+					c_pvBuf,
+					bufSize,
+					D3DX_DEFAULT_NONPOW2,
+					D3DX_DEFAULT_NONPOW2,
+					D3DX_DEFAULT,
+					0,
+					d3dFmt,
+					D3DPOOL_DEFAULT,
+					dwResolvedFilter,
+					dwResolvedFilter,
+					0xffff00ff,
+					& imageInfo,
+					NULL,
+					& m_lpd3dTexture)))
+	#else
 		if (FAILED(D3DXCreateTextureFromFileInMemoryEx(
 					ms_lpd3dDevice,
 					c_pvBuf,
@@ -231,12 +354,13 @@ bool CGraphicImageTexture::CreateFromMemoryFile(UINT bufSize, const void * c_pvB
 					0,
 					d3dFmt,
 					D3DPOOL_MANAGED,
-					dwFilter,
-					dwFilter,
+					dwResolvedFilter,
+					dwResolvedFilter,
 					0xffff00ff,
-					&imageInfo,
+					& imageInfo,
 					NULL,
-					&m_lpd3dTexture)))
+					& m_lpd3dTexture)))
+	#endif
 		{
 			TraceError("CreateFromMemoryFile: Cannot create texture");
 			return false;
@@ -244,66 +368,20 @@ bool CGraphicImageTexture::CreateFromMemoryFile(UINT bufSize, const void * c_pvB
 
 		m_width = imageInfo.Width;
 		m_height = imageInfo.Height;
-
-		D3DFORMAT format=imageInfo.Format;
-		switch(imageInfo.Format) {
-			case D3DFMT_A8R8G8B8:
-				format = D3DFMT_A4R4G4B4;
-				break;
-
-			case D3DFMT_X8R8G8B8:
-			case D3DFMT_R8G8B8:
-				format = D3DFMT_A1R5G5B5;
-				break;
-		}
-
-		UINT uTexBias=0;
-
-		extern bool GRAPHICS_CAPS_HALF_SIZE_IMAGE;
-		if (GRAPHICS_CAPS_HALF_SIZE_IMAGE)
-			uTexBias=1;
-
-		if (IsLowTextureMemory())
-		if (uTexBias || format!=imageInfo.Format)
-		{
-			IDirect3DTexture8* pkTexSrc=m_lpd3dTexture;
-			IDirect3DTexture8* pkTexDst;
-
-			if (SUCCEEDED(D3DXCreateTexture(
-				ms_lpd3dDevice,
-				imageInfo.Width>>uTexBias,
-				imageInfo.Height>>uTexBias,
-				imageInfo.MipLevels,
-				0,
-				format,
-				D3DPOOL_MANAGED,
-				&pkTexDst)))
-			{
-				m_lpd3dTexture=pkTexDst;
-
-				for(int i=0; i<imageInfo.MipLevels; ++i) {
-					IDirect3DSurface8* ppsSrc = NULL;
-					IDirect3DSurface8* ppsDst = NULL;
-
-					if (SUCCEEDED(pkTexSrc->GetSurfaceLevel(i, &ppsSrc)))
-					{
-						if (SUCCEEDED(pkTexDst->GetSurfaceLevel(i, &ppsDst)))
-						{
-							D3DXLoadSurfaceFromSurface(ppsDst, NULL, NULL, ppsSrc, NULL, NULL, D3DX_FILTER_LINEAR, 0);
-							ppsDst->Release();
-						}
-						ppsSrc->Release();
-					}
-				}
-
-				pkTexSrc->Release();
-			}
-		}
+		//22.06.2026 edit dx9ex - non-DDS textures keep original size, mip chain and runtime-selected format instead of forced low-memory half-size / 16-bit downgrade
 	}
 
 	m_bEmpty = false;
 	return true;
 }
+
+#ifdef DIRECTX9
+bool CGraphicImageTexture::CreateFromMemoryFile(UINT bufSize, const void* c_pvBuf, D3DFORMAT d3dFmt, const char* /*fileName*/, DWORD dwFilter)
+{
+	return CreateFromMemoryFile(bufSize, c_pvBuf, d3dFmt, dwFilter);
+}
+#endif
+
 
 void CGraphicImageTexture::SetFileName(const char * c_szFileName)
 {

@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterlib/GrpMath.h"
 #include "../gamelib/ItemManager.h"
 #include "../EffectLib/EffectManager.h"
@@ -39,7 +42,11 @@ bool CPythonItem::TGroundItemInstance::Update()
 {
 	if (bAnimEnded)
 		return false;
+#ifdef ENABLE_STEPTIMER_FPS
+	if (dwEndTime < static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds()))
+#else
 	if (dwEndTime < CTimer::Instance().GetCurrentMillisecond())
+#endif
 	{
 		ThingInstance.SetRotationQuaternion(qEnd);
 
@@ -67,8 +74,13 @@ bool CPythonItem::TGroundItemInstance::Update()
 	}
 	else
 	{
+#ifdef ENABLE_STEPTIMER_FPS
+		DWORD time = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds()) - dwStartTime;
+		DWORD etime = dwEndTime - static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 		DWORD time = CTimer::Instance().GetCurrentMillisecond() - dwStartTime;
 		DWORD etime = dwEndTime - CTimer::Instance().GetCurrentMillisecond();
+#endif
 		float rate = time * 1.0f / (dwEndTime - dwStartTime);
 
 		D3DXVECTOR3 v3NewPosition=v3EndPosition;// = rate*(v3EndPosition - v3StartPosition) + v3StartPosition;
@@ -444,7 +456,11 @@ void CPythonItem::CreateItem(DWORD dwVirtualID, DWORD dwVirtualNumber, float x, 
 		q = RotationArc(D3DXVECTOR3(0,0,1),normal);
 		D3DXQuaternionMultiply(&pGroundItemInstance->qEnd, &pGroundItemInstance->qEnd, &q);
 
+#ifdef ENABLE_STEPTIMER_FPS
+		pGroundItemInstance->dwStartTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 		pGroundItemInstance->dwStartTime = CTimer::Instance().GetCurrentMillisecond();
+#endif
 		pGroundItemInstance->dwEndTime = pGroundItemInstance->dwStartTime+300;
 		pGroundItemInstance->v3RotationAxis.x = sinf(rot+0);//frandom(0.4f,0.7f) * (2*(int)(random()%2) - 1);
 		pGroundItemInstance->v3RotationAxis.y = cosf(rot+0);//frandom(0.4f,0.7f) * (2*(int)(random()%2) - 1);
@@ -700,6 +716,9 @@ void CPythonItem::Destroy()
 
 void CPythonItem::Create()
 {
+#ifdef ENABLE_MEMORY_POOLING
+	m_GroundItemInstancePool.Create(64);
+#endif
 	CEffectManager::Instance().RegisterEffect2("d:/ymir work/effect/etc/dropitem/dropitem.mse", &m_dwDropItemEffectID);
 }
 

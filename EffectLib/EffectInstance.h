@@ -3,6 +3,7 @@
 #include "../eterlib/GrpObjectInstance.h"
 #include "../eterlib/Pool.h"
 #include "../mileslib/Type.h"
+#include "../UserInterface/Locale_inc.h"
 
 #include "EffectElementBaseInstance.h"
 #include "EffectData.h"
@@ -47,13 +48,24 @@ class CEffectInstance : public CGraphicObjectInstance
 		void SetActive();
 		void SetDeactive();
 		void SetGlobalMatrix(const D3DXMATRIX & c_rmatGlobal);
+//#ifdef ENABLE_AREA_OPTIMIZATION
+//		const D3DXMATRIX& GetGlobalMatrix() const { return m_matGlobal; }
+//#endif
+#if defined(ENABLE_AREA_OPTIMIZATION) || defined(ENABLE_EFFECT_LIMIT)
+		const D3DXMATRIX& GetGlobalMatrix() const { return m_matGlobal; }
+#endif
 		void UpdateSound();
 		void OnUpdate();
 		void OnRender();
+#ifdef ENABLE_EFFECT_RENDER_OPTIMIZATION
+		void RenderElements();
+#endif
 		void OnBlendRender() {} // Not used
 		void OnRenderToShadowMap() {} // Not used
 		void OnRenderShadow() {} // Not used
 		void OnRenderPCBlocker() {} // Not used
+
+
 
 	protected:
 		void					__Initialize();
@@ -85,6 +97,9 @@ class CEffectInstance : public CGraphicObjectInstance
 		float m_fLastTime;
 
 	public:
+#ifdef ENABLE_EFFECT_LIMIT
+		float m_fCachedDistFromPlayer;
+#endif
 		static CDynamicPool<CEffectInstance>	ms_kPool;
 		static int ms_iRenderingEffectCount;
 };

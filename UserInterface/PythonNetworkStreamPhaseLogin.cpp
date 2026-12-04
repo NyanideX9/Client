@@ -3,6 +3,10 @@
 #include "Packet.h"
 #include "Test.h"
 #include "AccountConnector.h"
+#include "LoginFlowProfiler.h"
+#ifdef TELEMETRIA_TELEPORT
+#include "../EterBase/TeleportTiming.h"
+#endif
 
 // Login ---------------------------------------------------------------------------
 void CPythonNetworkStream::LoginPhase()
@@ -72,6 +76,12 @@ void CPythonNetworkStream::LoginPhase()
 
 void CPythonNetworkStream::SetLoginPhase()
 {
+	#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("phase_login");
+	#endif
+
+	LOGIN_FLOW_MARK("MAIN_LOGIN_PHASE");
+
 	const char* key = LocaleService_GetSecurityKey();
 #ifndef _IMPROVED_PACKET_ENCRYPTION_
 	SetSecurityMode(true, key);
@@ -79,6 +89,10 @@ void CPythonNetworkStream::SetLoginPhase()
 
 	if ("Login" != m_strPhase)
 		m_phaseLeaveFunc.Run();
+
+#ifdef ENABLE_STATYSTYKI
+	m_mapSpecialFlag.clear();
+#endif
 
 	Tracen("");
 	Tracen("## Network - Login Phase ##");
@@ -98,6 +112,8 @@ void CPythonNetworkStream::SetLoginPhase()
 		else
 			SendLoginPacket(m_stID.c_str(), m_stPassword.c_str());
 
+		LOGIN_FLOW_MARK("MAIN_LOGIN_PACKET_SENT");
+
 		ClearLoginInfo();
 		CAccountConnector & rkAccountConnector = CAccountConnector::Instance();
 		rkAccountConnector.ClearLoginInfo();
@@ -108,6 +124,8 @@ void CPythonNetworkStream::SetLoginPhase()
 			SendLoginPacketNew(m_stID.c_str(), m_stPassword.c_str());
 		else
 			SendLoginPacket(m_stID.c_str(), m_stPassword.c_str());
+
+		LOGIN_FLOW_MARK("MAIN_LOGIN_PACKET_SENT");
 
 		ClearLoginInfo();
 		CAccountConnector & rkAccountConnector = CAccountConnector::Instance();
@@ -131,6 +149,8 @@ bool CPythonNetworkStream::__RecvEmpirePacket()
 
 bool CPythonNetworkStream::__RecvLoginSuccessPacket3()
 {
+	LOGIN_FLOW_MARK("LOGIN_SUCCESS_PACKET");
+
 	TPacketGCLoginSuccess3 kPacketLoginSuccess;
 
 	if (!Recv(sizeof(kPacketLoginSuccess), &kPacketLoginSuccess))
@@ -151,7 +171,12 @@ bool CPythonNetworkStream::__RecvLoginSuccessPacket3()
 	}
 	else
 	{
+#ifdef ENABLE_LOGIN_FLOW_OPTIMIZATION
+		LOGIN_FLOW_MARK("SELECT_CHARACTER_DATA_READY");
+		PyCallClassMemberFunc(m_poHandler, "OpenSelectCharacterPhase", Py_BuildValue("()"));
+#else
 		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_SELECT], "Refresh", Py_BuildValue("()"));
+#endif
 	}
 
 	return true;
@@ -159,6 +184,8 @@ bool CPythonNetworkStream::__RecvLoginSuccessPacket3()
 
 bool CPythonNetworkStream::__RecvLoginSuccessPacket4()
 {
+	LOGIN_FLOW_MARK("LOGIN_SUCCESS_PACKET");
+
 	TPacketGCLoginSuccess4 kPacketLoginSuccess;
 
 	if (!Recv(sizeof(kPacketLoginSuccess), &kPacketLoginSuccess))
@@ -179,7 +206,12 @@ bool CPythonNetworkStream::__RecvLoginSuccessPacket4()
 	}
 	else
 	{
+#ifdef ENABLE_LOGIN_FLOW_OPTIMIZATION
+		LOGIN_FLOW_MARK("SELECT_CHARACTER_DATA_READY");
+		PyCallClassMemberFunc(m_poHandler, "OpenSelectCharacterPhase", Py_BuildValue("()"));
+#else
 		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_SELECT], "Refresh", Py_BuildValue("()"));
+#endif
 	}
 
 	return true;

@@ -30,21 +30,28 @@
 #include <qedit.h>
 
 #include "Locale.h"
-
+#include <future>
 #include "GameType.h"
 extern DWORD __DEFAULT_CODE_PAGE__;
 
-#define APP_NAME	"Metin 2"
+#define APP_NAME	"Metin2 - Test Server"
 
 enum
 {
 	POINT_MAX_NUM = 255,
 	CHARACTER_NAME_MAX_LEN = 24,
-#if defined(LOCALE_SERVICE_JAPAN)
-	PLAYER_NAME_MAX_LEN = 16,
-#else
-	PLAYER_NAME_MAX_LEN = 12,
+#ifdef ENABLE_SAVED_LOCATIONS
+	MAX_SAVED_LOCATION_NAME_LENGTH = 26,
 #endif
+#ifdef ENABLE_LRN_LOCATION_SYSTEM
+	MAX_LOCATION_POSITION = 12,
+	MAX_LOCATION_CHAR_STRING = 2048,
+#endif
+//#if defined(LOCALE_SERVICE_JAPAN)
+	PLAYER_NAME_MAX_LEN = 16,
+//#else
+//	PLAYER_NAME_MAX_LEN = 12,
+//#endif
 };
 
 void initudp();
@@ -57,6 +64,9 @@ void initChat();
 void initTextTail();
 void initime();
 void initItem();
+#ifdef ENABLE_ITEMSHOP
+void inititemshop();
+#endif
 void initNonPlayer();
 void initnet();
 void initPlayer();
@@ -81,6 +91,12 @@ void initguild();
 void initMessenger();
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 void initAcce();
+#endif
+#ifdef ENABLE_TRASH_SYSTEM
+void initTrash();
+#endif
+#ifdef ENABLE_SWITCHBOT
+void initSwitchbot();
 #endif
 
 extern const std::string& ApplicationStringTable_GetString(DWORD dwID);

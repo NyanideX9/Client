@@ -19,9 +19,14 @@ void CGraphicThing::Initialize()
 	m_pgrnFile = NULL;
 	m_pgrnFileInfo = NULL;
 	m_pgrnAni = NULL;
-
 	m_models = NULL;
 	m_motions = NULL;
+#ifdef natek_fix34
+	m_texturePathVector.clear();
+#endif
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+	m_bIsCached = false;
+#endif
 }
 
 void CGraphicThing::OnClear()
@@ -32,7 +37,11 @@ void CGraphicThing::OnClear()
 	if (m_models)
 		delete [] m_models;
 
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+	if (m_pgrnFile && !m_bIsCached)
+#else
 	if (m_pgrnFile)
+#endif
 		GrannyFreeFile(m_pgrnFile);
 
 	Initialize();
@@ -154,6 +163,25 @@ int CGraphicThing::GetMotionCount() const
 	return (m_pgrnFileInfo->AnimationCount);
 }
 
+#ifdef natek_fix34
+	int CGraphicThing::GetTextureCount() const
+	{
+		return m_texturePathVector.size();
+	}
+
+	const char* CGraphicThing::GetTexturePath(int iTexture) const
+	{
+		if (iTexture < 0)
+			return "";
+
+		if (iTexture >= GetTextureCount())
+			return "";
+
+		return m_texturePathVector[iTexture].c_str();
+	}
+#endif
+
+
 bool CGraphicThing::OnLoad(int iSize, const void * c_pvBuf)
 {
 	if (!c_pvBuf)
@@ -167,10 +195,26 @@ bool CGraphicThing::OnLoad(int iSize, const void * c_pvBuf)
     m_pgrnFileInfo = GrannyGetFileInfo(m_pgrnFile);
 
 	if (!m_pgrnFileInfo)
+	{
+		// DEV: czyścimy nieprawidłowy GR2 od razu, aby zasób w stanie błędu nie trzymał pamięci Granny.
+		OnClear();
 		return false;
+	}
 
-	LoadModels();
-	LoadMotions();
+	if (m_pgrnFileInfo->ModelCount > 0 && !LoadModels())
+	{
+		// DEV: nie oznaczamy częściowo wczytanego modelu jako poprawnego zasobu.
+		OnClear();
+		return false;
+	}
+
+	if (m_pgrnFileInfo->AnimationCount > 0 && !LoadMotions())
+	{
+		// DEV: nie pozostawiamy modeli bez wymaganych, uszkodzonych motionów.
+		OnClear();
+		return false;
+	}
+
 	return true;
 }
 
@@ -188,8 +232,11 @@ bool CGraphicThing::LoadModels()
 	assert(m_pgrnFile != NULL);
 	assert(m_models == NULL);
 
-	if (m_pgrnFileInfo->ModelCount <= 0)
+	if (m_pgrnFileInfo->ModelCount <= 0 || !m_pgrnFileInfo->Models)
+	{
+		// DEV: uszkodzony GR2 z liczbą modeli bez tablicy nie może wejść w pętlę dereferencji.
 		return false;
+	}
 
 	// SUPPORT_LOCAL_TEXTURE
 	const std::string& fileName = GetFileNameString();
@@ -215,6 +262,25 @@ bool CGraphicThing::LoadModels()
 			return false;
 	}
 
+#ifdef natek_fix34
+	m_texturePathVector.clear();
+
+	if (m_pgrnFileInfo && m_pgrnFileInfo->TextureCount > 0)
+	{
+		for (int i = 0; i < m_pgrnFileInfo->TextureCount; ++i)
+		{
+			if (m_pgrnFileInfo->Textures[i] && m_pgrnFileInfo->Textures[i]->FromFileName)
+				m_texturePathVector.push_back(m_pgrnFileInfo->Textures[i]->FromFileName);
+			else
+				m_texturePathVector.push_back("");
+		}
+	}
+#endif
+
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+	if (m_bIsCached)
+		return true;
+#endif
 	GrannyFreeFileSection(m_pgrnFile, GrannyStandardRigidVertexSection);
 	GrannyFreeFileSection(m_pgrnFile, GrannyStandardRigidIndexSection);
 	GrannyFreeFileSection(m_pgrnFile, GrannyStandardDeformableIndexSection);
@@ -227,8 +293,11 @@ bool CGraphicThing::LoadMotions()
 	assert(m_pgrnFile != NULL);
 	assert(m_motions == NULL);
 
-	if (m_pgrnFileInfo->AnimationCount <= 0)
+	if (m_pgrnFileInfo->AnimationCount <= 0 || !m_pgrnFileInfo->Animations)
+	{
+		// DEV: analogicznie odrzucamy motiony bez danych zamiast dereferencjować pustą tablicę.
 		return false;
+	}
 
 	int motionCount = m_pgrnFileInfo->AnimationCount;
 
@@ -240,4 +309,20 @@ bool CGraphicThing::LoadMotions()
 
 	return true;
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+
+
+
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+void CGraphicThing::LoadNew(granny_file* file, bool cached)
+{
+	if (!file)
+		return;
+	
+	m_pgrnFile = file;
+	m_pgrnFileInfo = GrannyGetFileInfo(file);
+	m_bIsCached = cached;
+
+	LoadModels();
+	LoadMotions();
+}
+#endif

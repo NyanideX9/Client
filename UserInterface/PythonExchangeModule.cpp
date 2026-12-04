@@ -12,6 +12,17 @@ PyObject * exchangeisTrading(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildValue("i", CPythonExchange::Instance().isTrading());
 }
 
+#ifdef FULL_YANG
+PyObject * exchangeGetElkFromSelf(PyObject * poSelf, PyObject * poArgs)
+{
+	return PyLong_FromLongLong(CPythonExchange::Instance().GetElkFromSelf());
+}
+
+PyObject * exchangeGetElkFromTarget(PyObject * poSelf, PyObject * poArgs)
+{
+	return PyLong_FromLongLong(CPythonExchange::Instance().GetElkFromTarget());
+}
+#else
 PyObject * exchangeGetElkFromSelf(PyObject * poSelf, PyObject * poArgs)
 {
 	return Py_BuildValue("i", CPythonExchange::Instance().GetElkFromSelf());
@@ -21,6 +32,8 @@ PyObject * exchangeGetElkFromTarget(PyObject * poSelf, PyObject * poArgs)
 {
 	return Py_BuildValue("i", CPythonExchange::Instance().GetElkFromTarget());
 }
+#endif
+
 
 PyObject * exchangeGetAcceptFromSelf(PyObject * poSelf, PyObject * poArgs)
 {

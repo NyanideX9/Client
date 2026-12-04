@@ -172,6 +172,30 @@ BOOL CParticleSystemData::OnLoadScript(CTextFileLoader & rTextFileLoader)
 	if (!rTextFileLoader.GetTokenBoolean("stretchenable", &m_ParticleProperty.m_bStretchFlag))
 		return FALSE;
 
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	if (!rTextFileLoader.GetTokenBoolean("terraindeformationenable", &m_ParticleProperty.m_bTerrainDeformationEnable))
+	{
+		m_ParticleProperty.m_bTerrainDeformationEnable = FALSE;
+	}
+	if (!rTextFileLoader.GetTokenInteger("terraindeformationsegmentcount", &m_ParticleProperty.m_iTerrainDeformationSegmentCount))
+	{
+		m_ParticleProperty.m_iTerrainDeformationSegmentCount = 8;
+	}
+	if (m_ParticleProperty.m_iTerrainDeformationSegmentCount < 2)
+		m_ParticleProperty.m_iTerrainDeformationSegmentCount = 2;
+	else if (m_ParticleProperty.m_iTerrainDeformationSegmentCount > 16)
+		m_ParticleProperty.m_iTerrainDeformationSegmentCount = 16;
+
+	if (!rTextFileLoader.GetTokenFloat("terraindeformationepsilon", &m_ParticleProperty.m_fTerrainDeformationEpsilon))
+	{
+		m_ParticleProperty.m_fTerrainDeformationEpsilon = 0.25f;
+	}
+	if (!rTextFileLoader.GetTokenBoolean("terraindeformationkeeplocalzoffset", &m_ParticleProperty.m_bTerrainDeformationKeepLocalZOffset))
+	{
+		m_ParticleProperty.m_bTerrainDeformationKeepLocalZOffset = FALSE;
+	}
+#endif
+
 	if (!rTextFileLoader.GetTokenByte("texanitype", &m_ParticleProperty.m_byTexAniType))
 		return FALSE;
 	if (!rTextFileLoader.GetTokenFloat("texanidelay", &m_ParticleProperty.m_fTexAniDelay))

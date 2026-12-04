@@ -44,7 +44,11 @@ public:
 	typedef std::vector<TAttachEffectInstance> TAttachEffectInstanceVector;
 
 	void BuildAttachInstance();
+#ifdef ENABLE_STEPTIMER_FPS
+	void UpdateAttachInstance(float fElapsedTime);
+#else
 	void UpdateAttachInstance();
+#endif
 	void RenderAttachInstance();
 	void ClearAttachInstance();
 
@@ -73,6 +77,9 @@ protected:
 	D3DXQUATERNION m_qRot;
 
 	float m_fStartTime;
+#ifdef ENABLE_STEPTIMER_FPS
+	float m_fLastTime;
+#endif
 
 	bool m_bAlive;
 	bool m_canAttack;

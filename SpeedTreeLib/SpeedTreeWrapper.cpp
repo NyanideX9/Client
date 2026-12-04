@@ -36,12 +36,12 @@
 
 #include <stdlib.h>
 #include <stdio.h>
-#include "../eterBase/Debug.h"
-#include "../eterBase/Timer.h"
-#include "../eterBase/Filename.h"
-#include "../eterLib/ResourceManager.h"
-#include "../eterLib/Camera.h"
-#include "../eterLib/StateManager.h"
+#include "../EterBase/Debug.h"
+#include "../EterBase/Timer.h"
+#include "../EterBase/Filename.h"
+#include "../EterLib/ResourceManager.h"
+#include "../EterLib/Camera.h"
+#include "../EterLib/StateManager.h"
 
 #include "SpeedTreeConfig.h"
 #include "SpeedTreeForestDirectX8.h"
@@ -49,9 +49,65 @@
 #include "VertexShaders.h"
 
 using namespace std;
+#ifdef DIRECTX9
+LPDIRECT3DVERTEXDECLARATION9 CSpeedTreeWrapper::ms_dwBranchVertexShader = 0;
+LPDIRECT3DVERTEXDECLARATION9 CSpeedTreeWrapper::ms_pLeafVertexShaderDecl = 0;
+LPDIRECT3DVERTEXSHADER9 CSpeedTreeWrapper::ms_pLeafVertexShader = 0;
 
+namespace
+{
+	bool CreateSpeedTreeVertexBuffer(IDirect3DDevice9* pDevice, UINT bufferSize, DWORD usage, DWORD fvf, D3DPOOL pool, LPDIRECT3DVERTEXBUFFER9* ppBuffer, const char* c_szBufferName)
+	{
+		//21.06.2026r fix dx9ex - brak sprawdzenia HRESULT po CreateVertexBuffer powodowal null dereference przy bledzie alokacji GPU
+		if (!pDevice || FAILED(pDevice->CreateVertexBuffer(bufferSize, usage, fvf, pool, ppBuffer, NULL)) || !*ppBuffer)
+		{
+			TraceError("CSpeedTreeWrapper::CreateSpeedTreeVertexBuffer - %s buffer create failed", c_szBufferName);
+			return false;
+		}
+
+		return true;
+	}
+
+	bool LockSpeedTreeVertexBuffer(LPDIRECT3DVERTEXBUFFER9 pBuffer, void** ppVertices, DWORD lockFlags, const char* c_szBufferName)
+	{
+		//21.06.2026r fix dx9ex - Lock na pustym buforze po nieudanej alokacji powodowal crash renderera drzew
+		if (!pBuffer || FAILED(pBuffer->Lock(0, 0, ppVertices, lockFlags)) || !*ppVertices)
+		{
+			TraceError("CSpeedTreeWrapper::LockSpeedTreeVertexBuffer - %s buffer lock failed", c_szBufferName);
+			return false;
+		}
+
+		return true;
+	}
+
+	bool CreateSpeedTreeIndexBuffer(IDirect3DDevice9* pDevice, UINT bufferSize, DWORD usage, D3DPOOL pool, LPDIRECT3DINDEXBUFFER9* ppBuffer, const char* c_szBufferName)
+	{
+		//21.06.2026r fix dx9ex - brak sprawdzenia HRESULT po CreateIndexBuffer powodowal null dereference przy bledzie alokacji GPU
+		if (!pDevice || FAILED(pDevice->CreateIndexBuffer(bufferSize, usage, D3DFMT_INDEX16, pool, ppBuffer, NULL)) || !*ppBuffer)
+		{
+			TraceError("CSpeedTreeWrapper::CreateSpeedTreeIndexBuffer - %s buffer create failed", c_szBufferName);
+			return false;
+		}
+
+		return true;
+	}
+
+	bool LockSpeedTreeIndexBuffer(LPDIRECT3DINDEXBUFFER9 pBuffer, void** ppIndices, const char* c_szBufferName)
+	{
+		//21.06.2026r fix dx9ex - Lock na pustym index bufferze powodowal crash przy renderze branch/frond
+		if (!pBuffer || FAILED(pBuffer->Lock(0, 0, ppIndices, 0)) || !*ppIndices)
+		{
+			TraceError("CSpeedTreeWrapper::LockSpeedTreeIndexBuffer - %s buffer lock failed", c_szBufferName);
+			return false;
+		}
+
+		return true;
+	}
+}
+#else
 DWORD CSpeedTreeWrapper::ms_dwBranchVertexShader = 0;
 DWORD CSpeedTreeWrapper::ms_dwLeafVertexShader = 0;
+#endif
 bool CSpeedTreeWrapper::ms_bSelfShadowOn = true;
 
 ///////////////////////////////////////////////////////////////////////
@@ -81,10 +137,20 @@ m_pTextureInfo(NULL)
 	m_pSpeedTree->SetLocalMatrices(0, 4);
 }
 
+#ifdef DIRECTX9
+void CSpeedTreeWrapper::SetVertexShaders(LPDIRECT3DVERTEXDECLARATION9 pBranchVertexShader, LPDIRECT3DVERTEXDECLARATION9 pLeafVertexShader, LPDIRECT3DVERTEXSHADER9 pVertexShader)
+#else
 void CSpeedTreeWrapper::SetVertexShaders(DWORD dwBranchVertexShader, DWORD dwLeafVertexShader)
+#endif
 {
+#ifdef DIRECTX9
+	ms_dwBranchVertexShader = pBranchVertexShader;
+	ms_pLeafVertexShaderDecl = pLeafVertexShader;
+	ms_pLeafVertexShader = pVertexShader;
+#else
 	ms_dwBranchVertexShader = dwBranchVertexShader;
 	ms_dwLeafVertexShader = dwLeafVertexShader;
+#endif
 }
 
 void CSpeedTreeWrapper::OnRenderPCBlocker()
@@ -94,15 +160,15 @@ void CSpeedTreeWrapper::OnRenderPCBlocker()
 		ms_dwBranchVertexShader = LoadBranchShader(ms_lpd3dDevice);
 		//LogBox("Vertex Shader not assigned. You must call CSpeedTreeWrapper::SetVertexShader for this");
 	}
-
+#ifndef DIRECTX9
 	if (ms_dwLeafVertexShader == 0)
 	{
 		ms_dwLeafVertexShader = LoadLeafShader(ms_lpd3dDevice);
 		//LogBox("Vertex Shader not assigned. You must call CSpeedTreeWrapper::SetVertexShader for this");
 	}
-
-	CSpeedTreeForestDirectX8::Instance().UpdateSystem(ELTimer_GetMSec() / 1000.0f);
-
+#endif
+CSpeedTreeForestDirectX8::Instance().UpdateSystem(ELTimer_GetMSec() / 1000.0f);
+	
 	m_pSpeedTree->SetLodLevel(1.0f);
 	//Advance();
 
@@ -129,10 +195,14 @@ void CSpeedTreeWrapper::OnRenderPCBlocker()
     STATEMANAGER.SaveRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
 	STATEMANAGER.SaveRenderState(D3DRS_CULLMODE, D3DCULL_CW);
  	STATEMANAGER.SetRenderState(D3DRS_FOGENABLE, FALSE);
-
+	
 	// choose fixed function pipeline or custom shader for fronds and branches
+#ifdef DIRECTX9
+	STATEMANAGER.SetVertexDeclaration(ms_dwBranchVertexShader);
+#else
 	STATEMANAGER.SetVertexShader(ms_dwBranchVertexShader);
-
+#endif
+	
 // 	SetupBranchForTreeType();
 	{
 		// update the branch geometry for CPU wind
@@ -143,7 +213,11 @@ void CSpeedTreeWrapper::OnRenderPCBlocker()
 		{
 			// update the vertex array
 			SFVFBranchVertex* pVertexBuffer = NULL;
+		#ifdef DIRECTX9
+			m_pBranchVertexBuffer->Lock(0, 0, reinterpret_cast<void**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+		#else
 			m_pBranchVertexBuffer->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+		#endif
 			for (UINT i = 0; i < m_unBranchVertexCount; ++i)
 			{
 				memcpy(&(pVertexBuffer[i].m_vPosition), &(m_pGeometryCache->m_sBranches.m_pCoords[i * 3]), 3 * sizeof(float));
@@ -151,14 +225,16 @@ void CSpeedTreeWrapper::OnRenderPCBlocker()
 			m_pBranchVertexBuffer->Unlock();
 		}
 #endif
-
+	#ifdef DIRECTX9
+		LPDIRECT3DTEXTURE9 lpd3dTexture;
+	#else
 		LPDIRECT3DTEXTURE8 lpd3dTexture;
-
+	#endif
 		// set texture map
 		if ((lpd3dTexture = m_BranchImageInstance.GetTextureReference().GetD3DTexture()))
 			STATEMANAGER.SetTexture(0, lpd3dTexture);
 
-		if (m_pGeometryCache->m_sBranches.m_usVertexCount > 0)
+		if (m_pGeometryCache->m_sBranches.m_usVertexCount > 0 && m_pBranchVertexBuffer && m_pBranchIndexBuffer)
 		{
 			// activate the branch vertex buffer
 			STATEMANAGER.SetStreamSource(0, m_pBranchVertexBuffer, sizeof(SFVFBranchVertex));
@@ -181,7 +257,11 @@ void CSpeedTreeWrapper::OnRenderPCBlocker()
 		{
 			// update the vertex array
 			SFVFBranchVertex * pVertexBuffer = NULL;
+		#ifdef DIRECTX9
+			m_pFrondVertexBuffer->Lock(0, 0, reinterpret_cast<void**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+		#else
 			m_pFrondVertexBuffer->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+		#endif
 			for (UINT i = 0; i < m_unFrondVertexCount; ++i)
 			{
 				memcpy(&(pVertexBuffer[i].m_vPosition), &(m_pGeometryCache->m_sFronds.m_pCoords[i * 3]), 3 * sizeof(float));
@@ -193,7 +273,7 @@ void CSpeedTreeWrapper::OnRenderPCBlocker()
 		if (!m_CompositeImageInstance.IsEmpty())
 			STATEMANAGER.SetTexture(0, m_CompositeImageInstance.GetTextureReference().GetD3DTexture());
 
-		if (m_pGeometryCache->m_sFronds.m_usVertexCount > 0)
+		if (m_pGeometryCache->m_sFronds.m_usVertexCount > 0 && m_pFrondVertexBuffer && m_pFrondIndexBuffer)
 		{
 			// activate the frond vertex buffer
 			STATEMANAGER.SetStreamSource(0, m_pFrondVertexBuffer, sizeof(SFVFBranchVertex));
@@ -202,9 +282,14 @@ void CSpeedTreeWrapper::OnRenderPCBlocker()
 		}
 	}
 	RenderFronds();
-
+	
+#ifdef DIRECTX9
+	STATEMANAGER.SetVertexDeclaration(ms_pLeafVertexShaderDecl);
+	STATEMANAGER.SaveVertexShader(ms_pLeafVertexShader);
+#else
 	STATEMANAGER.SetVertexShader(ms_dwLeafVertexShader);
-
+#endif
+	
 // 	SetupLeafForTreeType();
 	{
 		// pass leaf tables to shader
@@ -217,7 +302,9 @@ void CSpeedTreeWrapper::OnRenderPCBlocker()
 	}
 	RenderLeaves();
 	EndLeafForTreeType();
-
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreVertexShader();
+#endif
 	STATEMANAGER.SetRenderState(D3DRS_LIGHTING, FALSE);
 	STATEMANAGER.SetRenderState(D3DRS_COLORVERTEX, FALSE);
 	RenderBillboards();
@@ -240,15 +327,18 @@ void CSpeedTreeWrapper::OnRender()
 		ms_dwBranchVertexShader = LoadBranchShader(ms_lpd3dDevice);
 		//LogBox("Vertex Shader not assigned. You must call CSpeedTreeWrapper::SetVertexShader for this");
 	}
-
+	
+#ifndef DIRECTX9
 	if (ms_dwLeafVertexShader == 0)
 	{
 		ms_dwLeafVertexShader = LoadLeafShader(ms_lpd3dDevice);
 		//LogBox("Vertex Shader not assigned. You must call CSpeedTreeWrapper::SetVertexShader for this");
 	}
+#endif
 
-	CSpeedTreeForestDirectX8::Instance().UpdateSystem(ELTimer_GetMSec() / 1000.0f);
-
+CSpeedTreeForestDirectX8::Instance().UpdateSystem(ELTimer_GetMSec() / 1000.0f);
+	
+	// ??? ??? ? ?? LOD ???? ??
 	m_pSpeedTree->SetLodLevel(1.0f);
 	//Advance();
 
@@ -264,18 +354,27 @@ void CSpeedTreeWrapper::OnRender()
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_MODULATE);
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_TEXTURE);
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_CURRENT);
+#ifdef DIRECTX9
+	STATEMANAGER.SetSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+	STATEMANAGER.SetSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+#else
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
-
+#endif
+	
 	STATEMANAGER.SaveRenderState(D3DRS_LIGHTING, FALSE);
 	STATEMANAGER.SaveRenderState(D3DRS_COLORVERTEX, TRUE);
     STATEMANAGER.SaveRenderState(D3DRS_ALPHATESTENABLE, TRUE);
 	STATEMANAGER.SaveRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
 	STATEMANAGER.SaveRenderState(D3DRS_CULLMODE, D3DCULL_CW);
 	STATEMANAGER.SaveRenderState(D3DRS_FOGENABLE, FALSE);
-
+	
 	// choose fixed function pipeline or custom shader for fronds and branches
+#ifdef DIRECTX9
+	STATEMANAGER.SetVertexDeclaration(ms_dwBranchVertexShader);
+#else
 	STATEMANAGER.SetVertexShader(ms_dwBranchVertexShader);
+#endif
 
 	SetupBranchForTreeType();
 	RenderBranches();
@@ -285,13 +384,19 @@ void CSpeedTreeWrapper::OnRender()
 
 	SetupFrondForTreeType();
 	RenderFronds();
-
+#ifdef DIRECTX9
+	STATEMANAGER.SetVertexDeclaration(ms_pLeafVertexShaderDecl);
+	STATEMANAGER.SaveVertexShader(ms_pLeafVertexShader);
+#else
 	STATEMANAGER.SetVertexShader(ms_dwLeafVertexShader);
-
+#endif
+	
 	SetupLeafForTreeType();
 	RenderLeaves();
 	EndLeafForTreeType();
-
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreVertexShader();
+#endif
 	STATEMANAGER.SetRenderState(D3DRS_LIGHTING, FALSE);
 	STATEMANAGER.SetRenderState(D3DRS_COLORVERTEX, FALSE);
 	RenderBillboards();
@@ -489,13 +594,45 @@ void CSpeedTreeWrapper::SetupBranchBuffers(void)
 		SFVFBranchVertex * pVertexBuffer = NULL;
 
 #ifndef WRAPPER_USE_CPU_WIND
+	#ifdef DIRECTX9
+	#ifdef DIRECTX9EX
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, m_unBranchVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_WRITEONLY, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_DEFAULT, &m_pBranchVertexBuffer, "branch"))
+			return;
+	#else
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, m_unBranchVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_WRITEONLY, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_MANAGED, &m_pBranchVertexBuffer, "branch"))
+			return;
+	#endif
+		// fill the vertex buffer by interleaving SpeedTree data
+		if (!LockSpeedTreeVertexBuffer(m_pBranchVertexBuffer, reinterpret_cast<void**>(&pVertexBuffer), 0, "branch"))
+		{
+			SAFE_RELEASE(m_pBranchVertexBuffer);
+			return;
+		}
+	#else
 		ms_lpd3dDevice->CreateVertexBuffer(m_unBranchVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_WRITEONLY, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_MANAGED, &m_pBranchVertexBuffer);
 		// fill the vertex buffer by interleaving SpeedTree data
 		m_pBranchVertexBuffer->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertexBuffer), 0);
+	#endif
 #else
+	#ifdef DIRECTX9
+	#ifdef DIRECTX9EX
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, m_unBranchVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_DYNAMIC, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_DEFAULT, &m_pBranchVertexBuffer, "branch"))
+			return;
+	#else
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, m_unBranchVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_DYNAMIC, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_SYSTEMMEM, &m_pBranchVertexBuffer, "branch"))
+			return;
+	#endif
+		// fill the vertex buffer by interleaving SpeedTree data
+		if (!LockSpeedTreeVertexBuffer(m_pBranchVertexBuffer, reinterpret_cast<void**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK, "branch"))
+		{
+			SAFE_RELEASE(m_pBranchVertexBuffer);
+			return;
+		}
+	#else
 		ms_lpd3dDevice->CreateVertexBuffer(m_unBranchVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_DYNAMIC, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_SYSTEMMEM, &m_pBranchVertexBuffer);
 		// fill the vertex buffer by interleaving SpeedTree data
 		m_pBranchVertexBuffer->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+	#endif
 #endif
 		{
 			for (UINT i = 0; i < m_unBranchVertexCount; ++i)
@@ -550,11 +687,39 @@ void CSpeedTreeWrapper::SetupBranchBuffers(void)
 
 		// the first LOD level contains the most indices of all the levels, so
 		// we use its size to allocate the index buffer
+	#ifdef DIRECTX9
+	#ifdef DIRECTX9EX
+		if (!CreateSpeedTreeIndexBuffer(ms_lpd3dDevice, m_pBranchIndexCounts[0] * sizeof(unsigned short), D3DUSAGE_WRITEONLY, D3DPOOL_DEFAULT, &m_pBranchIndexBuffer, "branch"))
+		{
+			SAFE_DELETE_ARRAY(m_pBranchIndexCounts);
+			SAFE_RELEASE(m_pBranchVertexBuffer);
+			return;
+		}
+	#else
+		if (!CreateSpeedTreeIndexBuffer(ms_lpd3dDevice, m_pBranchIndexCounts[0] * sizeof(unsigned short), D3DUSAGE_WRITEONLY, D3DPOOL_MANAGED, &m_pBranchIndexBuffer, "branch"))
+		{
+			SAFE_DELETE_ARRAY(m_pBranchIndexCounts);
+			SAFE_RELEASE(m_pBranchVertexBuffer);
+			return;
+		}
+	#endif
+	#else
 		ms_lpd3dDevice->CreateIndexBuffer(m_pBranchIndexCounts[0] * sizeof(unsigned short), D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_MANAGED, &m_pBranchIndexBuffer);
-
+	#endif
+		
 		// fill the index buffer
 		unsigned short* pIndexBuffer = NULL;
+	#ifdef DIRECTX9
+		if (!LockSpeedTreeIndexBuffer(m_pBranchIndexBuffer, reinterpret_cast<void**>(&pIndexBuffer), "branch"))
+		{
+			SAFE_RELEASE(m_pBranchIndexBuffer);
+			SAFE_DELETE_ARRAY(m_pBranchIndexCounts);
+			SAFE_RELEASE(m_pBranchVertexBuffer);
+			return;
+		}
+	#else
 		m_pBranchIndexBuffer->Lock(0, 0, reinterpret_cast<BYTE**>(&pIndexBuffer), 0);
+	#endif
 		memcpy(pIndexBuffer, pBranches->m_pStrips[0], pBranches->m_pStripLengths[0] * sizeof(unsigned short));
 		m_pBranchIndexBuffer->Unlock();
 	}
@@ -575,14 +740,46 @@ void CSpeedTreeWrapper::SetupFrondBuffers(void)
 		// create the vertex buffer for storing frond vertices
 		SFVFBranchVertex * pVertexBuffer = NULL;
 #ifndef WRAPPER_USE_CPU_WIND
+	#ifdef DIRECTX9
+	#ifdef DIRECTX9EX
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, m_unFrondVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_WRITEONLY, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_DEFAULT, &m_pFrondVertexBuffer, "frond"))
+			return;
+	#else
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, m_unFrondVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_WRITEONLY, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_MANAGED, &m_pFrondVertexBuffer, "frond"))
+			return;
+	#endif
+		// fill the vertex buffer by interleaving SpeedTree data
+		if (!LockSpeedTreeVertexBuffer(m_pFrondVertexBuffer, reinterpret_cast<void**>(&pVertexBuffer), 0, "frond"))
+		{
+			SAFE_RELEASE(m_pFrondVertexBuffer);
+			return;
+		}
+	#else
 		ms_lpd3dDevice->CreateVertexBuffer(m_unFrondVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_WRITEONLY, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_MANAGED, &m_pFrondVertexBuffer);
 		// fill the vertex buffer by interleaving SpeedTree data
 		m_pFrondVertexBuffer->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertexBuffer), 0);
+	#endif
 #else
+	#ifdef DIRECTX9
+	#ifdef DIRECTX9EX
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, m_unFrondVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_DYNAMIC, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_DEFAULT, &m_pFrondVertexBuffer, "frond"))
+			return;
+	#else
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, m_unFrondVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_DYNAMIC, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_SYSTEMMEM, &m_pFrondVertexBuffer, "frond"))
+			return;
+	#endif
+		// fill the vertex buffer by interleaving SpeedTree data
+		if (!LockSpeedTreeVertexBuffer(m_pFrondVertexBuffer, reinterpret_cast<void**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK, "frond"))
+		{
+			SAFE_RELEASE(m_pFrondVertexBuffer);
+			return;
+		}
+	#else
 		ms_lpd3dDevice->CreateVertexBuffer(m_unFrondVertexCount * sizeof(SFVFBranchVertex), D3DUSAGE_DYNAMIC, D3DFVF_SPEEDTREE_BRANCH_VERTEX, D3DPOOL_SYSTEMMEM, &m_pFrondVertexBuffer);
 		// fill the vertex buffer by interleaving SpeedTree data
 		m_pFrondVertexBuffer->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
-#endif
+	#endif
+#endif		
 		for (UINT i = 0; i < m_unFrondVertexCount; ++i)
 		{
 			// position
@@ -634,11 +831,39 @@ void CSpeedTreeWrapper::SetupFrondBuffers(void)
 
 		// the first LOD level contains the most indices of all the levels, so
 		// we use its size to allocate the index buffer
+	#ifdef DIRECTX9
+	#ifdef DIRECTX9EX
+		if (!CreateSpeedTreeIndexBuffer(ms_lpd3dDevice, m_pFrondIndexCounts[0] * sizeof(unsigned short), D3DUSAGE_WRITEONLY, D3DPOOL_DEFAULT, &m_pFrondIndexBuffer, "frond"))
+		{
+			SAFE_DELETE_ARRAY(m_pFrondIndexCounts);
+			SAFE_RELEASE(m_pFrondVertexBuffer);
+			return;
+		}
+	#else
+		if (!CreateSpeedTreeIndexBuffer(ms_lpd3dDevice, m_pFrondIndexCounts[0] * sizeof(unsigned short), D3DUSAGE_WRITEONLY, D3DPOOL_MANAGED, &m_pFrondIndexBuffer, "frond"))
+		{
+			SAFE_DELETE_ARRAY(m_pFrondIndexCounts);
+			SAFE_RELEASE(m_pFrondVertexBuffer);
+			return;
+		}
+	#endif
+	#else
 		ms_lpd3dDevice->CreateIndexBuffer(m_pFrondIndexCounts[0] * sizeof(unsigned short), D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_MANAGED, &m_pFrondIndexBuffer);
-
+	#endif
+		
 		// fill the index buffer
 		unsigned short * pIndexBuffer = NULL;
+	#ifdef DIRECTX9
+		if (!LockSpeedTreeIndexBuffer(m_pFrondIndexBuffer, reinterpret_cast<void**>(&pIndexBuffer), "frond"))
+		{
+			SAFE_RELEASE(m_pFrondIndexBuffer);
+			SAFE_DELETE_ARRAY(m_pFrondIndexCounts);
+			SAFE_RELEASE(m_pFrondVertexBuffer);
+			return;
+		}
+	#else
 		m_pFrondIndexBuffer->Lock(0, 0, reinterpret_cast<BYTE**>(&pIndexBuffer), 0);
+	#endif
 		memcpy(pIndexBuffer, pFronds->m_pStrips[0], pFronds->m_pStripLengths[0] * sizeof(unsigned short));
 		m_pFrondIndexBuffer->Unlock();
 	}
@@ -655,10 +880,13 @@ void CSpeedTreeWrapper::SetupLeafBuffers(void)
 
 	// set up the leaf counts for each LOD
 	m_usNumLeafLods = m_pSpeedTree->GetNumLeafLodLevels();
-
+	
 	// create array of vertex buffers (one for each LOD)
+#ifdef DIRECTX9
+	m_pLeafVertexBuffer = new LPDIRECT3DVERTEXBUFFER9[m_usNumLeafLods];
+#else
 	m_pLeafVertexBuffer = new LPDIRECT3DVERTEXBUFFER8[m_usNumLeafLods];
-
+#endif
 	// create array of bools for CPU updating (so we don't update for each instance)
 	m_pLeavesUpdatedByCpu = new bool[m_usNumLeafLods];
 
@@ -677,13 +905,40 @@ void CSpeedTreeWrapper::SetupLeafBuffers(void)
 		SFVFLeafVertex* pVertexBuffer = NULL;
 		// create the vertex buffer for storing leaf vertices
 #ifndef WRAPPER_USE_CPU_LEAF_PLACEMENT
+	#ifdef DIRECTX9
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, usLeafCount * 6 * sizeof(SFVFLeafVertex), D3DUSAGE_WRITEONLY, D3DFVF_SPEEDTREE_LEAF_VERTEX, D3DPOOL_DEFAULT, &m_pLeafVertexBuffer[unLod], "leaf"))
+			continue;
+		// fill the vertex buffer by interleaving SpeedTree data
+		if (!LockSpeedTreeVertexBuffer(m_pLeafVertexBuffer[unLod], reinterpret_cast<void**>(&pVertexBuffer), 0, "leaf"))
+		{
+			SAFE_RELEASE(m_pLeafVertexBuffer[unLod]);
+			continue;
+		}
+	#else
 		ms_lpd3dDevice->CreateVertexBuffer(usLeafCount * 6 * sizeof(SFVFLeafVertex), D3DUSAGE_WRITEONLY, D3DFVF_SPEEDTREE_LEAF_VERTEX, D3DPOOL_MANAGED, &m_pLeafVertexBuffer[unLod]);
 		// fill the vertex buffer by interleaving SpeedTree data
 		m_pLeafVertexBuffer[unLod]->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertexBuffer), 0);
+	#endif
 #else
+	#ifdef DIRECTX9
+	#ifdef DIRECTX9EX
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, usLeafCount * 6 * sizeof(SFVFLeafVertex), D3DUSAGE_DYNAMIC, D3DFVF_SPEEDTREE_LEAF_VERTEX, D3DPOOL_DEFAULT, &m_pLeafVertexBuffer[unLod], "leaf"))
+			continue;
+	#else
+		if (!CreateSpeedTreeVertexBuffer(ms_lpd3dDevice, usLeafCount * 6 * sizeof(SFVFLeafVertex), D3DUSAGE_DYNAMIC, D3DFVF_SPEEDTREE_LEAF_VERTEX, D3DPOOL_SYSTEMMEM, &m_pLeafVertexBuffer[unLod], "leaf"))
+			continue;
+	#endif
+		// fill the vertex buffer by interleaving SpeedTree data
+		if (!LockSpeedTreeVertexBuffer(m_pLeafVertexBuffer[unLod], reinterpret_cast<void**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK, "leaf"))
+		{
+			SAFE_RELEASE(m_pLeafVertexBuffer[unLod]);
+			continue;
+		}
+	#else
 		ms_lpd3dDevice->CreateVertexBuffer(usLeafCount * 6 * sizeof(SFVFLeafVertex), D3DUSAGE_DYNAMIC, D3DFVF_SPEEDTREE_LEAF_VERTEX, D3DPOOL_SYSTEMMEM, &m_pLeafVertexBuffer[unLod]);
 		// fill the vertex buffer by interleaving SpeedTree data
 		m_pLeafVertexBuffer[unLod]->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+	#endif
 #endif
 		SFVFLeafVertex* pVertex = pVertexBuffer;
 		for (UINT unLeaf = 0; unLeaf < usLeafCount; ++unLeaf)
@@ -747,6 +1002,10 @@ CSpeedTreeWrapper * CSpeedTreeWrapper::MakeInstance()
 
 	// make an instance of this object's SpeedTree
 	pInstance->m_bIsInstance = true;
+#ifdef FIX_SPEEDTREE_MEMORYLEAK
+	// Release the default tree allocated by the constructor before replacing it.
+	SAFE_DELETE(pInstance->m_pSpeedTree);
+#endif
 	pInstance->m_pSpeedTree = m_pSpeedTree->MakeInstance();
 
 	if (pInstance->m_pSpeedTree)
@@ -844,7 +1103,11 @@ void CSpeedTreeWrapper::SetupBranchForTreeType(void) const
 	{
 		// update the vertex array
 		SFVFBranchVertex* pVertexBuffer = NULL;
+	#ifdef DIRECTX9EX
+		m_pBranchVertexBuffer->Lock(0, 0, reinterpret_cast<void**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+	#else
 		m_pBranchVertexBuffer->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+	#endif
 		for (UINT i = 0; i < m_unBranchVertexCount; ++i)
 		{
 			memcpy(&(pVertexBuffer[i].m_vPosition), &(m_pGeometryCache->m_sBranches.m_pCoords[i * 3]), 3 * sizeof(float));
@@ -852,9 +1115,11 @@ void CSpeedTreeWrapper::SetupBranchForTreeType(void) const
 		m_pBranchVertexBuffer->Unlock();
 	}
 #endif
-
+#ifdef DIRECTX9
+	LPDIRECT3DTEXTURE9 lpd3dTexture;
+#else
 	LPDIRECT3DTEXTURE8 lpd3dTexture;
-
+#endif
     // set texture map
     if ((lpd3dTexture = m_BranchImageInstance.GetTextureReference().GetD3DTexture()))
         STATEMANAGER.SetTexture(0, lpd3dTexture);
@@ -866,6 +1131,9 @@ void CSpeedTreeWrapper::SetupBranchForTreeType(void) const
 	else
 		STATEMANAGER.SetTexture(1, NULL);
 #endif
+
+	if (!m_pBranchVertexBuffer || !m_pBranchIndexBuffer)
+		return; //21.06.2026r fix dx9ex - brak walidacji po nieudanej alokacji bufferow konczyl sie crashem przy SetStreamSource/SetIndices
 
 	if (m_pGeometryCache->m_sBranches.m_usVertexCount > 0)
 	{
@@ -918,7 +1186,11 @@ void CSpeedTreeWrapper::SetupFrondForTreeType(void) const
 	{
 		// update the vertex array
 		SFVFBranchVertex * pVertexBuffer = NULL;
+	#ifdef DIRECTX9EX
+		m_pFrondVertexBuffer->Lock(0, 0, reinterpret_cast<void**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+	#else
 		m_pFrondVertexBuffer->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertexBuffer), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+	#endif
 		for (UINT i = 0; i < m_unFrondVertexCount; ++i)
 		{
 			memcpy(&(pVertexBuffer[i].m_vPosition), &(m_pGeometryCache->m_sFronds.m_pCoords[i * 3]), 3 * sizeof(float));
@@ -926,17 +1198,23 @@ void CSpeedTreeWrapper::SetupFrondForTreeType(void) const
 		m_pFrondVertexBuffer->Unlock();
 	}
 #endif
-
+	
 	if (!m_CompositeImageInstance.IsEmpty())
 		STATEMANAGER.SetTexture(0, m_CompositeImageInstance.GetTextureReference().GetD3DTexture());
-
+	
 	// bind shadow texture
 #ifdef WRAPPER_RENDER_SELF_SHADOWS
+#ifdef DIRECTX9
+	LPDIRECT3DTEXTURE9 lpd3dTexture;
+#else
 	LPDIRECT3DTEXTURE8 lpd3dTexture;
-
+#endif
 	if ((lpd3dTexture = m_ShadowImageInstance.GetTextureReference().GetD3DTexture()))
 		STATEMANAGER.SetTexture(1, lpd3dTexture);
 #endif
+
+	if (!m_pFrondVertexBuffer || !m_pFrondIndexBuffer)
+		return; //21.06.2026r fix dx9ex - brak walidacji po nieudanej alokacji bufferow konczyl sie crashem przy SetStreamSource/SetIndices
 
 	if (m_pGeometryCache->m_sFronds.m_usVertexCount > 0)
 	{
@@ -1036,7 +1314,12 @@ void CSpeedTreeWrapper::RenderLeaves(void) const
 		{
 			// update the centers
 			SFVFLeafVertex* pVertex = NULL;
+		#ifdef DIRECTX9
+			if (!LockSpeedTreeVertexBuffer(m_pLeafVertexBuffer[unLod], reinterpret_cast<void**>(&pVertex), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK, "leaf"))
+				continue;
+		#else
 			m_pLeafVertexBuffer[unLod]->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertex), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK);
+		#endif
 			for (UINT unLeaf = 0; unLeaf < pLeaf->m_usLeafCount; ++unLeaf)
 			{
 				D3DXVECTOR3 vecCenter(&(pLeaf->m_pCenterCoords[unLeaf * 3]));
@@ -1082,11 +1365,13 @@ void CSpeedTreeWrapper::RenderLeaves(void) const
 				pkPosition+=6;
 				center+=3;
 			}
-
-			if (SUCCEEDED(
-				m_pLeafVertexBuffer[unLod]->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertex), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK)
-			))
-			{
+			
+		#ifdef DIRECTX9
+			if (SUCCEEDED(m_pLeafVertexBuffer[unLod]->Lock(0, 0, reinterpret_cast<void**>(&pVertex), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK)))
+		#else
+			if (SUCCEEDED(m_pLeafVertexBuffer[unLod]->Lock(0, 0, reinterpret_cast<BYTE**>(&pVertex), D3DLOCK_DISCARD | D3DLOCK_NOSYSLOCK)))
+		#endif
+			{			
 				UINT uVtxCount=pLeaf->m_usLeafCount*6;
 				for (UINT i = 0; i<uVtxCount; ++i)
 					pVertex[i].m_vPosition=akPosition[i];
@@ -1144,7 +1429,7 @@ void CSpeedTreeWrapper::RenderLeaves(void) const
 
 		int unLod = pLeaf->m_nDiscreteLodLevel;
 
-		if (unLod > -1 && pLeaf->m_bIsActive && pLeaf->m_usLeafCount > 0)
+		if (unLod > -1 && unLod < m_usNumLeafLods && pLeaf->m_bIsActive && pLeaf->m_usLeafCount > 0 && m_pLeafVertexBuffer[unLod])
 		{
 			STATEMANAGER.SetStreamSource(0, m_pLeafVertexBuffer[unLod], sizeof(SFVFLeafVertex));
 			STATEMANAGER.SetRenderState(D3DRS_ALPHAREF, DWORD(pLeaf->m_fAlphaTestValue));
@@ -1196,8 +1481,11 @@ void CSpeedTreeWrapper::RenderBillboards(void) const
 			{ pCoords[6], pCoords[7], pCoords[8], pTexCoords[4], pTexCoords[5] },
 			{ pCoords[9], pCoords[10], pCoords[11], pTexCoords[6], pTexCoords[7] },
 		};
-
+	#ifdef DIRECTX9
+		STATEMANAGER.SetFVF(D3DFVF_XYZ | D3DFVF_TEX1);
+	#else
 		STATEMANAGER.SetVertexShader(D3DFVF_XYZ | D3DFVF_TEX1);
+	#endif
 		STATEMANAGER.SetRenderState(D3DRS_ALPHAREF, DWORD(m_pGeometryCache->m_sBillboard0.m_fAlphaTestValue));
 
 		ms_faceCount += 2;
@@ -1455,4 +1743,4 @@ void CSpeedTreeWrapper::OnUpdateCollisionData(const CStaticCollisionDataVector *
 		AddCollision(&CollisionData, &mat);
 	}
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

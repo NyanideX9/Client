@@ -2,6 +2,7 @@
 #include "AccountConnector.h"
 #include "Packet.h"
 #include "PythonNetworkStream.h"
+#include "LoginFlowProfiler.h"
 #include "../EterBase/tea.h"
 #include "../EterPack/EterPackManager.h"
 
@@ -28,6 +29,8 @@ void CAccountConnector::ClearLoginInfo( void )
 
 bool CAccountConnector::Connect(const char * c_szAddr, int iPort, const char * c_szAccountAddr, int iAccountPort)
 {
+	LOGIN_FLOW_MARK("ACCOUNT_CONNECT_BEGIN");
+
 #ifndef _IMPROVED_PACKET_ENCRYPTION_
 	__BuildClientKey();
 #endif
@@ -163,6 +166,8 @@ bool CAccountConnector::__AuthState_RecvPhase()
 	}
 	else if (kPacketPhase.phase == PHASE_AUTH)
 	{
+		LOGIN_FLOW_MARK("ACCOUNT_AUTH_PHASE");
+
 #ifndef _IMPROVED_PACKET_ENCRYPTION_
 		const char* key = LocaleService_GetSecurityKey();
 		SetSecurityMode(true, key);
@@ -194,6 +199,8 @@ bool CAccountConnector::__AuthState_RecvPhase()
 		if (!SendSequence())
 			return false;
 
+		LOGIN_FLOW_MARK("ACCOUNT_LOGIN_PACKET_SENT");
+
 		__AuthState_Set();
 	}
 
@@ -202,6 +209,8 @@ bool CAccountConnector::__AuthState_RecvPhase()
 
 bool CAccountConnector::__AuthState_RecvHandshake()
 {
+	LOGIN_FLOW_MARK("ACCOUNT_HANDSHAKE_BEGIN");
+
 	TPacketGCHandshake kPacketHandshake;
 	if (!Recv(sizeof(kPacketHandshake), &kPacketHandshake))
 		return false;
@@ -226,6 +235,8 @@ bool CAccountConnector::__AuthState_RecvHandshake()
 			return false;
 		}
 	}
+
+	LOGIN_FLOW_MARK("ACCOUNT_HANDSHAKE_END");
 
 	return true;
 }
@@ -310,11 +321,14 @@ bool CAccountConnector::__AuthState_RecvAuthSuccess()
 	}
 	else
 	{
+		LOGIN_FLOW_MARK("ACCOUNT_AUTH_SUCCESS");
+
 		DWORD dwPanamaKey = kAuthSuccessPacket.dwLoginKey ^ g_adwEncryptKey[0] ^ g_adwEncryptKey[1] ^ g_adwEncryptKey[2] ^ g_adwEncryptKey[3];
 		CEterPackManager::instance().DecryptPackIV(dwPanamaKey);
 
 		CPythonNetworkStream & rkNet = CPythonNetworkStream::Instance();
 		rkNet.SetLoginKey(kAuthSuccessPacket.dwLoginKey);
+		LOGIN_FLOW_MARK("MAIN_CONNECT_BEGIN");
 		rkNet.Connect(m_strAddr.c_str(), m_iPort);
 	}
 
@@ -456,6 +470,7 @@ void CAccountConnector::OnConnectFailure()
 
 void CAccountConnector::OnConnectSuccess()
 {
+	LOGIN_FLOW_MARK("ACCOUNT_CONNECT_SUCCESS");
 	m_eState = STATE_HANDSHAKE;
 }
 

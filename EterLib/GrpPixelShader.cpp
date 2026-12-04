@@ -22,12 +22,33 @@ void CPixelShader::Destroy()
 {
 	if (m_handle)
 	{
+#ifdef DIRECTX9
+#else
 		if (ms_lpd3dDevice)
 			ms_lpd3dDevice->DeletePixelShader(m_handle);
-		m_handle=0;
+#endif
+		m_handle = 0;
 	}
 }
 
+
+#ifdef DIRECTX9
+bool CPixelShader::CreateFromDiskFile(const char* c_szFileName)
+{
+	Destroy();
+
+	LPD3DXBUFFER lpd3dxShaderBuffer;
+	LPD3DXBUFFER lpd3dxErrorBuffer;
+
+	if (FAILED(D3DXAssembleShaderFromFileA(c_szFileName, 0, NULL, 0, &lpd3dxShaderBuffer, &lpd3dxErrorBuffer)))
+		return false;
+
+	if (FAILED(ms_lpd3dDevice->CreatePixelShader((const DWORD*)lpd3dxShaderBuffer->GetBufferPointer(), &m_handle)))
+		return false;
+
+	return true;
+}
+#else
 bool CPixelShader::CreateFromDiskFile(const char* c_szFileName)
 {
 	Destroy();
@@ -48,9 +69,17 @@ bool CPixelShader::CreateFromDiskFile(const char* c_szFileName)
 
 	return true;
 }
+#endif
+
 
 void CPixelShader::Set()
 {
+#ifdef DIRECTX9
 	STATEMANAGER.SetPixelShader(m_handle);
+
+#else
+	STATEMANAGER.SetPixelShader(m_handle);
+
+#endif
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+

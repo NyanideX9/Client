@@ -92,7 +92,6 @@ class CTerrainImpl
 		bool					LoadWaterMapFile(const char * c_szWaterMapName);
 
 		LPDIRECT3DTEXTURE8		GetShadowTexture()						{ return m_lpShadowTexture; }
-
 		DWORD					GetShadowMapColor(float fx, float fy);
 
 	protected:

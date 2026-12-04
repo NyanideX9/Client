@@ -398,6 +398,60 @@ void CNetworkStream::Clear()
 #endif
 }
 
+
+#ifdef KEN_FIX_CONNECT
+bool CNetworkStream::Connect(const CNetworkAddress& c_rkNetAddr, int limitSec)
+{
+	Clear();
+
+	m_addr = c_rkNetAddr;
+
+	m_sock = socket(AF_INET, SOCK_STREAM, 0);
+
+	if (m_sock == INVALID_SOCKET)
+	{
+		Clear();
+		OnConnectFailure();
+		return false;
+	}
+
+	DWORD arg = 1;
+	ioctlsocket(m_sock, FIONBIO, &arg);	// Non-blocking mode
+
+	if (connect(m_sock, reinterpret_cast<PSOCKADDR>(&m_addr), m_addr.GetSize()) == SOCKET_ERROR)
+	{
+		int error = WSAGetLastError();
+
+      	// If something went wrong, the client will wait one second to connect the server again.
+      	// Of course, it will clear and setting up everything again.
+		if (error != WSAEWOULDBLOCK)
+		{
+			Sleep(1000);
+			Clear();
+			m_sock = socket(AF_INET, SOCK_STREAM, 0);
+			if (m_sock == INVALID_SOCKET)
+			{
+				Clear();
+				OnConnectFailure();
+				return false;
+
+			}
+
+			ioctlsocket(m_sock, FIONBIO, &arg);
+			if (connect(m_sock, reinterpret_cast<PSOCKADDR>(&m_addr), m_addr.GetSize()) == SOCKET_ERROR)
+			{
+				Tracen("error != WSAEWOULDBLOCK");
+				Clear();
+				OnConnectFailure();
+				return false;
+			}
+		}
+	}
+
+	m_connectLimitTime = time(NULL) + limitSec;
+	return true;	
+}
+#else
 bool CNetworkStream::Connect(const CNetworkAddress& c_rkNetAddr, int limitSec)
 {
 	Clear();
@@ -432,6 +486,7 @@ bool CNetworkStream::Connect(const CNetworkAddress& c_rkNetAddr, int limitSec)
 	m_connectLimitTime = time(NULL) + limitSec;
 	return true;
 }
+#endif
 
 bool CNetworkStream::Connect(DWORD dwAddr, int port, int limitSec)
 {
@@ -564,6 +619,9 @@ const char * GetSendHeaderName(BYTE header)
 		stringList[112] = "HEADER_CG_GUILD_SYMBOL_UPLOAD";
 		stringList[113] = "HEADER_CG_GUILD_SYMBOL_CRC";
 		stringList[114] = "HEADER_CG_SCRIPT_SELECT_ITEM";
+#ifdef ENABLE_FAST_WARP
+		stringList[217] = "HEADER_GC_FAST_WARP";
+#endif
 #ifdef _IMPROVED_PACKET_ENCRYPTION_
 		stringList[0xfb] = "HEADER_CG_KEY_AGREEMENT";
 #endif

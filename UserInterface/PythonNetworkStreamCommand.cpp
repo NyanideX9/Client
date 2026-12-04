@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "PythonNetworkStream.h"
 #include "PythonNonPlayer.h"
+#include "PythonPlayer.h"
 #include "AbstractApplication.h"
 #include "AbstractPlayer.h"
 #include "AbstractCharacterManager.h"
@@ -343,19 +344,19 @@ void CPythonNetworkStream::ServerCommand(const char * c_szCommand)
 		{
 			case 0:
 				CEffectManager::Instance().RegisterEffect("d:/ymir work/effect/etc/firecracker/find_out.mse");
-				CEffectManager::Instance().CreateEffect("d:/ymir work/effect/etc/firecracker/find_out.mse", PixelPosition, v3Rotation);
+				CEffectManager::Instance().CreateEffect("d:/ymir work/effect/etc/firecracker/find_out.mse", PixelPosition, v3Rotation, CEffectManager::EFFECT_PRIORITY_IMPORTANT);
 				break;
 			case 1:
 				CEffectManager::Instance().RegisterEffect("d:/ymir work/effect/etc/compass/appear_small.mse");
-				CEffectManager::Instance().CreateEffect("d:/ymir work/effect/etc/compass/appear_small.mse", PixelPosition, v3Rotation);
+				CEffectManager::Instance().CreateEffect("d:/ymir work/effect/etc/compass/appear_small.mse", PixelPosition, v3Rotation, CEffectManager::EFFECT_PRIORITY_IMPORTANT);
 				break;
 			case 2:
 				CEffectManager::Instance().RegisterEffect("d:/ymir work/effect/etc/compass/appear_middle.mse");
-				CEffectManager::Instance().CreateEffect("d:/ymir work/effect/etc/compass/appear_middle.mse", PixelPosition, v3Rotation);
+				CEffectManager::Instance().CreateEffect("d:/ymir work/effect/etc/compass/appear_middle.mse", PixelPosition, v3Rotation, CEffectManager::EFFECT_PRIORITY_IMPORTANT);
 				break;
 			case 3:
 				CEffectManager::Instance().RegisterEffect("d:/ymir work/effect/etc/compass/appear_large.mse");
-				CEffectManager::Instance().CreateEffect("d:/ymir work/effect/etc/compass/appear_large.mse", PixelPosition, v3Rotation);
+				CEffectManager::Instance().CreateEffect("d:/ymir work/effect/etc/compass/appear_large.mse", PixelPosition, v3Rotation, CEffectManager::EFFECT_PRIORITY_IMPORTANT);
 				break;
 			default:
 				TraceError("CPythonNetworkStream::ServerCommand(c_szCommand=%s) - Strange Distance", c_szCommand);
@@ -407,6 +408,17 @@ void CPythonNetworkStream::ServerCommand(const char * c_szCommand)
 		rPlayer.SetComboSkillFlag(iFlag);
 		m_bComboSkillFlag = iFlag ? true : false;
 	}
+#ifdef ENABLE_SPRINT_SHIFT
+	else if (!strcmpi(szCmd, "sprint"))
+	{
+		if (TokenVector.size() != 2)
+			return;
+		const int iFlag = atoi(TokenVector[1].c_str());
+		CPythonPlayer::Instance().SetSprintSkillFlag(iFlag ? TRUE : FALSE);
+		m_bSprintSkillFlag = iFlag != 0;
+	}
+#endif
+
 	else if (!strcmpi(szCmd, "setblockmode"))
 	{
 		int iFlag = atoi(TokenVector[1].c_str());
@@ -517,6 +529,13 @@ void CPythonNetworkStream::ServerCommand(const char * c_szCommand)
 			s_emotionDict["cheerup"] = CRaceMotionData::NAME_CHEERUP;
 			s_emotionDict["banter"] = CRaceMotionData::NAME_BANTER;
 			s_emotionDict["joy"] = CRaceMotionData::NAME_JOY;
+#ifdef ENABLE_EXPRESSING_EMOTION
+			s_emotionDict["pushup"] = CRaceMotionData::NAME_PUSHUP;
+			s_emotionDict["dance_7"] = CRaceMotionData::NAME_DANCE_7;
+			s_emotionDict["exercise"] = CRaceMotionData::NAME_EXERCISE;
+			s_emotionDict["doze"] = CRaceMotionData::NAME_DOZE;
+			s_emotionDict["selfie"] = CRaceMotionData::NAME_SELFIE;
+#endif
 		}
 
 		std::map<std::string, int>::iterator f = s_emotionDict.find(szCmd);

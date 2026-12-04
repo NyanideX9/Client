@@ -1,6 +1,11 @@
 #include "StdAfx.h"
 #include "PythonNetworkStream.h"
 #include "Packet.h"
+#include "NetworkActorManager.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <unordered_set>
 
 #include "PythonGuild.h"
 #include "PythonCharacterManager.h"
@@ -16,13 +21,33 @@
 #include "PythonEventManager.h"
 #include "PythonMessenger.h"
 #include "PythonApplication.h"
+#include "PythonSystem.h"
+#ifdef TELEMETRIA_TELEPORT
+#include "../EterBase/TeleportTiming.h"
+#endif
+#ifdef ENABLE_ITEMSHOP
+#include "PythonItemShop.h"
+#endif
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+#include "PythonPlayerSettingsModule.h"
+#endif
 
 #include "../EterPack/EterPackManager.h"
+#include "../EterLib/Util.h"
 #include "../gamelib/ItemManager.h"
+#include "../PRTerrainLib/Terrain.h"
 
 #include "AbstractApplication.h"
 #include "AbstractCharacterManager.h"
 #include "InstanceBase.h"
+#include "../GameLib/FlyingObjectManager.h"
+#include "../EffectLib/EffectManager.h"
+
+#ifdef ENABLE_TRASH_SYSTEM
+	#include "CTrash.h"
+#endif
+
+
 
 #include "ProcessCRC.h"
 
@@ -246,6 +271,16 @@ void CPythonNetworkStream::GamePhase()
 			case HEADER_GC_WARP:
 				ret = RecvWarpPacket();
 				break;
+#ifdef ENABLE_FAST_WARP
+			case HEADER_GC_FAST_WARP:
+				ret = RecvFastWarpPacket();
+				break;
+#endif
+#ifdef ENABLE_ANTY_EXP
+			case HEADER_GC_ANTY_EXP:
+				ret = RecvAntyExpPacket();
+				break;
+#endif
 
 			case HEADER_GC_PHASE:
 				ret = RecvPhasePacket();
@@ -371,6 +406,16 @@ void CPythonNetworkStream::GamePhase()
 				ret = RecvShopSignPacket();
 				break;
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+			case HEADER_GC_OFFLINE_SHOP:
+				ret = RecvOfflineShopPacket();
+				break;
+
+			case HEADER_GC_OFFLINE_SHOP_SIGN:
+				ret = RecvOfflineShopSignPacket();
+				break;
+#endif
+
 			case HEADER_GC_EXCHANGE:
 				ret = RecvExchangePacket();
 				break;
@@ -402,6 +447,8 @@ void CPythonNetworkStream::GamePhase()
 			case HEADER_GC_DAMAGE_INFO:
 				ret = RecvDamageInfoPacket();
 				break;
+
+
 
 			case HEADER_GC_MOUNT:
 				ret = RecvMountPacket();
@@ -633,9 +680,89 @@ void CPythonNetworkStream::GamePhase()
 				ret = RecvDragonSoulRefine();
 				break;
 
+#ifdef DROP_WIKI
+			case HEADER_GC_TARGET_DROP:
+				ret = RecvDropTargetInfo();
+				break;
+#endif
+
+#ifdef ENABLE_ITEMSHOP
+			case HEADER_GC_ITEMSHOP:
+				ret = RecvItemShopPacket();
+				break;
+#endif
+
+#ifdef ENABLE_SWITCHBOT
+			case HEADER_GC_SWITCHBOT:
+				ret = RecvSwitchbotPacket();
+				break;
+#endif
+
+#ifdef LOTERIA_MOJA
+			case HEADER_GC_FORTUNE_INFO:
+				ret = RecvFortuneInfoPacket();
+				break;
+			case HEADER_GC_FORTUNE_REWARD:
+				ret = RecvFortuneRewardPacket();
+				break;
+#endif
+
+#ifdef ENABLE_SERVER_LOTTERY
+			case HEADER_GC_SERVER_LOTTERY:
+				ret = RecvServerLotteryPacket();
+				break;
+#endif
+#ifdef ENABLE_SOUL_STONE_EXCHANGE
+			case HEADER_GC_SOUL_STONE_EXCHANGE:
+				ret = RecvSoulStoneExchangePacket();
+				break;
+#endif
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+			case HEADER_GC_WEEKLY_RANK:
+				ret = RecvWeeklyRank();
+				break;
+			case HEADER_GC_WEEKLY_PAGE:
+				ret = RecvWeeklyPage();
+				break;
+#endif
+
+#ifdef ENABLE_SAVED_LOCATIONS
+			case HEADER_GC_LOCATION_APPEND:
+				ret = RecvLocationAppend();
+				break;
+#endif
+
+#ifdef ENABLE_LRN_LOCATION_SYSTEM
+			case HEADER_GC_SEND_LOCATION_DATA:
+				ret = RecvPlayerLocationData();
+				break;
+#endif
+
+
+
+#ifdef ENABLE_TRASH_SYSTEM
+			case HEADER_GC_TRASH:
+				ret = RecvTrashPacket();
+				break;
+#endif
+
+
+
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 			case HEADER_GC_ACCE:
 				ret = RecvAccePacket();
+				break;
+#endif
+
+#ifdef ENABLE_STATYSTYKI
+			case HEADER_GC_SPECIAL_FLAG:
+				ret = RecvSpecialFlagPacket();
+				break;
+#endif
+
+#ifdef ENABLE_GUILD_REQUEST
+			case HEADER_GC_GUILD_REQUEST:
+				ret = RecvGuildRequest();
 				break;
 #endif
 			default:
@@ -820,23 +947,63 @@ void CPythonNetworkStream::__InitializeGamePhase()
 
 void CPythonNetworkStream::Warp(LONG lGlobalX, LONG lGlobalY)
 {
+#ifdef ENABLE_FAST_WARP
+	const DWORD dwProfileStart = ELTimer_GetMSec();
+#endif
 	CPythonBackground& rkBgMgr=CPythonBackground::Instance();
 	rkBgMgr.Destroy();
 	rkBgMgr.Create();
 	rkBgMgr.Warp(lGlobalX, lGlobalY);
 	//rkBgMgr.SetShadowLevel(CPythonBackground::SHADOW_ALL);
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+	rkBgMgr.RefreshShadowTargetLevel();
+	rkBgMgr.RefreshShadowQualityLevel();
+#else
 	rkBgMgr.RefreshShadowLevel();
+#endif
 
 	LONG lLocalX = lGlobalX;
 	LONG lLocalY = lGlobalY;
 	__GlobalPositionToLocalPosition(lLocalX, lLocalY);
+#ifdef ENABLE_AREA_OPTIMIZATION
+	CPythonBackground::Instance().Update(float(lLocalX), float(lLocalY), 0.0f);
+#endif
+
 	float fHeight = CPythonBackground::Instance().GetHeight(float(lLocalX), float(lLocalY));
 
 	IAbstractApplication& rkApp=IAbstractApplication::GetSingleton();
 	rkApp.SetCenterPosition(float(lLocalX), float(lLocalY), fHeight);
 
 	__ShowMapName(lLocalX, lLocalY);
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+	m_fWarpPosX = float(lLocalX);
+	m_fWarpPosY = float(lLocalY);
+	CInstanceBase* pMain = CPythonCharacterManager::Instance().GetMainInstancePtr();
+	if (pMain)
+		pMain->NEW_SetPixelPosition(TPixelPosition(float(lLocalX), float(lLocalY), fHeight));
+	CPythonCharacterManager::Instance().RefreshAllCharacterHeights();
+	m_bRefreshHeightsAfterWarp = true;
+	m_iRefreshHeightsAfterWarpFramesLeft = 30;
+#endif
+
+#ifdef ENABLE_FAST_WARP
+	Tracef("FAST_WARP_PROFILE: background warp x %ld y %ld total %u\n", lGlobalX, lGlobalY, ELTimer_GetMSec() - dwProfileStart);
+#endif
 }
+
+
+
+#ifdef ENABLE_AREA_OPTIMIZATION
+void CPythonNetworkStream::TryRefreshHeightsAfterWarp()
+{
+	if (!m_bRefreshHeightsAfterWarp)
+		return;
+	CPythonCharacterManager::Instance().RefreshAllCharacterHeights();
+	if (--m_iRefreshHeightsAfterWarpFramesLeft <= 0)
+		m_bRefreshHeightsAfterWarp = false;
+}
+#endif
 
 void CPythonNetworkStream::__ShowMapName(LONG lLocalX, LONG lLocalY)
 {
@@ -851,6 +1018,10 @@ void CPythonNetworkStream::__LeaveGamePhase()
 	__ClearNetworkActorManager();
 
 	m_bComboSkillFlag = FALSE;
+#ifdef ENABLE_SPRINT_SHIFT
+	m_bSprintSkillFlag = FALSE;
+#endif
+
 
 	IAbstractCharacterManager& rkChrMgr=IAbstractCharacterManager::GetSingleton();
 	rkChrMgr.Destroy();
@@ -861,6 +1032,10 @@ void CPythonNetworkStream::__LeaveGamePhase()
 
 void CPythonNetworkStream::SetGamePhase()
 {
+	#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("phase_game");
+	#endif
+
 	if ("Game"!=m_strPhase)
 		m_phaseLeaveFunc.Run();
 
@@ -874,9 +1049,20 @@ void CPythonNetworkStream::SetGamePhase()
 	m_phaseProcessFunc.Set(this, &CPythonNetworkStream::GamePhase);
 	m_phaseLeaveFunc.Set(this, &CPythonNetworkStream::__LeaveGamePhase);
 
+#ifdef TELEMETRIA_TELEPORT
+	if (TeleportTiming::IsActive())
+		TeleportTiming::Get().bWaitFirstFrame = CPythonApplication::Instance().IsActive();
+#endif
+
 	IAbstractPlayer & rkPlayer = IAbstractPlayer::GetSingleton();
 	rkPlayer.SetMainCharacterIndex(GetMainActorVID());
 
+#ifdef ENABLE_FIRST_FAST_LOADING
+	m_isFirstFastLoadingFromSelect = false;
+#endif
+#ifdef ENABLE_FAST_WARP
+	m_isFastSameCoreWarpLoading = false;
+#endif
 	__RefreshStatus();
 }
 
@@ -921,6 +1107,536 @@ bool CPythonNetworkStream::RecvObserverMovePacket()
 	return true;
 }
 
+#ifdef ENABLE_FAST_WARP
+namespace
+{
+	const size_t kFastWarpPrefetchMaxBytes = 128ull * 1024ull * 1024ull;
+
+	enum EClientFastWarpPhase
+	{
+		CLIENT_FAST_WARP_PHASE_NONE,
+		CLIENT_FAST_WARP_PHASE_PRELOAD,
+		CLIENT_FAST_WARP_PHASE_READY,
+		CLIENT_FAST_WARP_PHASE_COMMIT,
+	};
+
+	int ClampFastWarpValue(int value, int minValue, int maxValue)
+	{
+		if (value < minValue)
+			return minValue;
+		if (value > maxValue)
+			return maxValue;
+		return value;
+	}
+
+	void AppendFastWarpPath(const std::string& path, std::unordered_set<std::string>& seen, std::vector<std::string>& out)
+	{
+		if (!path.empty() && seen.insert(path).second)
+			out.push_back(path);
+	}
+
+	void BuildFastWarpFileList(const std::string& mapName, DWORD dwBaseX, DWORD dwBaseY, DWORD dwSizeX, DWORD dwSizeY,
+		LONG lGlobalX, LONG lGlobalY, std::vector<std::string>& out)
+	{
+		std::unordered_set<std::string> seen;
+		seen.reserve(256);
+
+		AppendFastWarpPath(mapName + "\\MapProperty.txt", seen, out);
+		AppendFastWarpPath(mapName + "\\Setting.txt", seen, out);
+
+		const LONG lLocalX = lGlobalX - static_cast<LONG>(dwBaseX);
+		const LONG lLocalY = lGlobalY - static_cast<LONG>(dwBaseY);
+		const int iTerrainCountX = (std::max)(1, static_cast<int>(dwSizeX));
+		const int iTerrainCountY = (std::max)(1, static_cast<int>(dwSizeY));
+		const int iCenterTerrainX = ClampFastWarpValue(static_cast<int>(lLocalX / CTerrainImpl::TERRAIN_XSIZE), 0, iTerrainCountX - 1);
+		const int iCenterTerrainY = ClampFastWarpValue(static_cast<int>(lLocalY / CTerrainImpl::TERRAIN_YSIZE), 0, iTerrainCountY - 1);
+
+		for (int y = -1; y <= 1; ++y)
+		{
+			for (int x = -1; x <= 1; ++x)
+			{
+				const int iTerrainX = ClampFastWarpValue(iCenterTerrainX + x, 0, iTerrainCountX - 1);
+				const int iTerrainY = ClampFastWarpValue(iCenterTerrainY + y, 0, iTerrainCountY - 1);
+				const unsigned long dwAreaID = static_cast<unsigned long>(iTerrainX) * 1000UL + static_cast<unsigned long>(iTerrainY);
+
+				char szAreaPath[128];
+				snprintf(szAreaPath, sizeof(szAreaPath), "%s\\%06lu\\", mapName.c_str(), dwAreaID);
+				const std::string areaPath(szAreaPath);
+
+				AppendFastWarpPath(areaPath + "AreaProperty.txt", seen, out);
+				AppendFastWarpPath(areaPath + "AreaData.txt", seen, out);
+				AppendFastWarpPath(areaPath + "AreaAmbienceData.txt", seen, out);
+				AppendFastWarpPath(areaPath + "height.raw", seen, out);
+				AppendFastWarpPath(areaPath + "tile.raw", seen, out);
+				AppendFastWarpPath(areaPath + "attr.atr", seen, out);
+				AppendFastWarpPath(areaPath + "water.wtr", seen, out);
+				AppendFastWarpPath(areaPath + "shadowmap.dds", seen, out);
+				AppendFastWarpPath(areaPath + "shadowmap.raw", seen, out);
+				AppendFastWarpPath(areaPath + "minimap.dds", seen, out);
+			}
+		}
+
+		CTokenVectorMap tokenMap;
+		if (LoadMultipleTextData((mapName + "\\Setting.txt").c_str(), tokenMap))
+		{
+			CTokenVectorMap::iterator itTexture = tokenMap.find("textureset");
+			if (itTexture != tokenMap.end() && !itTexture->second.empty())
+			{
+				std::string textureSet = itTexture->second[0];
+				if (textureSet.find("textureset") != 0)
+					textureSet = "textureset\\" + textureSet;
+				AppendFastWarpPath(textureSet, seen, out);
+
+				CTokenVectorMap textureMap;
+				if (LoadMultipleTextData(textureSet.c_str(), textureMap))
+				{
+					CTokenVectorMap::iterator itCount = textureMap.find("texturecount");
+					if (itCount != textureMap.end() && !itCount->second.empty())
+					{
+						const int iTextureCount = atoi(itCount->second[0].c_str());
+						for (int i = 1; i <= iTextureCount; ++i)
+						{
+							char szTextureKey[16];
+							snprintf(szTextureKey, sizeof(szTextureKey), "texture%03d", i);
+							CTokenVectorMap::iterator itTextureFile = textureMap.find(szTextureKey);
+							if (itTextureFile != textureMap.end() && !itTextureFile->second.empty())
+								AppendFastWarpPath(itTextureFile->second[0], seen, out);
+						}
+					}
+				}
+			}
+
+			CTokenVectorMap::iterator itEnvironment = tokenMap.find("environment");
+			if (itEnvironment != tokenMap.end() && !itEnvironment->second.empty())
+			{
+				AppendFastWarpPath(mapName + "\\" + itEnvironment->second[0], seen, out);
+				AppendFastWarpPath("d:/ymir work/environment/" + itEnvironment->second[0], seen, out);
+			}
+		}
+	}
+
+	bool LoadFastWarpFile(const std::string& fileName, BYTE*& pBuffer, DWORD& dwBufferSize, size_t& totalBytes, bool& memoryLimit)
+	{
+		pBuffer = NULL;
+		dwBufferSize = 0;
+
+		CMappedFile mappedFile;
+		LPCVOID data = NULL;
+		if (!CEterPackManager::Instance().Get(mappedFile, fileName.c_str(), &data))
+			return false;
+
+		const DWORD dwFileSize = mappedFile.Size();
+		if (!data || !dwFileSize)
+			return false;
+
+		if (totalBytes + dwFileSize > kFastWarpPrefetchMaxBytes)
+		{
+			memoryLimit = true;
+			return false;
+		}
+
+		pBuffer = new BYTE[dwFileSize];
+		memcpy(pBuffer, data, dwFileSize);
+		dwBufferSize = dwFileSize;
+		totalBytes += dwFileSize;
+		return true;
+	}
+}
+
+bool CPythonNetworkStream::SendFastWarpPacket(BYTE bSubHeader, BYTE bStatus, DWORD dwToken, DWORD dwClientElapsedMS)
+{
+	TPacketCGFastWarp p;
+	memset(&p, 0, sizeof(p));
+	p.bHeader = HEADER_CG_FAST_WARP;
+	p.bSubHeader = bSubHeader;
+	p.bStatus = bStatus;
+	p.dwToken = dwToken;
+	p.dwClientElapsedMS = dwClientElapsedMS;
+
+	if (!Send(sizeof(p), &p))
+		return false;
+	return SendSequence();
+}
+
+void CPythonNetworkStream::FastWarpWorkerLoop()
+{
+	while (true)
+	{
+		DWORD dwToken = 0;
+		std::vector<std::string> fileList;
+		std::string mapName;
+		DWORD dwMapBaseX = 0;
+		DWORD dwMapBaseY = 0;
+		DWORD dwMapSizeX = 0;
+		DWORD dwMapSizeY = 0;
+		LONG lGlobalX = 0;
+		LONG lGlobalY = 0;
+		{
+			std::unique_lock<std::mutex> lock(m_fastWarpMutex);
+			m_fastWarpCondition.wait(lock, [this]()
+			{
+				return m_fastWarpState.m_bShutdown || m_fastWarpState.m_bPreloadRequested;
+			});
+
+			if (m_fastWarpState.m_bShutdown)
+				return;
+
+			dwToken = m_fastWarpState.m_dwToken;
+			mapName = m_fastWarpState.m_strMapName;
+			dwMapBaseX = m_fastWarpState.m_dwMapBaseX;
+			dwMapBaseY = m_fastWarpState.m_dwMapBaseY;
+			dwMapSizeX = m_fastWarpState.m_dwMapSizeX;
+			dwMapSizeY = m_fastWarpState.m_dwMapSizeY;
+			lGlobalX = m_fastWarpState.m_lX;
+			lGlobalY = m_fastWarpState.m_lY;
+			m_fastWarpState.m_bPreloadRequested = false;
+			m_fastWarpState.m_bPreloadRunning = true;
+		}
+
+		BuildFastWarpFileList(mapName, dwMapBaseX, dwMapBaseY, dwMapSizeX, dwMapSizeY,
+			lGlobalX, lGlobalY, fileList);
+
+		const DWORD dwStartMS = ELTimer_GetMSec();
+		size_t totalBytes = 0;
+		DWORD dwLoadedFiles = 0;
+		bool memoryLimit = false;
+		bool assetFailure = false;
+		bool cancelled = false;
+		std::vector<SFastWarpPreloadBuffer> loadedBuffers;
+		loadedBuffers.reserve(fileList.size());
+		size_t fileIndex = 0;
+		for (std::vector<std::string>::const_iterator it = fileList.begin(); it != fileList.end(); ++it)
+		{
+			{
+				std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+				if (m_fastWarpState.m_bShutdown || m_fastWarpState.m_dwToken != dwToken ||
+					m_fastWarpState.m_bPhase != CLIENT_FAST_WARP_PHASE_PRELOAD)
+				{
+					cancelled = true;
+					break;
+				}
+			}
+
+			BYTE* pBuffer = NULL;
+			DWORD dwBufferSize = 0;
+			const bool bLoaded = LoadFastWarpFile(*it, pBuffer, dwBufferSize, totalBytes, memoryLimit);
+			if (bLoaded)
+			{
+				{
+					std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+					if (m_fastWarpState.m_bShutdown || m_fastWarpState.m_dwToken != dwToken ||
+						m_fastWarpState.m_bPhase != CLIENT_FAST_WARP_PHASE_PRELOAD)
+					{
+						delete [] pBuffer;
+						cancelled = true;
+						break;
+					}
+				}
+
+				SFastWarpPreloadBuffer buffer;
+				buffer.m_strFileName = *it;
+				buffer.m_pData = pBuffer;
+				buffer.m_dwSize = dwBufferSize;
+				loadedBuffers.push_back(buffer);
+				++dwLoadedFiles;
+			}
+			else if (fileIndex < 2)
+				assetFailure = true;
+
+			++fileIndex;
+			if (memoryLimit)
+				break;
+		}
+
+		{
+			std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+			if (m_fastWarpState.m_bShutdown || m_fastWarpState.m_dwToken != dwToken ||
+				m_fastWarpState.m_bPhase != CLIENT_FAST_WARP_PHASE_PRELOAD)
+				cancelled = true;
+			else
+			{
+				m_fastWarpState.m_bPreloadRunning = false;
+				m_fastWarpState.m_bPreloadFailed = memoryLimit || assetFailure;
+				m_fastWarpState.m_bPreloadReady = !m_fastWarpState.m_bPreloadFailed;
+				if (!m_fastWarpState.m_bPreloadFailed)
+					m_fastWarpState.m_kLoadedBuffers.swap(loadedBuffers);
+			}
+		}
+
+		if (cancelled || memoryLimit || assetFailure)
+		{
+			for (std::vector<SFastWarpPreloadBuffer>::iterator it = loadedBuffers.begin(); it != loadedBuffers.end(); ++it)
+				delete [] it->m_pData;
+			loadedBuffers.clear();
+		}
+
+		Tracef("FAST_WARP: preload token %u files %u/%u bytes %u ms %u result %s\n",
+			dwToken, dwLoadedFiles, static_cast<DWORD>(fileList.size()), static_cast<DWORD>(totalBytes),
+			ELTimer_GetMSec() - dwStartMS, cancelled ? "cancelled" :
+			(memoryLimit ? "memory-limit" : (assetFailure ? "missing-map-data" : "ready")));
+	}
+}
+
+void CPythonNetworkStream::CancelFastWarpPreload()
+{
+	std::vector<SFastWarpPreloadBuffer> loadedBuffers;
+	{
+		std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+		m_fastWarpState.m_bPhase = CLIENT_FAST_WARP_PHASE_NONE;
+		m_fastWarpState.m_dwToken = 0;
+		m_fastWarpState.m_bPreloadRequested = false;
+		m_fastWarpState.m_bPreloadRunning = false;
+		m_fastWarpState.m_bPreloadReady = false;
+		m_fastWarpState.m_bPreloadFailed = false;
+		m_fastWarpState.m_bReadySent = false;
+		m_fastWarpState.m_strMapName.clear();
+		m_fastWarpState.m_dwMapBaseX = 0;
+		m_fastWarpState.m_dwMapBaseY = 0;
+		m_fastWarpState.m_dwMapSizeX = 0;
+		m_fastWarpState.m_dwMapSizeY = 0;
+		m_fastWarpState.m_kLoadedBuffers.swap(loadedBuffers);
+		m_isFastSameCoreWarpLoading = false;
+	}
+
+	for (std::vector<SFastWarpPreloadBuffer>::iterator it = loadedBuffers.begin(); it != loadedBuffers.end(); ++it)
+		delete [] it->m_pData;
+	CEterPackManager::Instance().ClearTransientCache();
+}
+
+void CPythonNetworkStream::ProcessFastWarp()
+{
+	const DWORD dwProcessStartMS = ELTimer_GetMSec();
+	while (ELTimer_GetMSec() - dwProcessStartMS < 2)
+	{
+		SFastWarpPreloadBuffer buffer;
+		{
+			std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+			if (m_fastWarpState.m_bPhase != CLIENT_FAST_WARP_PHASE_PRELOAD ||
+				!m_fastWarpState.m_bPreloadReady || m_fastWarpState.m_bPreloadFailed ||
+				m_fastWarpState.m_kLoadedBuffers.empty())
+				break;
+
+			buffer = m_fastWarpState.m_kLoadedBuffers.back();
+			m_fastWarpState.m_kLoadedBuffers.pop_back();
+		}
+
+		if (!CEterPackManager::Instance().StoreTransientCache(buffer.m_strFileName.c_str(), buffer.m_pData, buffer.m_dwSize))
+		{
+			std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+			m_fastWarpState.m_bPreloadFailed = true;
+			break;
+		}
+	}
+
+	BYTE bSubHeader = 0xff;
+	DWORD dwToken = 0;
+	DWORD dwElapsedMS = 0;
+	std::vector<SFastWarpPreloadBuffer> failedBuffers;
+	{
+		std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+		if (m_fastWarpState.m_bPhase != CLIENT_FAST_WARP_PHASE_PRELOAD || m_fastWarpState.m_bReadySent)
+			return;
+
+		if (m_fastWarpState.m_bPreloadFailed)
+		{
+			bSubHeader = FAST_WARP_SUBHEADER_CG_FAILED;
+			m_fastWarpState.m_bReadySent = true;
+			m_fastWarpState.m_kLoadedBuffers.swap(failedBuffers);
+		}
+		else if (m_fastWarpState.m_bPreloadReady && m_fastWarpState.m_kLoadedBuffers.empty())
+		{
+			bSubHeader = FAST_WARP_SUBHEADER_CG_READY;
+			m_fastWarpState.m_bReadySent = true;
+			m_fastWarpState.m_bPhase = CLIENT_FAST_WARP_PHASE_READY;
+		}
+		else
+			return;
+
+		dwToken = m_fastWarpState.m_dwToken;
+		dwElapsedMS = ELTimer_GetMSec() - m_fastWarpState.m_dwStartMS;
+	}
+
+	for (std::vector<SFastWarpPreloadBuffer>::iterator it = failedBuffers.begin(); it != failedBuffers.end(); ++it)
+		delete [] it->m_pData;
+	if (bSubHeader == FAST_WARP_SUBHEADER_CG_FAILED)
+		CEterPackManager::Instance().ClearTransientCache();
+
+	SendFastWarpPacket(bSubHeader, bSubHeader == FAST_WARP_SUBHEADER_CG_READY ? FAST_WARP_RESULT_OK : FAST_WARP_RESULT_CLIENT_FAILED,
+		dwToken, dwElapsedMS);
+}
+
+void CPythonNetworkStream::ClearFastWarpWorld()
+{
+	CInstanceBase::ClearPVPKeySystem();
+	CPythonPlayer::Instance().SetTarget(0);
+	__ClearNetworkActorManager();
+	m_rokNetActorMgr->SetMainActorVID(m_dwMainActorVID);
+	CPythonCharacterManager::Instance().DeleteAllInstances();
+	CPythonItem::Instance().DeleteAllItems();
+	CFlyingManager::Instance().DeleteAllInstances();
+	CEffectManager::Instance().DeleteAllInstances();
+	CPythonMiniMap::Instance().ClearAllSignalPoint();
+	CPythonMiniMap::Instance().ClearAtlasMarkInfo();
+}
+
+bool CPythonNetworkStream::ActivateFastWarp()
+{
+	BYTE bMode;
+	LONG lX;
+	LONG lY;
+	{
+		std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+		bMode = m_fastWarpState.m_bMode;
+		lX = m_fastWarpState.m_lX;
+		lY = m_fastWarpState.m_lY;
+	}
+
+	CPythonBackground& background = CPythonBackground::Instance();
+	if (!background.GlobalPositionToMapInfo(static_cast<DWORD>(lX), static_cast<DWORD>(lY)))
+		return false;
+
+	if (bMode == FAST_WARP_MODE_SAME_CORE_MAP)
+	{
+		Warp(lX, lY);
+		return true;
+	}
+
+	LONG lLocalX = lX;
+	LONG lLocalY = lY;
+	__GlobalPositionToLocalPosition(lLocalX, lLocalY);
+	background.Update(static_cast<float>(lLocalX), static_cast<float>(lLocalY), 0.0f);
+	const float fHeight = background.GetHeight(static_cast<float>(lLocalX), static_cast<float>(lLocalY));
+	IAbstractApplication::GetSingleton().SetCenterPosition(static_cast<float>(lLocalX), static_cast<float>(lLocalY), fHeight);
+	__ShowMapName(lLocalX, lLocalY);
+	return true;
+}
+
+bool CPythonNetworkStream::RecvFastWarpPacket()
+{
+	TPacketGCFastWarp p;
+	if (!Recv(sizeof(p), &p))
+		return false;
+
+	if (p.bSubHeader > FAST_WARP_SUBHEADER_GC_ABORT || p.bMode > FAST_WARP_MODE_SAME_CORE_MAP)
+	{
+		TraceError("FAST_WARP: invalid server packet sub %u mode %u token %u", p.bSubHeader, p.bMode, p.dwToken);
+		return false;
+	}
+
+	if (p.bSubHeader == FAST_WARP_SUBHEADER_GC_PREPARE)
+	{
+		{
+			std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+			if (m_fastWarpState.m_bPhase != CLIENT_FAST_WARP_PHASE_NONE)
+			{
+				TraceError("FAST_WARP: duplicate PREPARE token %u active %u", p.dwToken, m_fastWarpState.m_dwToken);
+				SendFastWarpPacket(FAST_WARP_SUBHEADER_CG_FAILED, FAST_WARP_RESULT_REJECTED, p.dwToken, 0);
+				return true;
+			}
+		}
+
+		CPythonBackground::TMapInfo* mapInfo = CPythonBackground::Instance().GlobalPositionToMapInfo(
+			static_cast<DWORD>(p.lX), static_cast<DWORD>(p.lY));
+		if (!mapInfo || !p.dwToken)
+		{
+			SendFastWarpPacket(FAST_WARP_SUBHEADER_CG_FAILED, FAST_WARP_RESULT_CLIENT_FAILED, p.dwToken, 0);
+			return true;
+		}
+
+		{
+			std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+			m_fastWarpState.m_bPhase = CLIENT_FAST_WARP_PHASE_PRELOAD;
+			m_fastWarpState.m_bMode = p.bMode;
+			m_fastWarpState.m_bResult = p.bResult;
+			m_fastWarpState.m_dwToken = p.dwToken;
+			m_fastWarpState.m_dwStartMS = ELTimer_GetMSec();
+			m_fastWarpState.m_lMapIndex = p.lMapIndex;
+			m_fastWarpState.m_lX = p.lX;
+			m_fastWarpState.m_lY = p.lY;
+			m_fastWarpState.m_dwFlags = p.dwFlags;
+			memcpy(m_fastWarpState.m_szBGMName, p.szBGMName, sizeof(m_fastWarpState.m_szBGMName));
+			m_fastWarpState.m_szBGMName[sizeof(m_fastWarpState.m_szBGMName) - 1] = '\0';
+			m_fastWarpState.m_fBGMVolume = p.fBGMVolume;
+			m_fastWarpState.m_bPreloadRequested = true;
+			m_fastWarpState.m_bPreloadRunning = false;
+			m_fastWarpState.m_bPreloadReady = false;
+			m_fastWarpState.m_bPreloadFailed = false;
+			m_fastWarpState.m_bReadySent = false;
+			m_fastWarpState.m_strMapName = mapInfo->m_strName;
+			m_fastWarpState.m_dwMapBaseX = mapInfo->m_dwBaseX;
+			m_fastWarpState.m_dwMapBaseY = mapInfo->m_dwBaseY;
+			m_fastWarpState.m_dwMapSizeX = mapInfo->m_dwSizeX;
+			m_fastWarpState.m_dwMapSizeY = mapInfo->m_dwSizeY;
+			m_isFastSameCoreWarpLoading = true;
+		}
+		CEterPackManager::Instance().ClearTransientCache();
+		m_fastWarpCondition.notify_one();
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_FastWarpBegin", Py_BuildValue("(I)", p.dwToken));
+		return true;
+	}
+
+	DWORD dwStartMS = 0;
+	{
+		std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+		if (m_fastWarpState.m_dwToken != p.dwToken || m_fastWarpState.m_bPhase == CLIENT_FAST_WARP_PHASE_NONE)
+		{
+			TraceError("FAST_WARP: stale server packet sub %u token %u expected %u", p.bSubHeader, p.dwToken, m_fastWarpState.m_dwToken);
+			return true;
+		}
+		dwStartMS = m_fastWarpState.m_dwStartMS;
+	}
+
+	if (p.bSubHeader == FAST_WARP_SUBHEADER_GC_COMMIT)
+	{
+		{
+			std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+			if (m_fastWarpState.m_bPhase != CLIENT_FAST_WARP_PHASE_READY)
+			{
+				TraceError("FAST_WARP: COMMIT before READY token %u phase %u", p.dwToken, m_fastWarpState.m_bPhase);
+				return false;
+			}
+			m_fastWarpState.m_bPhase = CLIENT_FAST_WARP_PHASE_COMMIT;
+			m_fastWarpState.m_lMapIndex = p.lMapIndex;
+			m_fastWarpState.m_lX = p.lX;
+			m_fastWarpState.m_lY = p.lY;
+		}
+
+		const DWORD dwActivateStartMS = ELTimer_GetMSec();
+		ClearFastWarpWorld();
+		const bool bActivated = ActivateFastWarp();
+		Tracef("FAST_WARP: activate token %u mode %u ms %u result %s\n",
+			p.dwToken, p.bMode, ELTimer_GetMSec() - dwActivateStartMS, bActivated ? "ready" : "failed");
+		SendFastWarpPacket(bActivated ? FAST_WARP_SUBHEADER_CG_ACTIVATED : FAST_WARP_SUBHEADER_CG_FAILED,
+			bActivated ? FAST_WARP_RESULT_OK : FAST_WARP_RESULT_CLIENT_FAILED, p.dwToken, ELTimer_GetMSec() - dwStartMS);
+		return true;
+	}
+
+	if (p.bSubHeader == FAST_WARP_SUBHEADER_GC_FINISH)
+	{
+		{
+			std::lock_guard<std::mutex> lock(m_fastWarpMutex);
+			if (m_fastWarpState.m_bPhase != CLIENT_FAST_WARP_PHASE_COMMIT)
+			{
+				TraceError("FAST_WARP: FINISH before COMMIT token %u phase %u", p.dwToken, m_fastWarpState.m_bPhase);
+				return false;
+			}
+		}
+		__SetFieldMusicFileInfo(p.szBGMName, p.fBGMVolume);
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_FastWarpFinish", Py_BuildValue("(I)", p.dwToken));
+		CancelFastWarpPreload();
+		return true;
+	}
+
+	if (p.bSubHeader == FAST_WARP_SUBHEADER_GC_ABORT)
+	{
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_FastWarpAbort", Py_BuildValue("(Ii)", p.dwToken, p.bResult));
+		CancelFastWarpPreload();
+		return true;
+	}
+
+	return true;
+}
+#endif
 bool CPythonNetworkStream::RecvWarpPacket()
 {
 	TPacketGCWarp kWarpPacket;
@@ -928,9 +1644,36 @@ bool CPythonNetworkStream::RecvWarpPacket()
 	if (!Recv(sizeof(kWarpPacket), &kWarpPacket))
 		return false;
 
+#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Begin("warp", CPythonBackground::Instance().GetWarpMapName());
+#endif
+
+#ifdef ENABLE_FAST_WARP
+	if (kWarpPacket.lAddr == 0 || kWarpPacket.wPort == 0)
+	{
+		TraceError("RecvWarpPacket: invalid reconnect target addr %ld port %u", kWarpPacket.lAddr, kWarpPacket.wPort);
+		return false;
+	}
+#endif
+
+#ifdef ENABLE_FIRST_FAST_LOADING
+	m_isFirstFastLoadingFromSelect = false;
+#endif
+#ifdef ENABLE_FAST_WARP
+	m_isFastSameCoreWarpLoading = false;
+	CancelFastWarpPreload();
+#endif
 	__DirectEnterMode_Set(m_dwSelectedCharacterIndex);
 
-	CNetworkStream::Connect((DWORD)kWarpPacket.lAddr, kWarpPacket.wPort);
+	if (!CNetworkStream::Connect((DWORD)kWarpPacket.lAddr, kWarpPacket.wPort))
+	{
+		TraceError("RecvWarpPacket: connect failed addr %ld port %u", kWarpPacket.lAddr, kWarpPacket.wPort);
+		return false;
+	}
+
+#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("connect");
+#endif
 
 	return true;
 }
@@ -1354,9 +2097,7 @@ bool CPythonNetworkStream::RecvChatPacket()
 		case CHAT_TYPE_NOTICE:
 		case CHAT_TYPE_BIG_NOTICE:
 		// case CHAT_TYPE_UNK_10:
-#ifdef ENABLE_DICE_SYSTEM
-		case CHAT_TYPE_DICE_INFO:
-#endif
+
 		case CHAT_TYPE_MAX_NUM:
 		default:
 			_snprintf(line, sizeof(line), "%s", buf);
@@ -1369,7 +2110,7 @@ bool CPythonNetworkStream::RecvChatPacket()
 		}
 
 		if (pkInstChatter->IsPC())
-			CPythonChat::Instance().AppendChat(kChat.type, buf);
+			CPythonChat::Instance().AppendChat(kChat.type, buf, kChat.bEmpire);
 	}
 	else
 	{
@@ -1392,7 +2133,8 @@ bool CPythonNetworkStream::RecvChatPacket()
 			}
 		}
 
-		CPythonChat::Instance().AppendChat(kChat.type, buf);
+		//22.06.2026 fix flag global chat
+		CPythonChat::Instance().AppendChat(kChat.type, buf, kChat.bEmpire);
 
 	}
 	return true;
@@ -1477,19 +2219,58 @@ bool CPythonNetworkStream::RecvPointChange()
 			case POINT_STAT_RESET_COUNT:
 				__RefreshStatus();
 				break;
-			case POINT_LEVEL:
-			case POINT_ST:
-			case POINT_DX:
-			case POINT_HT:
-			case POINT_IQ:
-				__RefreshStatus();
-				__RefreshSkillWindow();
-				break;
+		#ifdef natek_fix20
+		case POINT_PLAYTIME:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].dwPlayMinutes = PointChange.value;
+			break;
+
+		case POINT_LEVEL:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].byLevel = PointChange.value;
+			__RefreshStatus();
+			__RefreshSkillWindow();
+			break;
+
+		case POINT_ST:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].byST = PointChange.value;
+			__RefreshStatus();
+			__RefreshSkillWindow();
+			break;
+
+		case POINT_DX:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].byDX = PointChange.value;
+			__RefreshStatus();
+			__RefreshSkillWindow();
+			break;
+
+		case POINT_HT:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].byHT = PointChange.value;
+			__RefreshStatus();
+			__RefreshSkillWindow();
+			break;
+
+		case POINT_IQ:
+			m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].byIQ = PointChange.value;
+			__RefreshStatus();
+			__RefreshSkillWindow();
+			break;
+		#else
+		case POINT_LEVEL:
+		case POINT_ST:
+		case POINT_DX:
+		case POINT_HT:
+		case POINT_IQ:
+			__RefreshStatus();
+			__RefreshSkillWindow();
+			break;
+		#endif
+
+
 			case POINT_SKILL:
 			case POINT_SUB_SKILL:
 			case POINT_HORSE_SKILL:
 				__RefreshSkillWindow();
 				break;
+
 			case POINT_ENERGY:
 				if (PointChange.value == 0)
 				{
@@ -1502,6 +2283,15 @@ bool CPythonNetworkStream::RecvPointChange()
 				break;
 		}
 
+#ifdef FULL_YANG
+		if (POINT_GOLD == PointChange.Type)
+		{
+			if (PointChange.amount > 0)
+			{
+				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "OnPickMoney", Py_BuildValue("(L)", PointChange.amount));
+			}
+		}
+#else
 		if (POINT_GOLD == PointChange.Type)
 		{
 			if (PointChange.amount > 0)
@@ -1509,6 +2299,8 @@ bool CPythonNetworkStream::RecvPointChange()
 				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "OnPickMoney", Py_BuildValue("(i)", PointChange.amount));
 			}
 		}
+#endif
+
 
 #ifdef ENABLE_CHEQUE_SYSTEM
 		else if (POINT_CHEQUE == PointChange.Type)
@@ -1526,7 +2318,14 @@ bool CPythonNetworkStream::RecvPointChange()
 		if (pInstance && PointChange.Type == POINT_LEVEL)
 		{
 			pInstance->SetLevel(PointChange.value);
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+			if (pInstance->IsPC() && CPythonPlayer::Instance().IsMainCharacterIndex(PointChange.dwVID) && !CPythonSystem::Instance().IsShowCharacterLevel())
+				pInstance->UpdateTextTailLevel(0);
+			else
+				pInstance->UpdateTextTailLevel(PointChange.value);
+#else
 			pInstance->UpdateTextTailLevel(PointChange.value);
+#endif
 		}
 	}
 #endif
@@ -1606,6 +2405,25 @@ bool CPythonNetworkStream::SendCharacterPositionPacket(BYTE iPosition)
 	return SendSequence();
 }
 
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+bool CPythonNetworkStream::Envanter_paketi()
+{
+	if (!__CanActMainInstance())
+		return true;
+
+	TPacketCGEnvanter envanterpaketi;
+	envanterpaketi.header = ENVANTER_BLACK;
+
+	if (!Send(sizeof(envanterpaketi), &envanterpaketi))
+	{
+		Tracen("Error system->[Inventory-Expansion]");
+		return false;
+	}
+
+	return SendSequence();
+}
+#endif
+
 bool CPythonNetworkStream::SendOnClickPacket(DWORD vid)
 {
 	TPacketCGOnClick OnClickPacket;
@@ -1665,6 +2483,10 @@ bool CPythonNetworkStream::RecvShopPacket()
 
     TPacketGCShop  packet_shop;
 	if (!Recv(sizeof(packet_shop), &packet_shop))
+		return false;
+
+	// [DEV] Shop: dynamiczny pakiet musi miec co najmniej naglowek, inaczej dalsze casty czytaja pusty bufor.
+	if (packet_shop.size < sizeof(packet_shop))
 		return false;
 
 	int iSize = packet_shop.size - sizeof(packet_shop);
@@ -1739,7 +2561,14 @@ bool CPythonNetworkStream::RecvShopPacket()
 			break;
 
 		case SHOP_SUBHEADER_GC_UPDATE_PRICE:
-			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "SetShopSellingPrice", Py_BuildValue("(i)", *(int *)&vecBuffer[0]));
+			{
+#ifdef FULL_YANG
+				const GoldType price = *reinterpret_cast<GoldType*>(&vecBuffer[0]);
+				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "SetShopSellingPrice", Py_BuildValue("(L)", price));
+#else
+				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "SetShopSellingPrice", Py_BuildValue("(i)", *reinterpret_cast<int*>(&vecBuffer[0])));
+#endif
+			}
 			break;
 
 		case SHOP_SUBHEADER_GC_NOT_ENOUGH_MONEY:
@@ -1817,7 +2646,7 @@ bool CPythonNetworkStream::RecvExchangePacket()
 			if (exchange_packet.is_me)
 			{
 				int iSlotIndex = exchange_packet.arg2.cell;
-				CPythonExchange::Instance().SetItemToSelf(iSlotIndex, exchange_packet.arg1, (BYTE) exchange_packet.arg3);
+				CPythonExchange::Instance().SetItemToSelf(iSlotIndex, exchange_packet.arg1, static_cast<WORD>(exchange_packet.arg3));
 				for (int i = 0; i < ITEM_SOCKET_SLOT_MAX_NUM; ++i)
 					CPythonExchange::Instance().SetItemMetinSocketToSelf(iSlotIndex, i, exchange_packet.alValues[i]);
 				for (int j = 0; j < ITEM_ATTRIBUTE_SLOT_MAX_NUM; ++j)
@@ -1826,7 +2655,7 @@ bool CPythonNetworkStream::RecvExchangePacket()
 			else
 			{
 				int iSlotIndex = exchange_packet.arg2.cell;
-				CPythonExchange::Instance().SetItemToTarget(iSlotIndex, exchange_packet.arg1, (BYTE) exchange_packet.arg3);
+				CPythonExchange::Instance().SetItemToTarget(iSlotIndex, exchange_packet.arg1, static_cast<WORD>(exchange_packet.arg3));
 				for (int i = 0; i < ITEM_SOCKET_SLOT_MAX_NUM; ++i)
 					CPythonExchange::Instance().SetItemMetinSocketToTarget(iSlotIndex, i, exchange_packet.alValues[i]);
 				for (int j = 0; j < ITEM_ATTRIBUTE_SLOT_MAX_NUM; ++j)
@@ -2003,10 +2832,20 @@ bool CPythonNetworkStream::RecvQuestInfoPacket()
 	CPythonQuest& rkQuest=CPythonQuest::Instance();
 
 	// Process Start
+
+#ifdef FIX_EMPTY_LETTER_QUEST
+	if (QUEST_PACKET_TYPE_END == byQuestPacketType)
+	{
+		rkQuest.DeleteQuestInstance(QuestInfo.index);
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_ClearQuest", Py_BuildValue("(i)", QuestInfo.index));
+	}
+#else
 	if (QUEST_PACKET_TYPE_END == byQuestPacketType)
 	{
 		rkQuest.DeleteQuestInstance(QuestInfo.index);
 	}
+#endif
+
 	else if (QUEST_PACKET_TYPE_UPDATE == byQuestPacketType)
 	{
 		if (!rkQuest.IsQuest(QuestInfo.index))
@@ -2100,7 +2939,12 @@ bool CPythonNetworkStream::SendExchangeStartPacket(DWORD vid)
 	return SendSequence();
 }
 
+#ifdef FULL_YANG
+bool CPythonNetworkStream::SendExchangeElkAddPacket(GoldType elk)
+#else
 bool CPythonNetworkStream::SendExchangeElkAddPacket(DWORD elk)
+#endif
+
 {
 	if (!__CanActMainInstance())
 		return true;
@@ -2142,7 +2986,11 @@ bool CPythonNetworkStream::SendExchangeChequeAddPacket(DWORD elk)
 }
 #endif
 
+#if defined(ITEM_CHECKINOUT_UPDATE)
+bool CPythonNetworkStream::SendExchangeItemAddPacket(TItemPos ItemPos, BYTE byDisplayPos, bool SelectPosAuto)
+#else
 bool CPythonNetworkStream::SendExchangeItemAddPacket(TItemPos ItemPos, BYTE byDisplayPos)
+#endif
 {
 	if (!__CanActMainInstance())
 		return true;
@@ -2153,6 +3001,9 @@ bool CPythonNetworkStream::SendExchangeItemAddPacket(TItemPos ItemPos, BYTE byDi
 	packet.subheader	= EXCHANGE_SUBHEADER_CG_ITEM_ADD;
 	packet.Pos			= ItemPos;
 	packet.arg2			= byDisplayPos;
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	packet.SelectPosAuto = SelectPosAuto;
+#endif
 
 	if (!Send(sizeof(packet), &packet))
 	{
@@ -2411,6 +3262,9 @@ bool CPythonNetworkStream::RecvSkillLevelNew()
 	}
 
 	CPythonPlayer& rkPlayer=CPythonPlayer::Instance();
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+	CPythonPlayerSettingsModule::Instance().RegisterSkills();
+#endif
 
 	rkPlayer.SetSkill(7, 0);
 	rkPlayer.SetSkill(8, 0);
@@ -2425,7 +3279,11 @@ bool CPythonNetworkStream::RecvSkillLevelNew()
 		if (i >= 116 && i <= 119 && rPlayerSkill.bLevel)
 			rkPlayer.SetSkill(8, i);
 
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+		rkPlayer.SetSkillLevel_(i, rPlayerSkill.bMasterType, rPlayerSkill.bLevel, rPlayerSkill.bBooks);
+#else
 		rkPlayer.SetSkillLevel_(i, rPlayerSkill.bMasterType, rPlayerSkill.bLevel);
+#endif
 	}
 
 	__RefreshSkillWindow();
@@ -2447,6 +3305,12 @@ bool CPythonNetworkStream::RecvDamageInfoPacket()
 	CInstanceBase * pInstTarget = CPythonCharacterManager::Instance().GetInstancePtr(DamageInfoPacket.dwVID);
 	bool bSelf = (pInstTarget == CPythonCharacterManager::Instance().GetMainInstancePtr());
 	bool bTarget = (pInstTarget==m_pInstTarget);
+
+#ifdef AOE_DAMAGE
+    if (!bTarget)
+        bTarget = pInstTarget->IsPC();
+#endif
+
 	if (pInstTarget)
 	{
 		if(DamageInfoPacket.damage >= 0)
@@ -2457,6 +3321,9 @@ bool CPythonNetworkStream::RecvDamageInfoPacket()
 
 	return true;
 }
+
+
+
 bool CPythonNetworkStream::RecvTargetPacket()
 {
 	TPacketGCTarget TargetPacket;
@@ -2474,9 +3341,17 @@ bool CPythonNetworkStream::RecvTargetPacket()
 		if (!pInstTarget->IsDead())
 		{
 			if (pInstTarget->IsPC() || pInstTarget->IsBuilding())
+#ifdef ENABLE_TARGET_HP_SYSTEM
+				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "SetPCTargetBoard", Py_BuildValue("(isiii)", TargetPacket.dwVID, pInstTarget->GetNameString(), TargetPacket.bHPPercent, TargetPacket.dwActualHP, TargetPacket.dwMaxHP));
+#else
 				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "CloseTargetBoardIfDifferent", Py_BuildValue("(i)", TargetPacket.dwVID));
+#endif
 			else if (pInstPlayer->CanViewTargetHP(*pInstTarget))
+#ifdef ENABLE_TARGET_HP_SYSTEM
+				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "SetHPTargetBoard", Py_BuildValue("(iiii)", TargetPacket.dwVID, TargetPacket.bHPPercent, TargetPacket.dwActualHP, TargetPacket.dwMaxHP));
+#else
 				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "SetHPTargetBoard", Py_BuildValue("(ii)", TargetPacket.dwVID, TargetPacket.bHPPercent));
+#endif
 			else
 				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "CloseTargetBoard", Py_BuildValue("()"));
 
@@ -2735,6 +3610,11 @@ bool CPythonNetworkStream::RecvCreateFlyPacket()
 	if (!Recv(sizeof(TPacketGCCreateFly), &kPacket))
 		return false;
 
+#ifdef KULKI_EXPA_OFF_ON
+	if (kPacket.bType == FLY_EXP && !CPythonSystem::Instance().GetExpBallEffect())
+		return true;
+#endif
+
 	CFlyingManager& rkFlyMgr = CFlyingManager::Instance();
 	CPythonCharacterManager & rkChrMgr = CPythonCharacterManager::Instance();
 
@@ -2790,28 +3670,44 @@ bool CPythonNetworkStream::RecvMessenger()
 	int iSize = p.size - sizeof(p);
 	char char_name[24+1];
 
+	if (iSize < 0)
+		return false;
+
 	switch (p.subheader)
 	{
 		case MESSENGER_SUBHEADER_GC_LIST:
 		{
 			TPacketGCMessengerListOnline on;
-			while(iSize)
+			while(iSize > 0)
 			{
+				if (iSize < int(sizeof(TPacketGCMessengerListOffline)))
+					return false;
+
+				memset(&on, 0, sizeof(on));
 				if (!Recv(sizeof(TPacketGCMessengerListOffline),&on))
+					return false;
+
+				iSize -= sizeof(TPacketGCMessengerListOffline);
+
+				if (on.length == 0 || on.length >= sizeof(char_name) || on.length > iSize)
 					return false;
 
 				if (!Recv(on.length, char_name))
 					return false;
 
+				iSize -= on.length;
 				char_name[on.length] = 0;
 
 				if (on.connected & MESSENGER_CONNECTED_STATE_ONLINE)
 					CPythonMessenger::Instance().OnFriendLogin(char_name);
 				else
+				{
+#ifdef MESSENGER_LAST_PLAYER_TIME
+					CPythonMessenger::Instance().OnFriendLogout(char_name, on.last_play_time);
+#else
 					CPythonMessenger::Instance().OnFriendLogout(char_name);
-
-				iSize -= sizeof(TPacketGCMessengerListOffline);
-				iSize -= on.length;
+#endif
+				}
 			}
 			break;
 		}
@@ -2819,25 +3715,81 @@ bool CPythonNetworkStream::RecvMessenger()
 		case MESSENGER_SUBHEADER_GC_LOGIN:
 		{
 			TPacketGCMessengerLogin p;
+			if (iSize < int(sizeof(p)))
+				return false;
+
 			if (!Recv(sizeof(p),&p))
 				return false;
+
+			iSize -= sizeof(p);
+
+			if (p.length == 0 || p.length >= sizeof(char_name) || p.length > iSize)
+				return false;
+
 			if (!Recv(p.length, char_name))
 				return false;
+
+			iSize -= p.length;
+			if (iSize != 0)
+				return false;
+
 			char_name[p.length] = 0;
 			CPythonMessenger::Instance().OnFriendLogin(char_name);
 			__RefreshTargetBoardByName(char_name);
 			break;
 		}
 
+
+#ifdef natek_fix25
+		case MESSENGER_SUBHEADER_GC_REMOVE_FRIEND:
+		{
+			BYTE bLength;
+
+			if (!Recv(sizeof(bLength), &bLength))
+				return false;
+
+			if (bLength == 0 || bLength >= sizeof(char_name))
+				return false;
+
+			if (!Recv(bLength, char_name))
+				return false;
+
+			char_name[bLength] = 0;
+
+			CPythonMessenger::Instance().RemoveFriend(char_name);
+			__RefreshTargetBoardByName(char_name);
+			break;
+		}
+#endif
+
 		case MESSENGER_SUBHEADER_GC_LOGOUT:
 		{
 			TPacketGCMessengerLogout logout;
+			if (iSize < int(sizeof(logout)))
+				return false;
+
+			memset(&logout, 0, sizeof(logout));
 			if (!Recv(sizeof(logout),&logout))
 				return false;
+
+			iSize -= sizeof(logout);
+
+			if (logout.length == 0 || logout.length >= sizeof(char_name) || logout.length > iSize)
+				return false;
+
 			if (!Recv(logout.length, char_name))
 				return false;
+
+			iSize -= logout.length;
+			if (iSize != 0)
+				return false;
+
 			char_name[logout.length] = 0;
+#ifdef MESSENGER_LAST_PLAYER_TIME
+			CPythonMessenger::Instance().OnFriendLogout(char_name, logout.last_play_time);
+#else
 			CPythonMessenger::Instance().OnFriendLogout(char_name);
+#endif
 			break;
 		}
 	}
@@ -3289,7 +4241,66 @@ bool CPythonNetworkStream::SendGuildChargeGSPPacket(DWORD dwMoney)
 	return SendSequence();
 }
 
+#ifdef ENABLE_GUILD_REQUEST
+bool CPythonNetworkStream::SendGuildRequestPage(BYTE byTabIndex, int iPageIndex)
+{
+	TPacketCGGuildRequest packet = {};
+	packet.bHeader = HEADER_CG_GUILD_REQUEST;
+	packet.sub_index = SUB_REQUEST_PAGEINDEX;
+
+	if (!Send(sizeof(packet), &packet))
+		return false;
+	if (!Send(sizeof(byTabIndex), &byTabIndex))
+		return false;
+	if (!Send(sizeof(iPageIndex), &iPageIndex))
+		return false;
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendGuildRequestName(BYTE byTabIndex, const char* c_szGuildName)
+{
+	TPacketCGGuildRequest packet = {};
+	packet.bHeader = HEADER_CG_GUILD_REQUEST;
+	packet.sub_index = SUB_REQUEST_NAME;
+
+	char szGuildName[GUILD_NAME_MAX_LEN + 1] = {};
+	strncpy(szGuildName, c_szGuildName ? c_szGuildName : "", GUILD_NAME_MAX_LEN);
+	szGuildName[GUILD_NAME_MAX_LEN] = '\0';
+
+	if (!Send(sizeof(packet), &packet))
+		return false;
+	if (!Send(sizeof(byTabIndex), &byTabIndex))
+		return false;
+	if (!Send(sizeof(szGuildName), szGuildName))
+		return false;
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendGuildRequest(DWORD dwID, BYTE byRequestIndex)
+{
+	TPacketCGGuildRequest packet = {};
+	packet.bHeader = HEADER_CG_GUILD_REQUEST;
+	packet.sub_index = SUB_REQUEST_REQUEST;
+
+	if (!Send(sizeof(packet), &packet))
+		return false;
+	if (!Send(sizeof(dwID), &dwID))
+		return false;
+	if (!Send(sizeof(byRequestIndex), &byRequestIndex))
+		return false;
+
+	return SendSequence();
+}
+#endif
+
+#ifdef FULL_YANG
+bool CPythonNetworkStream::SendGuildDepositMoneyPacket(GoldType dwMoney)
+#else
 bool CPythonNetworkStream::SendGuildDepositMoneyPacket(DWORD dwMoney)
+#endif
+
 {
 	TPacketCGGuild GuildPacket;
 	GuildPacket.byHeader = HEADER_CG_GUILD;
@@ -3299,11 +4310,21 @@ bool CPythonNetworkStream::SendGuildDepositMoneyPacket(DWORD dwMoney)
 	if (!Send(sizeof(dwMoney), &dwMoney))
 		return false;
 
+#ifdef FULL_YANG
+	Tracef(" SendGuildDepositMoneyPacket %lld\n", static_cast<long long>(dwMoney));
+#else
 	Tracef(" SendGuildDepositMoneyPacket %d\n", dwMoney);
+#endif
+
 	return SendSequence();
 }
 
+#ifdef FULL_YANG
+bool CPythonNetworkStream::SendGuildWithdrawMoneyPacket(GoldType dwMoney)
+#else
 bool CPythonNetworkStream::SendGuildWithdrawMoneyPacket(DWORD dwMoney)
+#endif
+
 {
 	TPacketCGGuild GuildPacket;
 	GuildPacket.byHeader = HEADER_CG_GUILD;
@@ -3313,7 +4334,11 @@ bool CPythonNetworkStream::SendGuildWithdrawMoneyPacket(DWORD dwMoney)
 	if (!Send(sizeof(dwMoney), &dwMoney))
 		return false;
 
+#ifdef FULL_YANG
+	Tracef(" SendGuildWithdrawMoneyPacket %lld\n", static_cast<long long>(dwMoney));
+#else
 	Tracef(" SendGuildWithdrawMoneyPacket %d\n", dwMoney);
+#endif
 	return SendSequence();
 }
 
@@ -3762,20 +4787,165 @@ bool CPythonNetworkStream::RecvGuild()
 		}
 		case GUILD_SUBHEADER_GC_MONEY_CHANGE:
 		{
+
+#ifdef FULL_YANG
+			GoldType dwMoney;
+#else
 			DWORD dwMoney;
+#endif
 			if (!Recv(sizeof(dwMoney), &dwMoney))
 				return false;
 
 			CPythonGuild::Instance().SetGuildMoney(dwMoney);
 
 			__RefreshGuildWindowInfoPage();
+#ifdef FULL_YANG
+			Tracef(" >> Guild Money Change : %lld\n", static_cast<long long>(dwMoney));
+#else
 			Tracef(" >> Guild Money Change : %d\n", dwMoney);
+#endif
 			break;
 		}
 	}
 
 	return true;
 }
+
+#ifdef ENABLE_GUILD_REQUEST
+bool CPythonNetworkStream::RecvGuildRequest()
+{
+	TPacketGCGuildRequest packet = {};
+	if (!Recv(sizeof(packet), &packet))
+		return false;
+
+	if (packet.size < sizeof(packet))
+		return false;
+
+	const DWORD payloadSize = packet.size - sizeof(packet);
+
+	switch (packet.sub_index)
+	{
+		case SUB_REQUEST_PAGEINDEX:
+		{
+			const DWORD fixedSize = sizeof(BYTE) + sizeof(DWORD) + sizeof(int) + sizeof(int);
+			if (payloadSize < fixedSize)
+				return false;
+
+			BYTE tabIndex = 0;
+			DWORD pageIndex = 0;
+			int pageCount = 0;
+			int dataSize = 0;
+
+			if (!Recv(sizeof(tabIndex), &tabIndex))
+				return false;
+			if (!Recv(sizeof(pageIndex), &pageIndex))
+				return false;
+			if (!Recv(sizeof(pageCount), &pageCount))
+				return false;
+			if (!Recv(sizeof(dataSize), &dataSize))
+				return false;
+
+			if (dataSize < 0 || dataSize > GUILD_REQUEST_MAX_PACKET_ITEMS)
+				return false;
+			if (payloadSize != fixedSize + (sizeof(TGuildRequest) * dataSize))
+				return false;
+
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "GuildRequestLoadPage", Py_BuildValue("(iii)", tabIndex, pageIndex, pageCount));
+
+			for (int i = 0; i < dataSize; ++i)
+			{
+				TGuildRequest item = {};
+				if (!Recv(sizeof(item), &item))
+					return false;
+
+				item.name[GUILD_NAME_MAX_LEN] = '\0';
+				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "GuildRequestSetItem",
+					Py_BuildValue("(iisiiiii)", item.index, item.g_id, item.name, item.level, item.ladder_point, item.member[0], item.member[1], item.isRequest ? 1 : 0));
+			}
+			break;
+		}
+
+		case SUB_REQUEST_NAME:
+		{
+			const DWORD fixedSize = sizeof(BYTE) + sizeof(int);
+			if (payloadSize < fixedSize)
+				return false;
+
+			BYTE tabIndex = 0;
+			int dataSize = 0;
+
+			if (!Recv(sizeof(tabIndex), &tabIndex))
+				return false;
+			if (!Recv(sizeof(dataSize), &dataSize))
+				return false;
+
+			if (dataSize < 0 || dataSize > GUILD_REQUEST_MAX_PACKET_ITEMS)
+				return false;
+			if (payloadSize != fixedSize + (sizeof(TGuildRequest) * dataSize))
+				return false;
+
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "GuildRequestLoadName", Py_BuildValue("(i)", tabIndex));
+
+			for (int i = 0; i < dataSize; ++i)
+			{
+				TGuildRequest item = {};
+				if (!Recv(sizeof(item), &item))
+					return false;
+
+				item.name[GUILD_NAME_MAX_LEN] = '\0';
+				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "GuildRequestSetItem",
+					Py_BuildValue("(iisiiiii)", item.index, item.g_id, item.name, item.level, item.ladder_point, item.member[0], item.member[1], item.isRequest ? 1 : 0));
+			}
+			break;
+		}
+
+		case SUB_REQUEST_REQUEST:
+		{
+			const DWORD fixedSize = sizeof(BYTE) + sizeof(DWORD) + sizeof(int) + sizeof(int);
+			if (payloadSize < fixedSize)
+				return false;
+
+			BYTE tabIndex = 0;
+			DWORD pageIndex = 0;
+			int pageCount = 0;
+			int dataSize = 0;
+
+			if (!Recv(sizeof(tabIndex), &tabIndex))
+				return false;
+			if (!Recv(sizeof(pageIndex), &pageIndex))
+				return false;
+			if (!Recv(sizeof(pageCount), &pageCount))
+				return false;
+			if (!Recv(sizeof(dataSize), &dataSize))
+				return false;
+
+			if (dataSize < 0 || dataSize > GUILD_REQUEST_MAX_PACKET_ITEMS)
+				return false;
+			if (payloadSize != fixedSize + (sizeof(TGuild_request) * dataSize))
+				return false;
+
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "GuildRequestLoadPage", Py_BuildValue("(iii)", tabIndex, pageIndex, pageCount));
+
+			for (int i = 0; i < dataSize; ++i)
+			{
+				TGuild_request item = {};
+				if (!Recv(sizeof(item), &item))
+					return false;
+
+				item.name[CHARACTER_NAME_MAX_LEN] = '\0';
+				PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "GuildRequestSetRequest",
+					Py_BuildValue("(iisiii)", item.index, item.pid, item.name, item.level, item.race, item.skillIndex));
+			}
+			break;
+		}
+
+		default:
+			return false;
+	}
+
+	return true;
+}
+#endif
 
 // Guild
 //////////////////////////////////////////////////////////////////////////
@@ -3969,6 +5139,236 @@ bool CPythonNetworkStream::RecvShopSignPacket()
 	return true;
 }
 /////////////////////////////////////////////////////////////////////////
+
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+bool CPythonNetworkStream::SendBuildOfflineShopPacket(const char * c_szName, const std::vector<TShopItemTable> & c_rSellingItemStock, BYTE bTime)
+{
+	// [DEV] OfflineShop: klient nie wysyla wiecej slotow niz obsluguje serwerowa siatka offline shop.
+	if (c_rSellingItemStock.size() > OFFLINE_SHOP_HOST_ITEM_MAX_NUM)
+		return false;
+
+	TPacketCGMyOfflineShop packet;
+	memset(&packet, 0, sizeof(packet));
+	packet.bHeader = HEADER_CG_MY_OFFLINE_SHOP;
+	strncpy(packet.szSign, c_szName, SHOP_SIGN_MAX_LEN);
+	packet.szSign[SHOP_SIGN_MAX_LEN] = '\0';
+	packet.bCount = static_cast<BYTE>(c_rSellingItemStock.size());
+	packet.bTime = bTime;
+	if (!Send(sizeof(packet), &packet))
+		return false;
+
+	for (std::vector<TShopItemTable>::const_iterator itor = c_rSellingItemStock.begin(); itor < c_rSellingItemStock.end(); ++itor)
+	{
+		const TShopItemTable & c_rItem = *itor;
+		if (!Send(sizeof(c_rItem), &c_rItem))
+			return false;
+	}
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::RecvOfflineShopSignPacket()
+{
+	TPacketGCShopSign p;
+	if (!Recv(sizeof(TPacketGCShopSign), &p))
+		return false;
+
+	CInstanceBase * pInstance = CPythonCharacterManager::instance().GetInstancePtr(p.dwVID);
+	if (pInstance && CNetworkActorManager::IsOfflineShopRace(pInstance->GetRace()))
+	{
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+		ClearPendingOfflineShopSign(p.dwVID);
+#endif
+		if (0 == strlen(p.szSign))
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_OfflineShop_Disappear", Py_BuildValue("(i)", p.dwVID));
+		else
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_OfflineShop_Appear", Py_BuildValue("(is)", p.dwVID, p.szSign));
+	}
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+	else
+	{
+		if (0 == strlen(p.szSign))
+			ClearPendingOfflineShopSign(p.dwVID);
+		else
+			m_kPendingOfflineShopSignMap[p.dwVID] = p.szSign;
+	}
+#endif
+	return true;
+}
+
+#ifdef ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING
+void CPythonNetworkStream::OnOfflineShopInstanceCreated(DWORD dwVID, DWORD dwRace)
+{
+	if (!CNetworkActorManager::IsOfflineShopRace(dwRace))
+		return;
+
+	std::map<DWORD, std::string>::iterator it = m_kPendingOfflineShopSignMap.find(dwVID);
+	if (m_kPendingOfflineShopSignMap.end() == it)
+		return;
+
+	if (!it->second.empty())
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_OfflineShop_Appear", Py_BuildValue("(is)", dwVID, it->second.c_str()));
+
+	m_kPendingOfflineShopSignMap.erase(it);
+}
+
+void CPythonNetworkStream::ClearPendingOfflineShopSign(DWORD dwVID)
+{
+	m_kPendingOfflineShopSignMap.erase(dwVID);
+}
+
+void CPythonNetworkStream::__ClearPendingOfflineShopSigns()
+{
+	m_kPendingOfflineShopSignMap.clear();
+}
+#endif
+/////////////////////////////////////////////////////////////////////////
+
+bool CPythonNetworkStream::RecvOfflineShopPacket()
+{
+	std::vector<char> vecBuffer;
+	vecBuffer.clear();
+
+	TPacketGCShop  packet_shop;
+	if (!Recv(sizeof(packet_shop), &packet_shop))
+		return false;
+
+	// [DEV] Shop: dynamiczny pakiet musi miec co najmniej naglowek, inaczej dalsze casty czytaja pusty bufor.
+	if (packet_shop.size < sizeof(packet_shop))
+		return false;
+
+	int iSize = packet_shop.size - sizeof(packet_shop);
+	if (iSize > 0)
+	{
+		vecBuffer.resize(iSize);
+		if (!Recv(iSize, &vecBuffer[0]))
+			return false;
+	}
+
+	switch (packet_shop.subheader)
+	{
+		case SHOP_SUBHEADER_GC_START:
+		{
+			CPythonShop::Instance().Clear();
+
+			// [DEV] OfflineShop: START musi zawierac pelny payload z owner_vid i tablica itemow.
+			if (vecBuffer.size() < sizeof(TPacketGCOfflineShopStart))
+			{
+				TraceError("CPythonNetworkStream::RecvOfflineShopPacket: invalid START size %u", static_cast<unsigned>(vecBuffer.size()));
+				return false;
+			}
+
+			TPacketGCOfflineShopStart * pShopStartPacket = (TPacketGCOfflineShopStart *)&vecBuffer[0];
+			DWORD dwVID = pShopStartPacket->owner_vid;
+#ifdef ENABLE_SHOP_OFFLINE_LOCK
+			CPythonShop::Instance().SetOfflineShopLockIndex(pShopStartPacket->lock_index);
+#endif
+			for (BYTE iItemIndex = 0; iItemIndex < OFFLINE_SHOP_HOST_ITEM_MAX_NUM; ++iItemIndex)
+			{
+				CPythonShop::Instance().SetOfflineShopItemData(iItemIndex, pShopStartPacket->items[iItemIndex]);
+			}
+
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "StartOfflineShop", Py_BuildValue("(i)", dwVID));
+		}
+		break;
+
+		case SHOP_SUBHEADER_GC_UPDATE_ITEM2:
+		{
+			CPythonShop::Instance().Clear();
+			// [DEV] OfflineShop: UPDATE_ITEM2 ma taki sam payload jak START, wiec walidujemy rozmiar przed castem.
+			if (vecBuffer.size() < sizeof(TPacketGCOfflineShopStart))
+			{
+				TraceError("CPythonNetworkStream::RecvOfflineShopPacket: invalid UPDATE_ITEM2 size %u", static_cast<unsigned>(vecBuffer.size()));
+				return false;
+			}
+			TPacketGCOfflineShopStart * pShopStartPacket = (TPacketGCOfflineShopStart *)&vecBuffer[0];
+#ifdef ENABLE_SHOP_OFFLINE_LOCK
+			CPythonShop::Instance().SetOfflineShopLockIndex(pShopStartPacket->lock_index);
+#endif
+			for (BYTE iItemIndex = 0; iItemIndex < OFFLINE_SHOP_HOST_ITEM_MAX_NUM; ++iItemIndex)
+			{
+				CPythonShop::Instance().SetOfflineShopItemData(iItemIndex, pShopStartPacket->items[iItemIndex]);
+			}
+		}
+		break;
+
+		case SHOP_SUBHEADER_GC_END:
+			CPythonShop::instance().Clear();
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "EndOfflineShop", Py_BuildValue("()"));
+			break;
+
+		case SHOP_SUBHEADER_GC_UPDATE_ITEM:
+		{
+			// [DEV] OfflineShop: pojedyncza aktualizacja slotu musi miec pelny TPacketGCShopUpdateItem.
+			if (vecBuffer.size() < sizeof(TPacketGCShopUpdateItem))
+			{
+				TraceError("CPythonNetworkStream::RecvOfflineShopPacket: invalid UPDATE_ITEM size %u", static_cast<unsigned>(vecBuffer.size()));
+				return false;
+			}
+			TPacketGCShopUpdateItem * pShopUpdateItemPacket = (TPacketGCShopUpdateItem *)&vecBuffer[0];
+			CPythonShop::Instance().SetOfflineShopItemData(pShopUpdateItemPacket->pos, pShopUpdateItemPacket->item);
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "RefreshOfflineShop", Py_BuildValue("()"));
+		}
+		break;
+
+		case SHOP_SUBHEADER_GC_NOT_ENOUGH_MONEY:
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "OnShopError", Py_BuildValue("(s)", "NOT_ENOUGH_MONEY"));
+			break;
+
+		case SHOP_SUBHEADER_GC_NOT_ENOUGH_MONEY_EX:
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "OnShopError", Py_BuildValue("(s)", "NOT_ENOUGH_MONEY_EX"));
+			break;
+
+		case SHOP_SUBHEADER_GC_SOLDOUT:
+		case SHOP_SUBHEADER_GC_SOLD_OUT:
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "OnShopError", Py_BuildValue("(s)", "SOLDOUT"));
+			break;
+
+		case SHOP_SUBHEADER_GC_INVENTORY_FULL:
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "OnShopError", Py_BuildValue("(s)", "INVENTORY_FULL"));
+			break;
+
+		case SHOP_SUBHEADER_GC_INVALID_POS:
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "OnShopError", Py_BuildValue("(s)", "INVALID_POS"));
+			break;
+
+		case SHOP_SUBHEADER_GC_REFRESH_MONEY:
+		{
+			// [DEV] OfflineShop: saldo sklepu czytamy dopiero po potwierdzeniu rozmiaru payloadu.
+			if (vecBuffer.size() < sizeof(TPacketGCOfflineShopMoney))
+			{
+				TraceError("CPythonNetworkStream::RecvOfflineShopPacket: invalid REFRESH_MONEY size %u", static_cast<unsigned>(vecBuffer.size()));
+				return false;
+			}
+			TPacketGCOfflineShopMoney * pOfflineShopMoney = (TPacketGCOfflineShopMoney *)&vecBuffer[0];
+			CPythonPlayer::Instance().SetCurrentOfflineShopMoney(pOfflineShopMoney->dwMoney);
+			break;
+		}
+
+#ifdef ENABLE_SHOP_OFFLINE_HISTORY
+		case SHOP_SUBHEADER_GC_REFRESH_HISTORY:
+		{
+			if (vecBuffer.size() < sizeof(TPacketGCOfflineShopHistory))
+			{
+				TraceError("CPythonNetworkStream::RecvOfflineShopPacket: invalid REFRESH_HISTORY size %u", static_cast<unsigned>(vecBuffer.size()));
+				return false;
+			}
+
+			TPacketGCOfflineShopHistory * pOfflineShopHistory = (TPacketGCOfflineShopHistory *)&vecBuffer[0];
+			CPythonShop::Instance().SetOfflineShopHistory(pOfflineShopHistory->bType, pOfflineShopHistory->bCount, pOfflineShopHistory->items);
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "RefreshOfflineShopHistory", Py_BuildValue("()"));
+			break;
+		}
+#endif
+
+		default:
+			TraceError("CPythonNetworkStream::RecvOfflineShopPacket: Unknown subheader %d\n", packet_shop.subheader);
+			break;
+	}
+
+	return true;
+}
+#endif
 
 bool CPythonNetworkStream::RecvTimePacket()
 {
@@ -4220,10 +5620,27 @@ bool CPythonNetworkStream::RecvChannelPacket()
 	if (!Recv(sizeof(kChannelPacket), &kChannelPacket))
 		return false;
 
+#ifdef WJ_SHOW_ALL_CHANNEL
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_OnChannelPacket", Py_BuildValue("(i)", kChannelPacket.channel));
+#endif
+
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_NEW_CurrentChannel", Py_BuildValue("(i)", kChannelPacket.channel));
 
 	return true;
 }
+
+#ifdef ENABLE_ANTY_EXP
+bool CPythonNetworkStream::RecvAntyExpPacket()
+{
+	TPacketGCAntyExp kPacket;
+	if (!Recv(sizeof(kPacket), &kPacket))
+		return false;
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_AntyExpStatus", Py_BuildValue("(i)", kPacket.bActive ? 1 : 0));
+
+	return true;
+}
+#endif
 
 #ifdef ENABLE_GUILD_TOKEN_AUTH
 bool CPythonNetworkStream::RecvGuildTokenPacket()
@@ -4339,6 +5756,13 @@ bool CPythonNetworkStream::RecvTargetCreatePacketNew()
 	{
 		rkpyMiniMap.CreateTarget(kTargetCreate.lID, kTargetCreate.szTargetName);
 	}
+#ifdef ENABLE_SEARCH_SHOP
+	else if (CREATE_TARGET_TYPE_SHOP_SEARCH == kTargetCreate.byType)
+	{
+		rkpyMiniMap.CreateTarget(kTargetCreate.lID, kTargetCreate.szTargetName, kTargetCreate.dwVID);
+		rkpyBG.CreateTargetEffectShopSearch(kTargetCreate.lID, kTargetCreate.dwVID);
+	}
+#endif
 	else
 	{
 		rkpyMiniMap.CreateTarget(kTargetCreate.lID, kTargetCreate.szTargetName, kTargetCreate.dwVID);
@@ -4439,6 +5863,22 @@ bool CPythonNetworkStream::RecvDigMotionPacket()
 
 	if (pkInstTarget)
 		pkInstMain->NEW_LookAtDestInstance(*pkInstTarget);
+
+#ifdef ENABLE_CZAS_RUDY
+	if (pkInstTarget && pkInstTarget->IsResource())
+	{
+		DWORD dwRemainSec = 0;
+		if (kDigMotion.dwOreRemainSec > 0)
+			dwRemainSec = kDigMotion.dwOreRemainSec;
+		else
+			dwRemainSec = static_cast<DWORD>(kDigMotion.count) * 2;
+
+		if (dwRemainSec > 0)
+			pkInstTarget->SetOreMiningRemainSeconds(dwRemainSec);
+		else
+			pkInstTarget->ClearOreMiningRemainSeconds();
+	}
+#endif
 
 	for (int i = 0; i < kDigMotion.count; ++i)
 		pkInstMain->PushOnceMotion(CRaceMotionData::NAME_DIG);
@@ -4615,6 +6055,209 @@ bool CPythonNetworkStream::SendAcceRefinePacket()
 }
 #endif
 
+#ifdef ENABLE_SAVED_LOCATIONS
+bool CPythonNetworkStream::SendLocationSave(BYTE index, const char* name)
+{
+	TPacketCGSaveLocation packet{};
+	packet.byHeader = HEADER_CG_SAVE_LOCATION;
+	packet.byIdx = index;
+	strncpy(packet.szName, name, sizeof(packet.szName) - 1);
+
+	if (!Send(sizeof(packet), &packet))
+		return false;
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendLocationRename(BYTE index, const char* name)
+{
+	TPacketCGRenameLocation packet{};
+	packet.byHeader = HEADER_CG_RENAME_LOCATION;
+	packet.byIdx = index;
+	strncpy(packet.szName, name, sizeof(packet.szName) - 1);
+
+	if (!Send(sizeof(packet), &packet))
+		return false;
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::RecvLocationAppend()
+{
+	TPacketGCLocationAppend packet{};
+
+	if (!Recv(sizeof(TPacketGCLocationAppend), &packet))
+		return false;
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_Location_Append", Py_BuildValue("(iiiiis)",
+		packet.byIdx,
+		packet.dwGlobalX,
+		packet.dwGlobalY,
+		packet.dwLocalX,
+		packet.dwLocalY,
+		packet.szName
+	));
+
+	return true;
+}
+#endif
+
+#ifdef ENABLE_LRN_LOCATION_SYSTEM
+bool CPythonNetworkStream::SendPlayerLocationManager(BYTE action, BYTE position, const char* name)
+{
+	TPacketCGSendLocationManager packet{};
+	packet.header = HEADER_CG_SEND_LOCATION_MANAGER;
+	packet.action = action;
+	packet.position = position;
+	strncpy(packet.name, name ? name : "", sizeof(packet.name) - 1);
+
+	if (!Send(sizeof(packet), &packet))
+		return false;
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::RecvPlayerLocationData()
+{
+	TPacketGCSendLocationData packet{};
+
+	if (!Recv(sizeof(packet), &packet))
+		return false;
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_ReceiveLocationClear", Py_BuildValue("()"));
+
+	for (BYTE i = 0; i < MAX_LOCATION_POSITION; ++i)
+	{
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_ReceiveLocationPos", Py_BuildValue("(iiii)",
+			i,
+			packet.map_index[i],
+			packet.posx[i],
+			packet.posy[i]));
+	}
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_ReceiveLocationName", Py_BuildValue("(s)", packet.name));
+	return true;
+}
+#endif
+
+#ifdef __BL_TELEPORT__
+const CPythonNetworkStream::TTeleportVec& CPythonNetworkStream::GetTeleportVec() const
+{
+	return m_TeleportVec;
+}
+
+bool CPythonNetworkStream::SendTeleportPacket(BYTE index)
+{
+	TPacketCGTeleport packet{};
+	packet.header = HEADER_CG_TELEPORT;
+	packet.index = index;
+
+	if (!Send(sizeof(packet), &packet))
+		return false;
+
+	return SendSequence();
+}
+#endif
+
+#ifdef ENABLE_TRASH_SYSTEM
+bool CPythonNetworkStream::RecvTrashPacket()
+{
+	TTrashPacketGC packet_data;
+	if (!Recv(sizeof(packet_data), &packet_data))
+		return false;
+
+	if (packet_data.size < sizeof(packet_data))
+	{
+		TraceError("RecvTrashPacket: invalid packet size %u", packet_data.size);
+		return false;
+	}
+
+	uint16_t packet_left_size = packet_data.size - sizeof(packet_data);
+	if (packet_left_size > TRASH_SLOT_MAX_NUM)
+	{
+		TraceError("RecvTrashPacket: invalid payload size %u", packet_left_size);
+		return false;
+	}
+
+	while(packet_left_size > 0)
+	{
+		uint8_t trash_slot;
+		if (!Recv(sizeof(trash_slot), &trash_slot))
+			return false;
+
+		CTrash::RemoveItem(trash_slot);
+		packet_left_size -= sizeof(uint8_t);
+	}
+
+	return true;
+}
+#endif
+
+
+
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+bool CPythonNetworkStream::RecvWeeklyPage()
+{
+	TPacketGCSelectWeeklyPage p;
+	if (!Recv(sizeof(TPacketGCSelectWeeklyPage), &p))
+		return false;
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "SendWeeklyPage", Py_BuildValue("(ibi)", p.page, p.can_select, p.season));
+	return true;
+}
+
+bool CPythonNetworkStream::RecvWeeklyRank()
+{
+	TPacketGCSendWeeklyRank p;
+	if (!Recv(sizeof(TPacketGCSendWeeklyRank), &p))
+		return false;
+
+	for (int i = 0; i < 10; ++i)
+	{
+		const TPacketGCTableWeeklyRank& rPlayerWeekly = p.rankingData[i];
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "SendWeeklyInfo",
+			Py_BuildValue("(isiii)", rPlayerWeekly.rank, rPlayerWeekly.name, rPlayerWeekly.points, rPlayerWeekly.empire, rPlayerWeekly.job));
+	}
+	return true;
+}
+#endif
+
+#ifdef ENABLE_SOUL_STONE_EXCHANGE
+bool CPythonNetworkStream::RecvSoulStoneExchangePacket()
+{
+	TPacketGCSoulStoneExchange packet;
+	if (!Recv(sizeof(packet), &packet))
+	{
+		TraceError("RecvSoulStoneExchangePacket: cannot read packet");
+		return false;
+	}
+
+	PyCallClassMemberFunc(
+		m_apoPhaseWnd[PHASE_WINDOW_GAME],
+		"BINARY_SoulStoneExchangeResult",
+		Py_BuildValue("(ii)", packet.subheader, packet.value)
+	);
+	return true;
+}
+
+void CPythonNetworkStream::SendSoulStoneExchangePacket(BYTE count, const WORD* positions)
+{
+	if (count < 1 || count > 18 || !positions)
+		return;
+
+	TPacketCGSoulStoneExchange packet;
+	memset(&packet, 0, sizeof(packet));
+	packet.header = HEADER_CG_SOUL_STONE_EXCHANGE;
+	packet.count = count;
+
+	for (int i = 0; i < count; ++i)
+		packet.positions[i] = positions[i];
+
+	if (!Send(sizeof(packet), &packet))
+		TraceError("SendSoulStoneExchangePacket: send failed");
+}
+#endif
+
 #ifdef ENABLE_DISCORD_RPC
 #include "Discord.h"
 #include <discord_rpc.h>
@@ -4675,3 +6318,563 @@ void CPythonNetworkStream::Discord_Close()
 }
 #endif
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+
+#ifdef ENABLE_ITEMSHOP
+bool CPythonNetworkStream::RecvItemShopPacket()
+{
+	TPacketGCItemShop pack;
+	if (!Recv(sizeof(pack), &pack))
+		return false;
+
+	if (pack.size < sizeof(TPacketGCItemShop))
+		return false;
+
+	const size_t packetSize = pack.size - sizeof(TPacketGCItemShop);
+
+	switch (pack.subheader)
+	{
+		case ITEMSHOP_SUBHEADER_GC_ITEM:
+		{
+			if (packetSize % sizeof(TItemShopItem) != 0)
+				return false;
+
+			const size_t itemCount = packetSize / sizeof(TItemShopItem);
+			for (size_t i = 0; i < itemCount; ++i)
+			{
+				TItemShopItem item;
+				if (!Recv(sizeof(item), &item))
+					return false;
+
+				// 1.1: Binarne dane zachowuja sockety i bonusy dla tooltipa.
+				CPythonItemShop::Instance().AddItem(item);
+			}
+			break;
+		}
+
+		case ITEMSHOP_SUBHEADER_GC_COINS:
+		{
+			if (packetSize != sizeof(DWORD))
+				return false;
+
+			DWORD dwCoins;
+			if (!Recv(sizeof(dwCoins), &dwCoins))
+				return false;
+
+			CPythonItemShop::Instance().SetCoins(dwCoins);
+			break;
+		}
+
+		case ITEMSHOP_SUBHEADER_GC_CLEAR:
+			if (packetSize != 0)
+				return false;
+			CPythonItemShop::Instance().ClearItems();
+			break;
+
+		case ITEMSHOP_SUBHEADER_GC_OPEN:
+			if (packetSize != 0)
+				return false;
+			CPythonItemShop::Instance().Open();
+			break;
+
+		case ITEMSHOP_SUBHEADER_GC_DATA_VERSION:
+		{
+			if (packetSize != sizeof(DWORD))
+				return false;
+
+			DWORD dwDataVersion;
+			if (!Recv(sizeof(dwDataVersion), &dwDataVersion) || !dwDataVersion)
+				return false;
+
+			// 2.2.5: Wersja przychodzi na koncu snapshotu, aby kolejny open mogl pominac niezmienione dane.
+			CPythonItemShop::Instance().SetItemDataVersion(dwDataVersion);
+			break;
+		}
+
+		case ITEMSHOP_SUBHEADER_GC_CATEGORY:
+		{
+			if (packetSize != sizeof(TPacketGCItemShopCategory))
+				return false;
+
+			TPacketGCItemShopCategory category = {};
+			if (!Recv(sizeof(category), &category) || !category.bCategory || !category.szName[0] ||
+				category.szName[ITEMSHOP_CATEGORY_NAME_MAX_LEN] != '\0')
+				return false;
+
+			// 2.2.5: Kategoria poprzedza oferty, wiec Python moze przypisac je do dynamicznej listy.
+			CPythonItemShop::Instance().AddCategory(category.bCategory, category.szName);
+			break;
+		}
+
+		case ITEMSHOP_SUBHEADER_GC_EDITOR:
+		{
+			if (packetSize != sizeof(BYTE))
+				return false;
+
+			BYTE bEditor;
+			if (!Recv(sizeof(bEditor), &bEditor))
+				return false;
+
+			CPythonItemShop::Instance().SetEditorFlag(bEditor != 0);
+			break;
+		}
+
+		case ITEMSHOP_SUBHEADER_GC_UPDATE:
+		{
+			if (packetSize != sizeof(TItemShopItem))
+				return false;
+
+			TItemShopItem item;
+			if (!Recv(sizeof(item), &item))
+				return false;
+
+			CPythonItemShop::Instance().AddItem(item);
+			break;
+		}
+
+		case ITEMSHOP_SUBHEADER_GC_DELETE:
+		{
+			if (packetSize != sizeof(TPacketGCItemShopDelete))
+				return false;
+
+			TPacketGCItemShopDelete item;
+			if (!Recv(sizeof(item), &item))
+				return false;
+
+			CPythonItemShop::Instance().DeleteItem(item.id, item.category);
+			break;
+		}
+
+		case ITEMSHOP_SUBHEADER_GC_ERROR:
+		{
+			if (packetSize != sizeof(BYTE))
+				return false;
+
+			BYTE bError;
+			if (!Recv(sizeof(bError), &bError))
+				return false;
+
+			// 1.2.1: Kod bledu trafia bezposrednio do aktywnej fazy gry.
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_ItemShopError", Py_BuildValue("(i)", bError));
+			break;
+		}
+
+		default:
+			return false;
+	}
+
+	return true;
+}
+
+bool CPythonNetworkStream::SendItemShopOpenPacket()
+{
+	if (!__CanActMainInstance())
+		return true;
+
+	TPacketCGItemShop pack;
+	pack.header = HEADER_CG_ITEMSHOP;
+	pack.size = sizeof(TPacketCGItemShop) + sizeof(TPacketCGItemShopOpen);
+	pack.subheader = ITEMSHOP_SUBHEADER_CG_OPEN;
+
+	TPacketCGItemShopOpen open = {};
+	// 2.2.5: C++ przechowuje wersje tylko na czas zycia klienta, bez niebezpiecznego pliku pickle.
+	open.dwDataVersion = CPythonItemShop::Instance().GetItemDataVersion();
+
+	if (!Send(sizeof(pack), &pack))
+		return false;
+
+	if (!Send(sizeof(open), &open))
+		return false;
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendItemShopBuyPacket(DWORD dwItemID, DWORD dwCategory, BYTE bCount)
+{
+	if (!__CanActMainInstance())
+		return true;
+
+	TPacketCGItemShop pack;
+	pack.header = HEADER_CG_ITEMSHOP;
+	pack.size = sizeof(TPacketCGItemShop) + sizeof(TPacketCGItemShopBuy);
+	pack.subheader = ITEMSHOP_SUBHEADER_CG_BUY;
+
+	TPacketCGItemShopBuy buy;
+	buy.id = dwItemID;
+	buy.category = dwCategory;
+	buy.count = bCount;
+
+	if (!Send(sizeof(pack), &pack) || !Send(sizeof(buy), &buy))
+		return false;
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendItemShopManagePacket(BYTE bAction, const TItemShopItem& rItem)
+{
+	if (!__CanActMainInstance())
+		return true;
+
+	TPacketCGItemShop pack;
+	pack.header = HEADER_CG_ITEMSHOP;
+	pack.size = sizeof(TPacketCGItemShop) + sizeof(TPacketCGItemShopManage);
+	pack.subheader = ITEMSHOP_SUBHEADER_CG_MANAGE;
+
+	TPacketCGItemShopManage manage;
+	manage.action = bAction;
+	manage.item = rItem;
+
+	if (!Send(sizeof(pack), &pack) || !Send(sizeof(manage), &manage))
+		return false;
+
+	return SendSequence();
+}
+#endif
+
+#ifdef ENABLE_SWITCHBOT
+bool CPythonNetworkStream::RecvSwitchbotPacket()
+{
+	TPacketGCSwitchbot pack;
+	if (!Recv(sizeof(pack), &pack))
+	{
+		return false;
+	}
+
+	if (pack.size < sizeof(TPacketGCSwitchbot))
+	{
+		return false;
+	}
+
+	size_t packet_size = int(pack.size) - sizeof(TPacketGCSwitchbot);
+	if (pack.subheader == SUBHEADER_GC_SWITCHBOT_UPDATE)
+	{
+		if (packet_size != sizeof(CPythonSwitchbot::TSwitchbotTable))
+		{
+			return false;
+		}
+
+		CPythonSwitchbot::TSwitchbotTable table;
+		if (!Recv(sizeof(table), &table))
+		{
+			return false;
+		}
+
+		CPythonSwitchbot::Instance().Update(table);
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "RefreshSwitchbotWindow", Py_BuildValue("()"));
+	}
+	else if (pack.subheader == SUBHEADER_GC_SWITCHBOT_UPDATE_ITEM)
+	{
+		if (packet_size != sizeof(TSwitchbotUpdateItem))
+		{
+			return false;
+		}
+
+		TSwitchbotUpdateItem update;
+		if (!Recv(sizeof(update), &update))
+		{
+			return false;
+		}
+
+		TItemPos pos(SWITCHBOT, update.slot);
+
+		IAbstractPlayer& rkPlayer = IAbstractPlayer::GetSingleton();
+		rkPlayer.SetItemCount(pos, update.count);
+
+		for (int i = 0; i < ITEM_SOCKET_SLOT_MAX_NUM; ++i)
+		{
+			rkPlayer.SetItemMetinSocket(pos, i, update.alSockets[i]);
+
+		}
+
+		for (int j = 0; j < ITEM_ATTRIBUTE_SLOT_MAX_NUM; ++j)
+		{
+			rkPlayer.SetItemAttribute(pos, j, update.aAttr[j].bType, update.aAttr[j].sValue);
+		}
+
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "RefreshSwitchbotItem", Py_BuildValue("(i)", update.slot));
+		return true;
+	}
+#ifdef ENABLE_SWITCHBOT_OPTIMIZE
+	else if (pack.subheader == SUBHEADER_GC_SWITCHBOT_UPDATE_ITEM_ATTR)
+	{
+		if (packet_size != sizeof(TSwitchbotUpdateItemAttr))
+		{
+			return false;
+		}
+
+		TSwitchbotUpdateItemAttr update;
+		if (!Recv(sizeof(update), &update))
+		{
+			return false;
+		}
+
+		TItemPos pos(SWITCHBOT, update.slot);
+
+		IAbstractPlayer& rkPlayer = IAbstractPlayer::GetSingleton();
+		for (int j = 0; j < ITEM_ATTRIBUTE_SLOT_MAX_NUM; ++j)
+		{
+			rkPlayer.SetItemAttribute(pos, j, update.aAttr[j].bType, update.aAttr[j].sValue);
+		}
+
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "RefreshSwitchbotItem", Py_BuildValue("(i)", update.slot));
+		return true;
+	}
+#endif
+	else if (pack.subheader == SUBHEADER_GC_SWITCHBOT_SEND_ATTRIBUTE_INFORMATION)
+	{
+		CPythonSwitchbot::Instance().ClearAttributeMap();
+
+		size_t table_size = sizeof(CPythonSwitchbot::TSwitchbottAttributeTable);
+		while (packet_size >= table_size)
+		{
+			const int test = sizeof(CPythonSwitchbot::TSwitchbottAttributeTable);
+
+			CPythonSwitchbot::TSwitchbottAttributeTable table;
+			if (!Recv(table_size, &table))
+			{
+				return false;
+			}
+
+			CPythonSwitchbot::Instance().AddAttributeToMap(table);
+			packet_size -= table_size;
+		}
+	}
+
+	return true;
+}
+bool CPythonNetworkStream::SendSwitchbotStartPacket(BYTE slot, std::vector<CPythonSwitchbot::TSwitchbotAttributeAlternativeTable> alternatives)
+{
+	if (alternatives.size() != static_cast<size_t>(SWITCHBOT_ALTERNATIVE_COUNT))
+	{
+		return false;
+	}
+
+	TPacketCGSwitchbot pack;
+	pack.header = HEADER_CG_SWITCHBOT;
+	pack.subheader = SUBHEADER_CG_SWITCHBOT_START;
+	pack.size = static_cast<WORD>(sizeof(TPacketCGSwitchbot) + sizeof(CPythonSwitchbot::TSwitchbotAttributeAlternativeTable) * SWITCHBOT_ALTERNATIVE_COUNT);
+	pack.slot = slot;
+
+	if (!Send(sizeof(pack), &pack))
+	{
+		return false;
+	}
+
+	for (const auto& it : alternatives)
+	{
+		if (!Send(sizeof(it), &it))
+		{
+			return false;
+		}
+	}
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::SendSwitchbotStopPacket(BYTE slot)
+{
+	TPacketCGSwitchbot pack;
+	pack.header = HEADER_CG_SWITCHBOT;
+	pack.subheader = SUBHEADER_CG_SWITCHBOT_STOP;
+	pack.size = static_cast<WORD>(sizeof(TPacketCGSwitchbot));
+	pack.slot = slot;
+
+	if (!Send(sizeof(pack), &pack))
+	{
+		return false;
+	}
+
+	return SendSequence();
+}
+#endif
+
+
+
+#if defined(KD_MANAGE_INV)
+bool CPythonNetworkStream::SendInventoryManagement(BYTE bSubHeader)
+{
+	if (!__CanActMainInstance())
+		return true;
+
+	TPacketCGInventoryManagement packet{};
+	packet.header = HEADER_CG_INVENTORY_MANAGEMENT;
+	packet.subheader = bSubHeader;
+
+	if (!Send(sizeof(packet), &packet))
+		return false;
+
+	return SendSequence();
+}
+#endif
+
+#ifdef LOTERIA_MOJA
+bool CPythonNetworkStream::SendFortuneRewardPacket(DWORD dwSessionId)
+{
+	if (!__CanActMainInstance())
+		return false;
+
+	TPacketCGFortuneReward packet{};
+	packet.header = HEADER_CG_FORTUNE_REWARD;
+	packet.dwSessionId = dwSessionId;
+
+	if (!Send(sizeof(packet), &packet))
+		return false;
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::RecvFortuneInfoPacket()
+{
+	TPacketFortuneItemsInfo pFortuneInfoPacket{};
+
+	if (!Recv(sizeof(TPacketFortuneItemsInfo), &pFortuneInfoPacket))
+	{
+		Tracen("Recv Fortune Info Packet Error");
+		return false;
+	}
+
+	PyObject* poItems = PyTuple_New(FORTUNE_REWARD_COUNT);
+	if (!poItems)
+		return false;
+
+	for (int i = 0; i < FORTUNE_REWARD_COUNT; ++i)
+	{
+		PyObject* poItemVnum = Py_BuildValue("i", pFortuneInfoPacket.dwItemVnums[i]);
+		if (!poItemVnum)
+		{
+			Py_DECREF(poItems);
+			return false;
+		}
+		PyTuple_SetItem(poItems, i, poItemVnum);
+	}
+
+	PyObject* poArgs = Py_BuildValue("(ikO)", pFortuneInfoPacket.RewardIndex, static_cast<unsigned long>(pFortuneInfoPacket.dwSessionId), poItems);
+	Py_DECREF(poItems);
+	if (!poArgs)
+		return false;
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_PrepareFortune", poArgs);
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_RunFortune", Py_BuildValue("()"));
+
+	return true;
+}
+
+bool CPythonNetworkStream::RecvFortuneRewardPacket()
+{
+	TPacketGCFortuneReward packet{};
+
+	if (!Recv(sizeof(TPacketGCFortuneReward), &packet))
+	{
+		Tracen("Recv Fortune Reward Packet Error");
+		return false;
+	}
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_FortuneRewardResult", Py_BuildValue("(i)", packet.bResult));
+	return true;
+}
+#endif
+
+#ifdef DROP_WIKI
+bool CPythonNetworkStream::SendRequestInformationDropItem()
+{
+	TPacketCGDropItem packet;
+	packet.bHeader = HEADER_CG_DROP_ITEM;
+
+	if (!Send(sizeof(packet), &packet))
+	{
+		Tracen("Send Drop Wiki Packet Error");
+		return false;
+	}
+
+	return SendSequence();
+}
+
+bool CPythonNetworkStream::RecvDropTargetInfo()
+{
+	TPacketGCTargetDrop rInfo;
+	if (!Recv(sizeof(rInfo), &rInfo))
+		return false;
+
+	if (rInfo.size > ITEM_DROP_SIZE)
+	{
+		TraceError("RecvDropTargetInfo: invalid item count %u", rInfo.size);
+		return false;
+	}
+
+	if (rInfo.size == 0) {
+		PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_RecvMobDropEmpty", Py_BuildValue("(i)", rInfo.raceVnum));
+		return true;
+	}
+
+	for (int i = 0; i < rInfo.size; i++)
+	{
+		if (rInfo.items[i])
+			PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_RecvAddMobDrop", Py_BuildValue("(ii)", rInfo.raceVnum, rInfo.items[i]));
+	}
+
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_GAME], "BINARY_RecvUpdateMobDrop", Py_BuildValue("()"));
+	return true;
+}
+#endif
+
+
+#ifdef ENABLE_SKILLBOOK_COMB_SYSTEM
+bool CPythonNetworkStream::SendSkillBookCombinationPacket(TItemPos* pPos, BYTE bAction)
+{
+	TPacketCGSkillBookCombination SkillBookCombCGPacket;
+	SkillBookCombCGPacket.bHeader = HEADER_CG_SKILLBOOK_COMB;
+	SkillBookCombCGPacket.bAction = bAction;
+	memcpy(SkillBookCombCGPacket.CombItemGrid, pPos, sizeof(TItemPos) * SKILLBOOK_COMB_SLOT_MAX);
+
+	if (!Send(sizeof(SkillBookCombCGPacket), &SkillBookCombCGPacket))
+		return false;
+
+	return SendSequence();
+}
+#endif
+
+#ifdef ENABLE_STATYSTYKI
+void CPythonNetworkStream::__SendSpecialFlagsToGameWindow()
+{
+	if (!m_apoPhaseWnd[PHASE_WINDOW_GAME])
+		return;
+
+	for (std::map<std::string, long long>::const_iterator it = m_mapSpecialFlag.begin(); it != m_mapSpecialFlag.end(); ++it)
+	{
+		char szValue[32];
+		sprintf_s(szValue, sizeof(szValue), "%I64d", it->second);
+
+		PyCallClassMemberFunc(
+			m_apoPhaseWnd[PHASE_WINDOW_GAME],
+			"UpdateSpecialFlag",
+			Py_BuildValue("(ss)", it->first.c_str(), szValue)
+		);
+	}
+}
+
+bool CPythonNetworkStream::RecvSpecialFlagPacket()
+{
+	TPacketGCSpecialFlag kPacket;
+	if (!Recv(sizeof(kPacket), &kPacket))
+		return false;
+
+	kPacket.cFlag[sizeof(kPacket.cFlag) - 1] = '\0';
+	if (!kPacket.cFlag[0])
+		return true;
+
+	m_mapSpecialFlag[kPacket.cFlag] = kPacket.llValue;
+
+	if (!m_apoPhaseWnd[PHASE_WINDOW_GAME])
+		return true;
+
+	// Konwersja long long -> string (Python 2.x nie ma long long natywnie)
+	char szValue[32];
+	sprintf_s(szValue, sizeof(szValue), "%I64d", kPacket.llValue);
+
+	PyCallClassMemberFunc(
+		m_apoPhaseWnd[PHASE_WINDOW_GAME],
+		"UpdateSpecialFlag",
+		Py_BuildValue("(ss)", kPacket.cFlag, szValue)
+	);
+	return true;
+}
+#endif 

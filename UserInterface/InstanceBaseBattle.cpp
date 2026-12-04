@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "InstanceBase.h"
 #include "PythonBackground.h"
+#include "PythonSystem.h"
 #include "PythonCharacterManager.h"
 #include "../PRTerrainLib/Terrain.h"
 
@@ -489,6 +490,11 @@ BOOL CInstanceBase::CheckAdvancing()
 		return FALSE;
 	}
 
+// Przechodzenie przez ściany bedąc GM.
+		if (IsPC() && IsGameMaster() && IsWalking())
+			return false;
+// Przechodzenie przez ściany bedąc GM.
+
 	BOOL bUsingSkill = m_GraphicThingInstance.IsUsingSkill();
 
 	m_dwAdvActorVID = 0;
@@ -506,6 +512,18 @@ BOOL CInstanceBase::CheckAdvancing()
 
 		if( bUsingSkill && !rkActorEach.IsDoor() )
 			continue;
+
+
+#ifdef natek_fix46
+		if (!rkActorEach.IsDoor())
+		{
+			if (pkInstEach->IsAffect(AFFECT_INVISIBILITY) || pkInstEach->IsAffect(AFFECT_EUNHYEONG))
+				continue;
+
+			if (IsAffect(AFFECT_INVISIBILITY) || IsAffect(AFFECT_EUNHYEONG))
+				continue;
+		}
+#endif
 
 		if (rkActorSelf.TestActorCollision(rkActorEach))
 		{
@@ -683,6 +701,11 @@ void CInstanceBase::Die()
 
 	OnUnselected();
 	OnUntargeted();
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+	// Mobs/NPCs only: the body fades out "by patches" (noise + alpha-test) on death.
+	if (!IsPC() && CPythonSystem::Instance().GetMobDeathDissolve())
+		m_GraphicThingInstance.StartDissolve(2.0f); // ~4s, slow mode
+#endif
 
 	m_GraphicThingInstance.Die();
 }

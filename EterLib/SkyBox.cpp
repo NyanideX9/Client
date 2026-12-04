@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "SkyBox.h"
 #include "Camera.h"
 #include "StateManager.h"
@@ -108,7 +111,11 @@ CSkyObject::CSkyObject() :
 	D3DXMatrixIdentity(&m_matTranslation);
 	D3DXMatrixIdentity(&m_matTextureCloud);
 
+#ifdef ENABLE_STEPTIMER_FPS
+	m_dwlastTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 	m_dwlastTime = CTimer::Instance().GetCurrentMillisecond();
+#endif
 
 	m_fCloudPositionU = 0.0f;
 	m_fCloudPositionV = 0.0f;
@@ -481,10 +488,18 @@ void CSkyBox::Refresh()
 	else if( m_ucRenderMode == CSkyObject::SKY_RENDER_MODE_TEXTURE )
 	{
 		// Face 0: FRONT
+
+#ifdef natek_fix27
+		v3QuadPoints[0] = D3DXVECTOR3(1.0f, 1.0f, -1.0f);
+		v3QuadPoints[1] = D3DXVECTOR3(1.0f, -1.0f, -1.0f);
+		v3QuadPoints[2] = D3DXVECTOR3(-1.0f, 1.0f, -1.0f);
+		v3QuadPoints[3] = D3DXVECTOR3(-1.0f, -1.0f, -1.0f);
+#else
 		v3QuadPoints[0] = D3DXVECTOR3(1.0f, -1.0f, -1.0f);
 		v3QuadPoints[1] = D3DXVECTOR3(1.0f, -1.0f, 1.0f);
 		v3QuadPoints[2] = D3DXVECTOR3(-1.0f, -1.0f, -1.0f);
 		v3QuadPoints[3] = D3DXVECTOR3(-1.0f, -1.0f, 1.0f);
+#endif
 
 		//UpdateSkyFaceQuadTransform(v3QuadPoints);
 
@@ -818,7 +833,11 @@ void CSkyBox::Render()
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
 
- 	STATEMANAGER.SetVertexShader(D3DFVF_XYZ|D3DFVF_DIFFUSE|D3DFVF_TEX1);
+#ifdef DIRECTX9
+	STATEMANAGER.SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#else
+	STATEMANAGER.SetVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#endif
 
 	STATEMANAGER.SetTransform(D3DTS_WORLD, &m_matWorld);
 
@@ -826,8 +845,13 @@ void CSkyBox::Render()
 	if( m_ucRenderMode == CSkyObject::SKY_RENDER_MODE_TEXTURE )
 	{
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
-		STATEMANAGER.SaveTextureStageState(0, D3DTSS_ADDRESSU,	D3DTADDRESS_CLAMP);
-		STATEMANAGER.SaveTextureStageState(0, D3DTSS_ADDRESSV,	D3DTADDRESS_CLAMP);
+#ifdef DIRECTX9
+		STATEMANAGER.SaveSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+		STATEMANAGER.SaveSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+#else
+		STATEMANAGER.SaveTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+		STATEMANAGER.SaveTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+#endif
 
 		for (unsigned int i = 0; i < 6; ++i)
 		{
@@ -842,8 +866,13 @@ void CSkyBox::Render()
 
 		//STATEMANAGER.SetTexture( 0, NULL );
 
+#ifdef DIRECTX9
+		STATEMANAGER.RestoreSamplerState(0, D3DSAMP_ADDRESSU);
+		STATEMANAGER.RestoreSamplerState(0, D3DSAMP_ADDRESSV);
+#else
 		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_ADDRESSU);
 		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_ADDRESSV);
+#endif
 	}
 	else
 	{
@@ -883,7 +912,26 @@ void CSkyBox::RenderCloud()
 	m_matTextureCloud._31 = m_fCloudPositionU;
 	m_matTextureCloud._32 = m_fCloudPositionV;
 
+
+#ifdef natek_fix29
+	if (m_fCloudPositionU >= 1.0f)
+	{
+		m_fCloudPositionU = 0.0f;
+	}
+
+	if (m_fCloudPositionV >= 1.0f)
+	{
+		m_fCloudPositionV = 0.0f;
+	}
+
+	m_fCloudPositionU += m_fCloudScrollSpeedU * 0.030f;
+	m_fCloudPositionV += m_fCloudScrollSpeedV * 0.030f;
+#else
+#ifdef ENABLE_STEPTIMER_FPS
+	DWORD dwCurTime = static_cast<DWORD>(DX::StepTimer::instance().GetTotalMillieSeconds());
+#else
 	DWORD dwCurTime = CTimer::Instance().GetCurrentMillisecond();
+#endif
 
 	m_fCloudPositionU += m_fCloudScrollSpeedU * (float)( dwCurTime - m_dwlastTime ) * 0.001f;
 	if (m_fCloudPositionU >= 1.0f)
@@ -894,6 +942,8 @@ void CSkyBox::RenderCloud()
 		m_fCloudPositionV = 0.0f;
 
 	m_dwlastTime = dwCurTime;
+#endif
+
 
 	STATEMANAGER.SaveTransform(D3DTS_TEXTURE0, &m_matTextureCloud);
 

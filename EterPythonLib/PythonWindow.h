@@ -1,7 +1,11 @@
 #pragma once
 
 #include "../eterBase/Utils.h"
-
+#include "../UserInterface/Locale_inc.h"
+#ifdef ENABLE_TWEENY_LIBRARY
+#include <optional.hpp>
+#include <tweeny/include/tweeny.h>
+#endif
 namespace UI
 {
 	class CWindow
@@ -40,6 +44,9 @@ namespace UI
 				FLAG_NOT_PICK			= (1 <<  9),
 				FLAG_IGNORE_SIZE		= (1 << 10),
 				FLAG_RTL				= (1 << 11),	// Right-to-left
+#ifdef ENABLE_TWEENY_LIBRARY
+				FLAG_ANIMATED_BOARD		= (1 << 12),
+#endif
 			};
 
 		public:
@@ -52,6 +59,9 @@ namespace UI
 			void			DestroyHandle();
 			void			Update();
 			void			Render();
+#ifdef ENABLE_WINDOW_RESIZE
+			void			Resize();
+#endif
 
 			void			SetName(const char * c_szName);
 			const char *	GetName()		{ return m_strName.c_str(); }
@@ -61,6 +71,9 @@ namespace UI
 
 			void			SetHorizontalAlign(DWORD dwAlign);
 			void			SetVerticalAlign(DWORD dwAlign);
+#ifdef ENABLE_TWEENY_LIBRARY
+			void			SetScale(float fx, float fy);
+#endif
 			void			SetPosition(long x, long y);
 			void			GetPosition(long * plx, long * ply);
 			long			GetPositionX( void ) const		{ return m_x; }
@@ -73,8 +86,14 @@ namespace UI
 			RECT &			GetLimitBias()	{ return m_limitBiasRect; }
 			void			SetLimitBias(long l, long r, long t, long b) { m_limitBiasRect.left = l, m_limitBiasRect.right = r, m_limitBiasRect.top = t, m_limitBiasRect.bottom = b; }
 
-			void			Show();
-			void			Hide();
+			void			Show(bool bForceShow = false);
+			void			Hide(bool bForceHide = false);
+
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+			void			SetBackgroundBlur(bool bBlur)	{ m_bBackgroundBlur = bBlur; }
+			bool			IsBackgroundBlur() const		{ return m_bBackgroundBlur; }
+#endif
+
 			bool			IsShow() { return m_bShow; }
 			bool			IsRendering();
 
@@ -103,6 +122,9 @@ namespace UI
 			virtual void	OnRender();
 			virtual void	OnUpdate();
 			virtual void	OnChangePosition(){}
+#ifdef ENABLE_WINDOW_RESIZE
+			virtual void	OnResize();
+#endif
 
 			virtual void	OnSetFocus();
 			virtual void	OnKillFocus();
@@ -162,6 +184,11 @@ namespace UI
 			virtual BOOL	IsWindow() { return TRUE; }
 			/////////////////////////////////////
 
+#if defined(__BL_MOUSE_WHEEL_TOP_WINDOW__)
+			virtual bool	OnMouseWheelButtonUp();
+			virtual bool	OnMouseWheelButtonDown();
+#endif
+
 		protected:
 			std::string			m_strName;
 
@@ -177,6 +204,11 @@ namespace UI
 
 			DWORD				m_dwFlag;
 
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+			bool				m_bBackgroundBlur;
+#endif
+
+
 			PyObject *			m_poHandler;
 
 			CWindow	*			m_pParent;
@@ -184,6 +216,13 @@ namespace UI
 
 			BOOL				m_isUpdatingChildren;
 			TWindowContainer	m_pReserveChildList;
+
+#ifdef ENABLE_TWEENY_LIBRARY
+			bool				m_bAnimation;
+			D3DXVECTOR2			m_v2Scale;
+			D3DXMATRIX			m_matScaling;
+			std::experimental::optional<tweeny::tween<float> > m_sizeAnimation;
+#endif
 
 #ifdef _DEBUG
 		public:
@@ -250,6 +289,10 @@ namespace UI
 		public:
 			static DWORD Type();
 
+#ifdef natek_fix70
+	BOOL OnIsType(DWORD dwType) override;
+#endif
+
 		public:
 			CBar3D(PyObject * ppyObject);
 			virtual ~CBar3D();
@@ -282,6 +325,10 @@ namespace UI
 			void SetFontName(const char * c_szFontName);
 			void SetFontColor(DWORD dwColor);
 			void SetLimitWidth(float fWidth);
+
+		#ifdef ENABLE_DYNAMIC_FONTS
+			void SetFontDynamic(bool f);
+		#endif
 
 			void ShowCursor();
 			void HideCursor();
@@ -336,6 +383,9 @@ namespace UI
 			virtual ~CImageBox();
 
 			BOOL LoadImage(const char * c_szFileName);
+#ifdef IMAGEBOX_MEMORYLEAKFIX
+			BOOL UnloadImage();
+#endif
 			void SetDiffuseColor(float fr, float fg, float fb, float fa);
 
 			int GetWidth();
@@ -422,10 +472,18 @@ namespace UI
 			void OnChangePosition();
 			virtual void OnEndFrame();
 
+#if defined(__BL_ON_END_KEY_FRAME__)
+			virtual void OnKeyFrame(int cur_frame);
+#endif
+
 			BOOL OnIsType(DWORD dwType);
 
 		protected:
+#ifdef ENABLE_STEPTIMER_FPS
+			float m_fCurrentTime;
+#else
 			BYTE m_bycurDelay;
+#endif
 			BYTE m_byDelay;
 			BYTE m_bycurIndex;
 			std::vector<CGraphicExpandedImageInstance*> m_ImageVector;

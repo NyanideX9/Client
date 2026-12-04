@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ItemData.h"
-
+#include "../UserInterface/Locale_inc.h"
 class CItemManager : public CSingleton<CItemManager>
 {
 	public:
@@ -41,6 +41,7 @@ class CItemManager : public CSingleton<CItemManager>
 		CItemData *		GetSelectedItemDataPointer();
 
 		BOOL			GetItemDataPointer(DWORD dwItemID, CItemData ** ppItemData);
+		TItemMap&		GetItems() { return m_ItemMap; }
 
 		/////
 		bool			LoadItemDesc(const char* c_szFileName);
@@ -51,6 +52,9 @@ class CItemManager : public CSingleton<CItemManager>
 #endif
 
 		CItemData *		MakeItemData(DWORD dwIndex);
+#ifdef ENABLE_ITEMSHOP
+		TItemMap		GetItems() const { return m_ItemMap; }
+#endif
 
 	protected:
 		TItemMap m_ItemMap;

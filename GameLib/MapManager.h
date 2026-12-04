@@ -3,6 +3,7 @@
 class CMapBase;
 #include "MapOutdoor.h"
 #include "PropertyManager.h"
+#include "../UserInterface/Locale_inc.h"
 
 // VICTIM_COLLISION_TEST
 #include "PhysicsObject.h"
@@ -43,6 +44,11 @@ class CMapManager : public CScreen, public IPhysicsWorld
 		void					UpdateAroundAmbience(float fx, float fy, float fz);
 		float					GetHeight(float fx, float fy);
 		float					GetTerrainHeight(float fx, float fy);
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		bool					GetTerrainHeight(float fx, float fy, float * pfHeight);
+		DWORD					GetTerrainHeightRevision() const;
+		float					GetTerrainCellScale() const;
+#endif
 		bool					GetWaterHeight(int iX, int iY, long * plWaterHeight);
 
 		bool					GetNormal(int ix, int iy, D3DXVECTOR3 * pv3Normal);
@@ -71,7 +77,9 @@ class CMapManager : public CScreen, public IPhysicsWorld
 		// External interface
 		void					LoadProperty();
 
+#ifndef DYNAMIC_TREE
 		DWORD					GetShadowMapColor(float fx, float fy);
+#endif
 
 		// VICITM_COLLISION_TEST
 		virtual bool isPhysicalCollision(const D3DXVECTOR3 & c_rvCheckPosition);
@@ -96,7 +104,10 @@ class CMapManager : public CScreen, public IPhysicsWorld
 		//////////////////////////////////////////////////////////////////////////
 		// Environment
 		//////////////////////////////////////////////////////////////////////////
+		typedef std::map<DWORD, std::string> TEnvironmentDataFileNameMap;
+
 		TEnvironmentDataMap			m_EnvironmentDataMap;
+		TEnvironmentDataFileNameMap	m_EnvironmentDataFileNameMap;
 		const TEnvironmentData *	mc_pcurEnvironmentData;
 
 		//////////////////////////////////////////////////////////////////////////
@@ -135,9 +146,24 @@ class CMapManager : public CScreen, public IPhysicsWorld
 		TMapInfoVector			m_kVct_kMapInfo;
 
 		bool m_isSoftwareTilingEnableReserved;
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		DWORD m_dwTerrainHeightRevision;
+#endif
 
 	protected:
 		void	__LoadMapInfoVector();
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		void	__InvalidateTerrainHeightRevision();
+#endif
+
+#if defined(__BL_FOG_FIX__)
+	public:
+		void SetFogMode(bool bEnable);
+		bool GetFogMode() const;
+
+	protected:
+		bool m_isFogModeEnabled;
+#endif
 
 	protected:
 		struct FFindMapName
@@ -162,5 +188,12 @@ class CMapManager : public CScreen, public IPhysicsWorld
 		}
 	private:
 		std::string m_stAtlasInfoFileName;
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+	public:
+		void SetSnowTexture(bool bEnable);
+
+	protected:
+		bool m_bSnowTexture;
+#endif
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

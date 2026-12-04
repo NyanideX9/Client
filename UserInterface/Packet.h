@@ -3,6 +3,9 @@
 #include "Locale.h"
 #include "../gamelib/RaceData.h"
 #include "../gamelib/ItemData.h"
+#include "Locale_inc.h"
+#include <array>
+#include "PythonNonPlayer.h"
 
 typedef BYTE TPacketHeader;
 
@@ -33,6 +36,10 @@ enum
 	//HEADER_BLANK21								= 21,
 	//HEADER_BLANK22								= 22,
 	//HEADER_BLANK22								= 23,
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+	ENVANTER_BLACK		            			= 23,
+#endif
+
 	//HEADER_BLANK24								= 24,
 	//HEADER_BLANK25								= 25,
 	HEADER_CG_ON_CLICK							= 26,
@@ -43,7 +50,11 @@ enum
     HEADER_CG_QUEST_CONFIRM                     = 31,
 	//HEADER_BLANK32								= 32,
 	//HEADER_BLANK33								= 33,
+#ifdef ENABLE_ITEMSHOP
+	HEADER_CG_ITEMSHOP								= 34,
+#else
 	//HEADER_BLANK34								= 34,
+#endif
 	//HEADER_BLANK35								= 35,
 	//HEADER_BLANK36								= 36,
 	//HEADER_BLANK37								= 37,
@@ -65,6 +76,10 @@ enum
     HEADER_CG_ADD_FLY_TARGETING                 = 53,
 	HEADER_CG_SHOOT								= 54,
 	HEADER_CG_MYSHOP                            = 55,
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+	HEADER_CG_OFFLINE_SHOP						= 56,
+	HEADER_CG_MY_OFFLINE_SHOP					= 57,
+#endif
 	//HEADER_BLANK56								= 56,
 	//HEADER_BLANK57								= 57,
 	//HEADER_BLANK58								= 58,
@@ -127,8 +142,74 @@ enum
 	HEADER_CG_SCRIPT_SELECT_ITEM				= 114,
 	HEADER_CG_LOGIN4							= 115,
 
+#ifdef ENABLE_SWITCHBOT
+	HEADER_CG_SWITCHBOT							= 116,
+#endif
+
+#ifdef ENABLE_SAVED_LOCATIONS
+	HEADER_CG_SAVE_LOCATION				= 120,
+	HEADER_CG_RENAME_LOCATION			= 121,
+#endif
+
+#ifdef RENEWAL_SPLIT_ITEMS
+	HEADER_CG_FAST_SPLIT_ITEM			= 123,
+#endif
+
+
+#ifdef ENABLE_TRASH_SYSTEM
+	HEADER_CG_TRASH					= 125,
+#endif
+
+
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+	HEADER_CG_WEEKLY_RANK				= 130,
+#endif
+
+#ifdef DROP_WIKI
+	HEADER_CG_DROP_ITEM				= 151,
+#endif
+
+#ifdef ENABLE_SKILLBOOK_COMB_SYSTEM
+	HEADER_CG_SKILLBOOK_COMB = 154,
+#endif
+
+#ifdef ENABLE_SERVER_LOTTERY
+	HEADER_CG_SERVER_LOTTERY			= 161,
+#endif
+#ifdef ENABLE_SOUL_STONE_EXCHANGE
+	HEADER_CG_SOUL_STONE_EXCHANGE		= 162,
+#endif
+
+
+
+
 	HEADER_CG_DRAGON_SOUL_REFINE				= 205,
 	HEADER_CG_STATE_CHECKER						= 206,
+
+#ifdef ENABLE_LRN_LOCATION_SYSTEM
+	HEADER_CG_SEND_LOCATION_MANAGER		= 215,
+#endif
+
+#ifdef LOTERIA_MOJA
+	HEADER_CG_FORTUNE_REWARD			= 216,
+#endif
+#ifdef ENABLE_FAST_WARP
+	HEADER_CG_FAST_WARP					= 217,
+#endif
+
+
+#if defined(KD_MANAGE_INV)
+	HEADER_CG_INVENTORY_MANAGEMENT			= 220,
+#endif
+
+
+#ifdef ENABLE_GUILD_REQUEST
+	HEADER_CG_GUILD_REQUEST					= 234,
+#endif
+
+#if defined(__BL_TELEPORT__)
+	HEADER_CG_TELEPORT						= 240,
+#endif
 
 	HEADER_CG_KEY_AGREEMENT						= 0xfb, // _IMPROVED_PACKET_ENCRYPTION_
 	HEADER_CG_TIME_SYNC							= 0xfc,
@@ -188,7 +269,11 @@ enum
 
 	HEADER_GC_SCRIPT							= 45,
     HEADER_GC_QUEST_CONFIRM                     = 46,
-
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+	HEADER_GC_OFFLINE_SHOP						= 47,
+	HEADER_GC_OFFLINE_SHOP_SIGN					= 48,
+	HEADER_GC_GOLD								= 49,
+#endif
 	HEADER_GC_MOUNT								= 61,
 	HEADER_GC_OWNERSHIP                         = 62,
     HEADER_GC_TARGET                            = 63,
@@ -279,6 +364,14 @@ enum
 	HEADER_GC_MAIN_CHARACTER4_BGM_VOL			= 138,
 	// END_OF_SUPPORT_BGM
 
+#ifdef ENABLE_ITEMSHOP
+	HEADER_GC_ITEMSHOP								= 139,
+#endif
+
+#ifdef ENABLE_STATYSTYKI
+	HEADER_GC_SPECIAL_FLAG				= 141,
+#endif
+
     HEADER_GC_AUTH_SUCCESS                      = 150,
     HEADER_GC_PANAMA_PACK						= 151,
 
@@ -287,13 +380,58 @@ enum
 	HEADER_GC_HYBRIDCRYPT_SDB					= 153, // SDB means Supplmentary Data Blocks
 	//HYBRID CRYPT
 
+#ifdef ENABLE_SWITCHBOT
+	HEADER_GC_SWITCHBOT							= 154,
+#endif
+
+#ifdef ENABLE_SAVED_LOCATIONS
+	HEADER_GC_LOCATION_APPEND				= 160,
+#endif
+
+#ifdef DROP_WIKI
+	HEADER_GC_TARGET_DROP					= 162,
+#endif
+
+#ifdef ENABLE_LRN_LOCATION_SYSTEM
+	HEADER_GC_SEND_LOCATION_DATA			= 180,
+#endif
+
 #ifdef ENABLE_GUILD_TOKEN_AUTH
 	HEADER_GC_GUILD_TOKEN						= 161,
+#endif
+
+#ifdef ENABLE_TRASH_SYSTEM
+	HEADER_GC_TRASH							= 164,
+#endif
+#ifdef ENABLE_SERVER_LOTTERY
+	HEADER_GC_SERVER_LOTTERY					= 167,
+#endif
+#ifdef ENABLE_SOUL_STONE_EXCHANGE
+	HEADER_GC_SOUL_STONE_EXCHANGE				= 168,
+#endif
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+	HEADER_GC_WEEKLY_RANK					= 165,
+	HEADER_GC_WEEKLY_PAGE					= 166,
 #endif
 
 	HEADER_GC_SPECIFIC_EFFECT					= 208,
 	HEADER_GC_DRAGON_SOUL_REFINE				= 209,
 	HEADER_GC_RESPOND_CHANNELSTATUS				= 210,
+
+#ifdef LOTERIA_MOJA
+	HEADER_GC_FORTUNE_INFO = 214,
+	HEADER_GC_FORTUNE_REWARD = 216,
+#endif
+
+#ifdef ENABLE_FAST_WARP
+	HEADER_GC_FAST_WARP						= 217,
+#endif
+#ifdef ENABLE_ANTY_EXP
+	HEADER_GC_ANTY_EXP							= 218,
+#endif
+#ifdef ENABLE_GUILD_REQUEST
+	HEADER_GC_GUILD_REQUEST					= 234,
+#endif
 
 	HEADER_GC_KEY_AGREEMENT_COMPLETED			= 0xfa, // _IMPROVED_PACKET_ENCRYPTION_
 	HEADER_GC_KEY_AGREEMENT						= 0xfb, // _IMPROVED_PACKET_ENCRYPTION_
@@ -328,7 +466,18 @@ enum
 	QUICKSLOT_MAX_NUM = 36,
 
 	SHOP_HOST_ITEM_MAX_NUM = 40,
-
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+	OFFLINE_SHOP_HOST_ITEM_MAX_NUM = 120,
+#ifdef ENABLE_SHOP_OFFLINE_LOCK
+	OFFLINE_SHOP_GRID_WIDTH = 12,
+	OFFLINE_SHOP_GRID_HEIGHT = 10,
+	OFFLINE_SHOP_LOCKED_COLUMN_COUNT = 5,
+	OFFLINE_SHOP_UNLOCKED_COLUMN_COUNT = OFFLINE_SHOP_GRID_WIDTH - OFFLINE_SHOP_LOCKED_COLUMN_COUNT,
+	OFFLINE_SHOP_LOCK_INDEX_INIT = OFFLINE_SHOP_UNLOCKED_COLUMN_COUNT * OFFLINE_SHOP_GRID_HEIGHT,
+	OFFLINE_SHOP_LOCK_INDEX_MAX = OFFLINE_SHOP_HOST_ITEM_MAX_NUM,
+	OFFLINE_SHOP_UNLOCK_KEY_VNUM = 51998,
+#endif
+#endif
 	METIN_SOCKET_COUNT = 6,
 
 	PARTY_AFFECT_SLOT_MAX_NUM = 7,
@@ -349,12 +498,73 @@ enum
 
 	WEAR_MAX_NUM = CItemData::WEAR_MAX_NUM,
 
+#ifdef ENABLE_TRASH_SYSTEM
+	TRASH_X_SLOT_COUNT	= 6,
+	TRASH_Y_SLOT_COUNT	= 6,
+	TRASH_SLOT_MAX_NUM	= TRASH_X_SLOT_COUNT * TRASH_Y_SLOT_COUNT,
+#endif
+
 	SHOP_TAB_NAME_MAX = 32,
 	SHOP_TAB_COUNT_MAX = 3,
+
+#ifdef LOTERIA_MOJA
+	FORTUNE_REWARD_COUNT = 80,
+#endif
+
 };
 
 #pragma pack(push)
 #pragma pack(1)
+
+#ifdef ENABLE_GUILD_REQUEST
+enum
+{
+	GUILD_REQUEST_ITEMS_PER_PAGE = 8,
+	GUILD_REQUEST_MAX_PACKET_ITEMS = 8,
+	GUILD_REQUEST_MAX_COUNT = 128,
+};
+
+typedef struct SGuildRequest
+{
+	WORD	index;
+	DWORD	g_id;
+	char	name[GUILD_NAME_MAX_LEN + 1];
+	BYTE	level;
+	DWORD	ladder_point;
+	WORD	member[2];
+	bool	isRequest;
+} TGuildRequest;
+
+typedef struct SPacketGCGuildRequest
+{
+	BYTE	header;
+	DWORD	size;
+	BYTE	sub_index;
+} TPacketGCGuildRequest;
+
+typedef struct SPacketCGGuildRequest
+{
+	BYTE	bHeader;
+	BYTE	sub_index;
+} TPacketCGGuildRequest;
+
+enum
+{
+	SUB_REQUEST_PAGEINDEX,
+	SUB_REQUEST_NAME,
+	SUB_REQUEST_REQUEST,
+};
+
+typedef struct guild_request_
+{
+	WORD	index;
+	DWORD	pid;
+	char	name[CHARACTER_NAME_MAX_LEN + 1];
+	int		level;
+	int		race;
+	int		skillIndex;
+} TGuild_request;
+#endif
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Mark
@@ -497,6 +707,7 @@ typedef struct command_player_select
 {
 	BYTE	header;
 	BYTE	player_index;
+
 } TPacketCGSelectCharacter;
 
 typedef struct command_attack
@@ -550,7 +761,12 @@ typedef struct command_item_drop
 {
 	BYTE  header;
 	TItemPos pos;
+#ifdef FULL_YANG
+	GoldType elk;
+#else
 	DWORD elk;
+#endif
+
 #if defined(ENABLE_CHEQUE_SYSTEM) && !defined(DISABLE_CHEQUE_DROP)
 	DWORD cheque;
 #endif
@@ -560,11 +776,17 @@ typedef struct command_item_drop2
 {
     BYTE        header;
     TItemPos	pos;
+#ifdef FULL_YANG
+    GoldType       gold;
+#else
     DWORD       gold;
+#endif
+
+
 #if defined(ENABLE_CHEQUE_SYSTEM) && !defined(DISABLE_CHEQUE_DROP)
 	DWORD		cheque;
 #endif
-    BYTE        count;
+    WORD        count;
 } TPacketCGItemDrop2;
 
 typedef struct command_item_move
@@ -572,14 +794,35 @@ typedef struct command_item_move
 	BYTE header;
 	TItemPos pos;
 	TItemPos change_pos;
-	BYTE num;
+	WORD num;
 } TPacketCGItemMove;
+
+
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+typedef struct envanter_paketi
+{
+	BYTE		header;
+} TPacketCGEnvanter;
+#endif
+
+#ifdef RENEWAL_SPLIT_ITEMS
+typedef struct command_fast_split_item
+{
+	BYTE header;
+	TItemPos pos;
+	TItemPos change_pos;
+	WORD num;
+	BYTE stack_count;
+} TPacketCGFastSplitItem;
+#endif
 
 typedef struct command_item_pickup
 {
 	BYTE header;
 	DWORD vid;
 } TPacketCGItemPickUp;
+
+
 
 typedef struct command_quickslot_add
 {
@@ -613,6 +856,20 @@ enum
 	SHOP_SUBHEADER_CG_BUY,
 	SHOP_SUBHEADER_CG_SELL,
 	SHOP_SUBHEADER_CG_SELL2,
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+	SHOP_SUBHEADER_CG_ADD_ITEM,
+	SHOP_SUBHEADER_CG_REMOVE_ITEM,
+	SHOP_SUBHEADER_CG_DESTROY_OFFLINE_SHOP,
+	SHOP_SUBHEADER_CG_REFRESH,
+	SHOP_SUBHEADER_CG_REFRESH_MONEY,
+	SHOP_SUBHEADER_CG_WITHDRAW_MONEY,
+	// [DEV] OfflineShop: osobny subheader dla zakupu z seenprice eliminuje zgadywanie dlugosci payloadu.
+	SHOP_SUBHEADER_CG_BUY_WITH_PRICE,
+#ifdef ENABLE_SHOP_OFFLINE_HISTORY
+	SHOP_SUBHEADER_CG_REFRESH_HISTORY,
+#endif
+#endif
+	SHOP_SUBHEADER_CG_SELL3,
 };
 
 typedef struct command_shop
@@ -638,9 +895,16 @@ typedef struct command_exchange
 {
 	BYTE		header;
 	BYTE		subheader;
+#ifdef FULL_YANG
+    GoldType       arg1;
+#else
 	DWORD		arg1;
+#endif
 	BYTE		arg2;
 	TItemPos	Pos;
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	bool		SelectPosAuto;
+#endif
 } TPacketCGExchange;
 
 typedef struct command_position
@@ -648,6 +912,36 @@ typedef struct command_position
     BYTE        header;
     BYTE        position;
 } TPacketCGPosition;
+
+#if defined(__BL_TELEPORT__)
+typedef struct command_teleport
+{
+	BYTE	header;
+	BYTE	index;
+} TPacketCGTeleport;
+#endif
+
+#if defined(KD_MANAGE_INV)
+enum class EPacketCGInventoryManagementSubHeader : BYTE
+{
+	INVENTORY_SUBHEADER_CG_ARRANGE,
+	INVENTORY_SUBHEADER_CG_STACK,
+};
+
+typedef struct packet_inventory_Management
+{
+	BYTE header;
+	BYTE subheader;
+} TPacketCGInventoryManagement;
+#endif
+
+#ifdef LOTERIA_MOJA
+typedef struct packet_cg_fortune_reward
+{
+	BYTE	header;
+	DWORD	dwSessionId;
+} TPacketCGFortuneReward;
+#endif
 
 typedef struct command_script_answer
 {
@@ -725,6 +1019,9 @@ enum
 	MESSENGER_SUBHEADER_GC_LOGIN,
 	MESSENGER_SUBHEADER_GC_LOGOUT,
 	MESSENGER_SUBHEADER_GC_INVITE,
+#ifdef natek_fix25
+	MESSENGER_SUBHEADER_GC_REMOVE_FRIEND,
+#endif
 };
 
 typedef struct packet_messenger
@@ -738,6 +1035,9 @@ typedef struct packet_messenger_list_offline
 {
     BYTE connected; // always 0
 	BYTE length;
+#ifdef MESSENGER_LAST_PLAYER_TIME
+	DWORD last_play_time;
+#endif
 } TPacketGCMessengerListOffline;
 
 enum
@@ -750,6 +1050,9 @@ typedef struct packet_messenger_list_online
 {
     BYTE connected;
 	BYTE length;
+#ifdef MESSENGER_LAST_PLAYER_TIME
+	DWORD last_play_time;
+#endif
 	//BYTE length_char_name;
 } TPacketGCMessengerListOnline;
 
@@ -763,6 +1066,9 @@ typedef struct packet_messenger_login
 typedef struct packet_messenger_logout
 {
 	BYTE length;
+#ifdef MESSENGER_LAST_PLAYER_TIME
+	DWORD last_play_time;
+#endif
 } TPacketGCMessengerLogout;
 
 enum
@@ -793,7 +1099,11 @@ typedef struct command_safebox_money
 {
     BYTE        bHeader;
     BYTE        bState;
+#ifdef FULL_YANG
+    GoldType       dwMoney;
+#else
     DWORD       dwMoney;
+#endif
 } TPacketCGSafeboxMoney;
 
 typedef struct command_safebox_checkout
@@ -801,6 +1111,9 @@ typedef struct command_safebox_checkout
     BYTE        bHeader;
     BYTE        bSafePos;
     TItemPos	ItemPos;
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	bool		SelectPosAuto;
+#endif
 } TPacketCGSafeboxCheckout;
 
 typedef struct command_safebox_checkin
@@ -808,6 +1121,9 @@ typedef struct command_safebox_checkin
     BYTE        bHeader;
     BYTE        bSafePos;
     TItemPos	ItemPos;
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	bool		SelectPosAuto;
+#endif
 } TPacketCGSafeboxCheckin;
 
 typedef struct command_mall_checkout
@@ -815,6 +1131,9 @@ typedef struct command_mall_checkout
     BYTE        bHeader;
     BYTE        bMallPos;
     TItemPos	ItemPos;
+#if defined(ITEM_CHECKINOUT_UPDATE)
+	bool		SelectPosAuto;
+#endif
 } TPacketCGMallCheckout;
 
 ///////////////////////////////////////////////////////////////////////////////////
@@ -930,10 +1249,16 @@ typedef struct command_dungeon
 typedef struct SShopItemTable
 {
     DWORD		vnum;
-    BYTE		count;
+    WORD		count;
 
     TItemPos	pos;
+
+#ifdef FULL_YANG
+    GoldType		price;
+#else
     DWORD		price;
+#endif
+
 #ifdef ENABLE_CHEQUE_SYSTEM
 	DWORD		cheque;
 #endif
@@ -1064,6 +1389,14 @@ typedef struct packet_header_dynamic_size
 	WORD		size;
 } TDynamicSizePacketHeader;
 
+#ifdef __ENABLE_LARGE_DYNAMIC_PACKET__
+typedef struct packet_header_large_dynamic_size
+{
+	BYTE		header;
+	int			size;
+} TLargeDynamicSizePacketHeader;
+#endif
+
 typedef struct SSimplePlayerInformation
 {
     DWORD               dwID;
@@ -1083,6 +1416,9 @@ typedef struct SSimplePlayerInformation
 	LONG				lAddr;
 	WORD				wPort;
 	BYTE				bySkillGroup;
+#if defined(BL_SORT_LASTPLAYTIME)
+	DWORD				dwLastPlayTime;
+#endif
 } TSimplePlayerInformation;
 
 typedef struct packet_login_success3
@@ -1202,8 +1538,17 @@ typedef struct packet_char_additional_info
 	DWORD   awPart[CHR_EQUIPPART_NUM]; // @fixme502
 	BYTE	bEmpire;
 	DWORD   dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	BYTE	bGuildLeader;
+#endif
 	DWORD   dwLevel;
-	short   sAlignment;
+
+#ifdef ENABLE_ALIGN_RENEWAL
+	int		sAlignment;
+#else
+	short	sAlignment;
+#endif
+
 	BYTE    bPKMode;
 	DWORD   dwMountVnum;
 #ifdef ENABLE_QUIVER_SYSTEM
@@ -1229,6 +1574,9 @@ typedef struct packet_add_char
 
     BYTE        bStateFlag;
     DWORD       dwAffectFlag[2];
+#ifdef ENABLE_CZAS_RUDY
+	DWORD		dwOreDespawnRemainSec;
+#endif
 } TPacketGCCharacterAdd;
 
 typedef struct packet_add_char2
@@ -1255,7 +1603,16 @@ typedef struct packet_add_char2
     BYTE        bEmpire;
 
     DWORD       dwGuild;
-    short       sAlignment;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	BYTE		bGuildLeader;
+#endif
+
+#ifdef ENABLE_ALIGN_RENEWAL
+	int		sAlignment;
+#else
+	short	sAlignment;
+#endif
+
 	BYTE		bPKMode;
 	DWORD		dwMountVnum;
 #ifdef ENABLE_QUIVER_SYSTEM
@@ -1273,10 +1630,24 @@ typedef struct packet_update_char
 	BYTE		bAttackSpeed;
 
     BYTE        bStateFlag;
-    DWORD       dwAffectFlag[2];
+	DWORD       dwAffectFlag[2];
 
 	DWORD		dwGuildID;
-    short       sAlignment;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	BYTE		bGuildLeader;
+#endif
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+	DWORD		dwLevel;
+#endif
+
+
+#ifdef ENABLE_ALIGN_RENEWAL
+	int		sAlignment;
+#else
+	short	sAlignment;
+#endif
+
+
 	BYTE		bPKMode;
 	DWORD		dwMountVnum;
 #ifdef ENABLE_QUIVER_SYSTEM
@@ -1308,9 +1679,6 @@ enum EChatType
 	CHAT_TYPE_WHISPER,
 	CHAT_TYPE_BIG_NOTICE,
 	CHAT_TYPE_MONARCH_NOTICE,
-#ifdef ENABLE_DICE_SYSTEM
-	CHAT_TYPE_DICE_INFO, //11
-#endif
 	CHAT_TYPE_MAX_NUM,
 };
 
@@ -1581,14 +1949,7 @@ enum EPointTypes
 	POINT_RESIST_CRITICAL = 136,
 	POINT_RESIST_PENETRATE = 137,
 
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	POINT_BLEEDING_REDUCE = 138,
-	POINT_BLEEDING_PCT = 139,
 
-	POINT_ATTBONUS_WOLFMAN = 140,
-	POINT_RESIST_WOLFMAN = 141,
-	POINT_RESIST_CLAW = 142,
-#endif
 
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 	POINT_ACCEDRAIN_RATE = 143,
@@ -1599,6 +1960,8 @@ enum EPointTypes
 #ifdef ENABLE_CHEQUE_SYSTEM
 	POINT_CHEQUE = 145,
 #endif
+
+
 	POINT_RESIST_MOUNT_FALL		= 146,
 	POINT_RESIST_HUMAN			= 147,
 
@@ -1616,8 +1979,22 @@ enum EPointTypes
 	POINT_ATTBONUS_BELL			= 158,
 	POINT_ATTBONUS_FAN			= 159,
 	POINT_ATTBONUS_BOW			= 160,
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	POINT_ATTBONUS_CLAW			= 161,
+
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+	POINT_WEEKLY1				= 170,
+	POINT_WEEKLY2				= 171,
+	POINT_WEEKLY3				= 172,
+	POINT_WEEKLY4				= 173,
+	POINT_WEEKLY5				= 174,
+	POINT_WEEKLY6				= 175,
+	POINT_WEEKLY7				= 176,
+	POINT_WEEKLY8				= 177,
+	POINT_WEEKLY9				= 178,
+	POINT_WEEKLY_SEASON			= 179,
+#endif
+
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+	POINT_BLACK = 180,
 #endif
 
 	POINT_MIN_WEP = 200,
@@ -1632,7 +2009,13 @@ enum EPointTypes
 typedef struct packet_points
 {
     BYTE        header;
+
+#ifdef FULL_YANG
+	GoldType points[POINT_MAX_NUM];
+#else
     long        points[POINT_MAX_NUM];
+#endif
+
 } TPacketGCPoints;
 
 typedef struct packet_point_change
@@ -1642,8 +2025,13 @@ typedef struct packet_point_change
 	DWORD		dwVID;
 	BYTE		Type;
 
+#ifdef FULL_YANG
+	GoldType        amount;
+    GoldType        value;
+#else
 	long        amount;
     long        value;
+#endif
 } TPacketGCPointChange;
 
 typedef struct packet_motion
@@ -1659,7 +2047,7 @@ typedef struct packet_set_item
 	BYTE		header;
 	TItemPos	Cell;
 	DWORD		vnum;
-	BYTE		count;
+	WORD		count;
 	long		alSockets[ITEM_SOCKET_SLOT_MAX_NUM];
     TPlayerItemAttribute aAttr[ITEM_ATTRIBUTE_SLOT_MAX_NUM];
 } TPacketGCItemSet;
@@ -1669,7 +2057,7 @@ typedef struct packet_set_item2
 	BYTE		header;
 	TItemPos	Cell;
 	DWORD		vnum;
-	BYTE		count;
+	WORD		count;
 	DWORD		flags;
 	DWORD		anti_flags;
 	bool		highlight;
@@ -1697,7 +2085,7 @@ typedef struct packet_update_item
 {
 	BYTE		header;
 	TItemPos	Cell;
-	BYTE		count;
+	WORD		count;
 	long		alSockets[ITEM_SOCKET_SLOT_MAX_NUM];
     TPlayerItemAttribute aAttr[ITEM_ATTRIBUTE_SLOT_MAX_NUM];
 } TPacketGCItemUpdate;
@@ -1771,7 +2159,11 @@ typedef struct packet_shop_update_item
 
 typedef struct packet_shop_update_price
 {
+#ifdef FULL_YANG
+	GoldType iElkAmount;
+#else
 	int iElkAmount;
+#endif
 } TPacketGCShopUpdatePrice;
 
 enum EPacketShopSubHeaders
@@ -1792,6 +2184,13 @@ enum EPacketShopSubHeaders
 	SHOP_SUBHEADER_GC_NOT_ENOUGH_CHEQUE,
 	SHOP_SUBHEADER_GC_NOT_ENOUGH_MONEY_CHEQUE,
 #endif
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+	SHOP_SUBHEADER_GC_UPDATE_ITEM2,
+	SHOP_SUBHEADER_GC_REFRESH_MONEY,
+#ifdef ENABLE_SHOP_OFFLINE_HISTORY
+	SHOP_SUBHEADER_GC_REFRESH_HISTORY,
+#endif
+#endif
 };
 
 typedef struct packet_shop
@@ -1806,7 +2205,11 @@ typedef struct packet_exchange
     BYTE        header;
     BYTE        subheader;
     BYTE        is_me;
+#ifdef FULL_YANG
+    GoldType    arg1;
+#else
     DWORD       arg1;
+#endif
     TItemPos       arg2;
     DWORD       arg3;
 	long		alValues[ITEM_SOCKET_SLOT_MAX_NUM];
@@ -1859,6 +2262,10 @@ typedef struct packet_target
     BYTE        header;
     DWORD       dwVID;
     BYTE        bHPPercent;
+#ifdef ENABLE_TARGET_HP_SYSTEM
+	DWORD		dwActualHP;
+	DWORD		dwMaxHP;
+#endif
 } TPacketGCTarget;
 
 typedef struct packet_damage_info
@@ -1868,6 +2275,8 @@ typedef struct packet_damage_info
 	BYTE flag;
 	int  damage;
 } TPacketGCDamageInfo;
+
+
 
 typedef struct packet_mount
 {
@@ -1972,6 +2381,9 @@ typedef struct SPlayerSkill
 	BYTE bMasterType;
 	BYTE bLevel;
 	time_t tNextRead;
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+	BYTE bBooks;
+#endif
 } TPlayerSkill;
 
 typedef struct packet_skill_level_new
@@ -2025,6 +2437,63 @@ typedef struct packet_warp
 	LONG			lAddr;
 	WORD			wPort;
 } TPacketGCWarp;
+
+#ifdef ENABLE_FAST_WARP
+enum EFastWarpSubHeaderGC
+{
+	FAST_WARP_SUBHEADER_GC_PREPARE,
+	FAST_WARP_SUBHEADER_GC_COMMIT,
+	FAST_WARP_SUBHEADER_GC_FINISH,
+	FAST_WARP_SUBHEADER_GC_ABORT,
+};
+
+enum EFastWarpSubHeaderCG
+{
+	FAST_WARP_SUBHEADER_CG_READY,
+	FAST_WARP_SUBHEADER_CG_ACTIVATED,
+	FAST_WARP_SUBHEADER_CG_FAILED,
+};
+
+enum EFastWarpMode
+{
+	FAST_WARP_MODE_SAME_INSTANCE,
+	FAST_WARP_MODE_SAME_CORE_MAP,
+};
+
+enum EFastWarpResult
+{
+	FAST_WARP_RESULT_OK,
+	FAST_WARP_RESULT_REJECTED,
+	FAST_WARP_RESULT_TIMEOUT,
+	FAST_WARP_RESULT_CLIENT_FAILED,
+	FAST_WARP_RESULT_DESTINATION_LOST,
+};
+
+typedef struct packet_gc_fast_warp
+{
+	BYTE	bHeader;
+	BYTE	bSubHeader;
+	BYTE	bMode;
+	BYTE	bResult;
+	DWORD	dwToken;
+	LONG	lMapIndex;
+	LONG	lX;
+	LONG	lY;
+	DWORD	dwFlags;
+	char	szBGMName[25];
+	float	fBGMVolume;
+} TPacketGCFastWarp;
+
+typedef struct packet_cg_fast_warp
+{
+	BYTE	bHeader;
+	BYTE	bSubHeader;
+	BYTE	bStatus;
+	BYTE	bReserved;
+	DWORD	dwToken;
+	DWORD	dwClientElapsedMS;
+} TPacketCGFastWarp;
+#endif
 
 typedef struct packet_party_invite
 {
@@ -2182,7 +2651,11 @@ typedef struct packet_guild_sub_info
     DWORD exp;
     BYTE level;
     char name[GUILD_NAME_MAX_LEN+1];
+#ifdef FULL_YANG
+	GoldType gold;
+#else
 	DWORD gold;
+#endif
 	BYTE hasLand;
 } TPacketGCGuildInfo;
 
@@ -2394,7 +2867,7 @@ struct TPacketGCGuildToken {
 typedef struct SEquipmentItemSet
 {
 	DWORD   vnum;
-	BYTE    count;
+	WORD    count;
 	long    alSockets[ITEM_SOCKET_SLOT_MAX_NUM];
 	TPlayerItemAttribute aAttr[ITEM_ATTRIBUTE_SLOT_MAX_NUM];
 } TEquipmentItemSet;
@@ -2432,6 +2905,9 @@ enum
 	CREATE_TARGET_TYPE_NONE,
 	CREATE_TARGET_TYPE_LOCATION,
 	CREATE_TARGET_TYPE_CHARACTER,
+#ifdef ENABLE_SEARCH_SHOP
+	CREATE_TARGET_TYPE_SHOP_SEARCH,
+#endif
 };
 
 typedef struct SPacketGCTargetCreateNew
@@ -2504,6 +2980,9 @@ typedef struct packet_dig_motion
     DWORD vid;
     DWORD target_vid;
 	BYTE count;
+#ifdef ENABLE_CZAS_RUDY
+	DWORD dwOreRemainSec;
+#endif
 } TPacketGCDigMotion;
 
 typedef struct SPacketGCOnTime
@@ -2602,6 +3081,78 @@ typedef struct packet_autoban_quiz
 } TPacketGCAutoBanQuiz;
 // END_OF_AUTOBAN
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+typedef struct SOfflineShopItemTable
+{
+	BYTE		bDisplayPos;
+	TItemPos	itemPos;
+	long long	lPrice;
+} TOfflineShopItemTable;
+
+typedef struct TPacketCGMyOfflineShop
+{
+	BYTE	bHeader;
+	char	szSign[SHOP_SIGN_MAX_LEN + 1];
+	BYTE	bCount;
+	BYTE	bTime;
+} TPacketCGMyOfflineShop;
+
+// [DEV] OfflineShop: jawny payload zakupu niesie pozycje i cene widziana przez klienta, zgodnie z walidacja serwera.
+typedef struct TPacketCGOfflineShopBuy
+{
+	BYTE	bCount;
+	BYTE	bPos;
+	long long	llSeenPrice;
+} TPacketCGOfflineShopBuy;
+
+typedef struct packet_offline_shop_start
+{
+	// [DEV] OfflineShop: klient trzyma owner_vid w strukturze tak samo jak serwer, bez recznego przesuwania bufora.
+	DWORD		owner_vid;
+#ifdef ENABLE_SHOP_OFFLINE_LOCK
+	int			lock_index;
+#endif
+	struct packet_shop_item		items[OFFLINE_SHOP_HOST_ITEM_MAX_NUM];
+} TPacketGCOfflineShopStart;
+
+typedef struct packet_offline_shop_money
+{
+	long long	dwMoney;
+} TPacketGCOfflineShopMoney;
+
+#ifdef ENABLE_SHOP_OFFLINE_HISTORY
+enum
+{
+	OFFLINE_SHOP_HISTORY_MAX_NUM = 100,
+	OFFLINE_SHOP_HISTORY_DATE_MAX_LEN = 19,
+
+	OFFLINE_SHOP_HISTORY_TYPE_SELL = 0,
+	OFFLINE_SHOP_HISTORY_TYPE_BUY = 1,
+	OFFLINE_SHOP_HISTORY_TYPE_MAX,
+};
+
+typedef struct packet_offline_shop_history_request
+{
+	BYTE					bType;
+} TPacketCGOfflineShopHistory;
+
+typedef struct packet_offline_shop_history_item
+{
+	struct packet_shop_item	item;
+	char					szBuyerName[CHARACTER_NAME_MAX_LEN + 1];
+	char					szSellTime[OFFLINE_SHOP_HISTORY_DATE_MAX_LEN + 1];
+} TPacketGCOfflineShopHistoryItem;
+
+typedef struct packet_offline_shop_history
+{
+	BYTE							bType;
+	BYTE							bCount;
+	TPacketGCOfflineShopHistoryItem	items[OFFLINE_SHOP_HISTORY_MAX_NUM];
+} TPacketGCOfflineShopHistory;
+#endif
+#endif
+
+
 #ifdef _IMPROVED_PACKET_ENCRYPTION_
 struct TPacketKeyAgreement
 {
@@ -2625,6 +3176,14 @@ typedef struct SPacketGCSpecificEffect
 	DWORD vid;
 	char effect_file[128];
 } TPacketGCSpecificEffect;
+
+#ifdef ENABLE_ANTY_EXP
+typedef struct SPacketGCAntyExp
+{
+	BYTE bHeader;
+	BYTE bActive;
+} TPacketGCAntyExp;
+#endif
 
 enum EDragonSoulRefineWindowRefineType
 {
@@ -2672,6 +3231,202 @@ typedef struct SChannelStatus
 	WORD nPort; // @fixme024 (max port limit 32767 to 65535)
 	BYTE bStatus;
 } TChannelStatus;
+
+
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+typedef struct packet_table_weekly_rank
+{
+	int		rank;
+	char	name[33];
+	int		points;
+	int		empire;
+	int		job;
+} TPacketGCTableWeeklyRank;
+
+typedef struct packet_send_weekly_rank2
+{
+	BYTE 			bHeader;
+	TPacketGCTableWeeklyRank rankingData[10];
+} TPacketGCSendWeeklyRank;
+
+typedef struct packet_send_weekly_page
+{
+	BYTE bHeader;
+	BYTE page;
+	int season;
+	bool can_select;
+} TPacketGCSelectWeeklyPage;
+
+typedef struct packet_select_weekly_rank
+{
+	BYTE	bHeader;
+	BYTE	page;
+} TPacketCGSelectWeeklyRank;
+#endif
+
+#ifdef ENABLE_SERVER_LOTTERY
+enum ELotterySubHeaderCG
+{
+	LOTTERY_SUBHEADER_CG_OPEN = 0,
+	LOTTERY_SUBHEADER_CG_DONATE = 1,
+};
+
+enum ELotterySubHeaderGC
+{
+	LOTTERY_SUBHEADER_GC_INFO = 0,
+	LOTTERY_SUBHEADER_GC_ERROR = 1,
+};
+
+typedef struct SPacketCGServerLottery
+{
+	BYTE	header;
+	BYTE	subheader;
+	WORD	count;
+} TPacketCGServerLottery;
+
+typedef struct SLotteryRankEntry
+{
+	BYTE	level;
+	char	name[CHARACTER_NAME_MAX_LEN + 1];
+	DWORD	amount;
+	float	percent;
+	BYTE	slot;
+} TLotteryRankEntry;
+
+typedef struct SPacketGCServerLotteryHeader
+{
+	BYTE	header;
+	WORD	size;
+	BYTE	subheader;
+} TPacketGCServerLotteryHeader;
+
+typedef struct SPacketGCServerLotteryInfo
+{
+	DWORD	configId;
+	char	lotteryName[33];
+	DWORD	itemDonateVnum;
+	BYTE	itemDonateCount;
+	DWORD	prizeVnum;
+	WORD	prizeCount;
+	DWORD	totalPool;
+	DWORD	endTime;
+	BYTE	slot;
+	BYTE	poolPrizePercent;
+	BYTE	myLevel;
+	char	myName[CHARACTER_NAME_MAX_LEN + 1];
+	DWORD	myAmount;
+	float	myPercent;
+	BYTE	rankCount;
+} TPacketGCServerLotteryInfo;
+
+typedef struct SPacketGCServerLotteryError
+{
+	BYTE	header;
+	WORD	size;
+	BYTE	subheader;
+	BYTE	errorCode;
+} TPacketGCServerLotteryError;
+#endif
+
+#ifdef ENABLE_SOUL_STONE_EXCHANGE
+enum ESOULSTONE_ERROR : BYTE
+{
+	SOULSTONE_ERR_NOT_ENOUGH_YANG = 0,
+	SOULSTONE_ERR_NO_STONES = 1,
+	SOULSTONE_ERR_INV_FULL = 2,
+	SOULSTONE_ERR_INVALID_ITEM = 3,
+};
+
+typedef struct SPacketCGSoulStoneExchange
+{
+	BYTE	header;
+	BYTE	count;
+	WORD	positions[18];
+} TPacketCGSoulStoneExchange;
+
+typedef struct SPacketGCSoulStoneExchange
+{
+	BYTE	header;
+	BYTE	subheader;
+	WORD	value;
+} TPacketGCSoulStoneExchange;
+#endif
+
+#ifdef ENABLE_TRASH_SYSTEM
+typedef struct STrashPacketCG
+{
+	BYTE	header;
+	uint8_t	items_count;
+} TTrashPacketCG;
+
+typedef struct STrashPacketGC
+{
+	BYTE	header;
+	WORD	size;
+} TTrashPacketGC;
+
+typedef struct STrashItemInfo
+{
+	uint8_t		slot;
+	TItemPos	item_pos;
+} TTrashItemInfo;
+#endif
+
+#ifdef ENABLE_SAVED_LOCATIONS
+typedef struct SPacketCGSaveLocation
+{
+	BYTE byHeader;
+	BYTE byIdx;
+	char szName[MAX_SAVED_LOCATION_NAME_LENGTH + 1];
+} TPacketCGSaveLocation;
+
+typedef struct SPacketCGRenameLocation
+{
+	BYTE byHeader;
+	BYTE byIdx;
+	char szName[MAX_SAVED_LOCATION_NAME_LENGTH + 1];
+} TPacketCGRenameLocation;
+
+typedef struct SPacketGCLocationAppend
+{
+	BYTE byHeader;
+	BYTE byIdx;
+	DWORD dwGlobalX;
+	DWORD dwGlobalY;
+	DWORD dwLocalX;
+	DWORD dwLocalY;
+	char szName[MAX_SAVED_LOCATION_NAME_LENGTH + 1];
+} TPacketGCLocationAppend;
+#endif
+
+#ifdef ENABLE_LRN_LOCATION_SYSTEM
+enum ELocationSystemAction
+{
+	HEADER_LOCATION_SYSTEM_DELETE = 1,
+	HEADER_LOCATION_SYSTEM_CREATE = 2,
+	HEADER_LOCATION_SYSTEM_WARP = 3,
+};
+
+typedef struct SPacketGCSendLocationData
+{
+	BYTE	header;
+	BYTE	position[MAX_LOCATION_POSITION];
+	int		map_index[MAX_LOCATION_POSITION];
+	char	name[MAX_LOCATION_CHAR_STRING];
+	int		posx[MAX_LOCATION_POSITION];
+	int		posy[MAX_LOCATION_POSITION];
+} TPacketGCSendLocationData;
+
+typedef struct SPacketCGSendLocationManager
+{
+	BYTE	header;
+	BYTE	action;
+	BYTE	position;
+	char	name[MAX_LOCATION_CHAR_STRING];
+} TPacketCGSendLocationManager;
+#endif
+
+
 
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 enum EAcceInfo
@@ -2725,6 +3480,228 @@ typedef struct SAcceResult
 	DWORD	dwMaxAbs;
 } TAcceResult;
 #endif
+
+
+
+#ifdef ENABLE_SWITCHBOT
+enum ECGSwitchbotSubheader
+{
+	SUBHEADER_CG_SWITCHBOT_START,
+	SUBHEADER_CG_SWITCHBOT_STOP,
+};
+
+struct TPacketCGSwitchbot
+{
+	BYTE header;
+	WORD size;
+	BYTE subheader;
+	BYTE slot;
+};
+
+enum EGCSwitchbotSubheader
+{
+	SUBHEADER_GC_SWITCHBOT_UPDATE,
+	SUBHEADER_GC_SWITCHBOT_UPDATE_ITEM,
+#ifdef ENABLE_SWITCHBOT_OPTIMIZE
+	SUBHEADER_GC_SWITCHBOT_UPDATE_ITEM_ATTR,
+#endif
+	SUBHEADER_GC_SWITCHBOT_SEND_ATTRIBUTE_INFORMATION,
+};
+
+struct TPacketGCSwitchbot
+{
+	BYTE header;
+	WORD size;
+	BYTE subheader;
+};
+
+struct TSwitchbotUpdateItem
+{
+	BYTE	slot;
+	DWORD	vnum;
+	DWORD	count;
+	long	alSockets[ITEM_SOCKET_SLOT_MAX_NUM];
+	TPlayerItemAttribute aAttr[ITEM_ATTRIBUTE_SLOT_MAX_NUM];
+};
+
+#ifdef ENABLE_SWITCHBOT_OPTIMIZE
+struct TSwitchbotUpdateItemAttr
+{
+	BYTE	slot;
+	TPlayerItemAttribute aAttr[ITEM_ATTRIBUTE_SLOT_MAX_NUM];
+};
+#endif
+
+#endif
+
+#ifdef ENABLE_ITEMSHOP
+// 1.1: Ujednolicony, rozmiarowy protokol sklepu zamiast komend czatu.
+enum EItemShopCGSubheader
+{
+	ITEMSHOP_SUBHEADER_CG_OPEN,
+	ITEMSHOP_SUBHEADER_CG_BUY,
+	ITEMSHOP_SUBHEADER_CG_MANAGE,
+};
+
+enum EItemShopGCSubheader
+{
+	ITEMSHOP_SUBHEADER_GC_ITEM,
+	ITEMSHOP_SUBHEADER_GC_COINS,
+	ITEMSHOP_SUBHEADER_GC_CLEAR,
+	ITEMSHOP_SUBHEADER_GC_OPEN,
+	ITEMSHOP_SUBHEADER_GC_EDITOR,
+	ITEMSHOP_SUBHEADER_GC_UPDATE,
+	ITEMSHOP_SUBHEADER_GC_DELETE,
+	// 1.2.1: Klient odbiera kod bledu i wyswietla lokalizowany popup.
+	ITEMSHOP_SUBHEADER_GC_ERROR,
+	// 2.2.5: GAME potwierdza, ze klient ma kompletny cache danych ofert.
+	ITEMSHOP_SUBHEADER_GC_DATA_VERSION,
+	// 2.2.5: Kategorie sa wysylane przez GAME przed lista ofert.
+	ITEMSHOP_SUBHEADER_GC_CATEGORY,
+};
+
+enum
+{
+	// 2.2.5: Musi odpowiadac maksymalnej liczbie bajtow VARCHAR(25) UTF8MB3 z GAME.
+	ITEMSHOP_CATEGORY_NAME_MAX_LEN = 75,
+};
+
+enum EItemShopError
+{
+	ITEMSHOP_ERROR_NOT_ENOUGH_COINS,
+	ITEMSHOP_ERROR_INVENTORY_FULL,
+	ITEMSHOP_ERROR_WARP,
+	ITEMSHOP_ERROR_NON_EDITOR,
+	ITEMSHOP_ERROR_COUNT,
+	ITEMSHOP_ERROR_UNKNOWN_ERROR,
+	// 2.1: Kody musza odpowiadac kolejnosci enum GAME.
+	ITEMSHOP_ERROR_SOLD_OUT,
+	ITEMSHOP_ERROR_EXPIRED,
+};
+
+struct TPacketCGItemShop
+{
+	BYTE header;
+	WORD size;
+	BYTE subheader;
+};
+
+struct TPacketGCItemShop
+{
+	BYTE header;
+	WORD size;
+	BYTE subheader;
+};
+
+struct TPacketCGItemShopBuy
+{
+	DWORD id;
+	DWORD category;
+	BYTE count;
+};
+
+struct TPacketCGItemShopOpen
+{
+	// 2.2.5: To tylko wersja cache, nigdy dane autorytatywne z klienta.
+	DWORD dwDataVersion;
+};
+
+struct TPacketGCItemShopCategory
+{
+	BYTE bCategory;
+	char szName[ITEMSHOP_CATEGORY_NAME_MAX_LEN + 1];
+};
+
+struct TPacketGCItemShopDelete
+{
+	DWORD id;
+	DWORD category;
+};
+
+struct TItemShopItem
+{
+	DWORD vnum;
+	BYTE count;
+	DWORD price;
+	// 2.0: Klient wyswietla rabat otrzymany w danych autorytatywnych z GAME.
+	BYTE discount;
+	BYTE category;
+	DWORD id;
+	// 1.2.1: Pole musi miec identyczne polozenie jak w GAME i DB.
+	DWORD additional_time;
+	// 2.1: Klient wyswietla globalny limit, lecz nie jest jego zrodlem prawdy.
+	DWORD limited_time;
+	DWORD limited_count;
+	DWORD limited_buy_count;
+	long alSockets[ITEM_SOCKET_SLOT_MAX_NUM];
+	TPlayerItemAttribute aAttr[ITEM_ATTRIBUTE_SLOT_MAX_NUM];
+};
+
+struct TPacketCGItemShopManage
+{
+	BYTE action;
+	TItemShopItem item;
+};
+
+// 1.1: Ten kontrakt binarny musi pozostac zgodny z GAME 32-bit.
+static_assert(sizeof(TPacketCGItemShop) == 4, "Invalid TPacketCGItemShop size");
+static_assert(sizeof(TPacketGCItemShop) == 4, "Invalid TPacketGCItemShop size");
+static_assert(sizeof(TPacketCGItemShopBuy) == 9, "Invalid TPacketCGItemShopBuy size");
+static_assert(sizeof(TPacketCGItemShopOpen) == 4, "Invalid TPacketCGItemShopOpen size");
+// 2.2.5: Rozmiar musi odpowiadac GAME: BYTE identyfikatora plus char[76].
+static_assert(sizeof(TPacketGCItemShopCategory) == 77, "Invalid TPacketGCItemShopCategory size");
+static_assert(sizeof(TPacketCGItemShopManage) == 65, "Invalid TPacketCGItemShopManage size");
+static_assert(sizeof(TPacketGCItemShopDelete) == 8, "Invalid TPacketGCItemShopDelete size");
+static_assert(sizeof(TItemShopItem) == 64, "Invalid TItemShopItem size");
+#endif
+
+#ifdef DROP_WIKI
+typedef struct SPacketCGDropItem {
+	BYTE	bHeader;
+} TPacketCGDropItem;
+
+typedef struct packet_target_drop {
+	BYTE	header;
+	WORD	raceVnum;
+	WORD	size;
+	DWORD	items[ITEM_DROP_SIZE];
+} TPacketGCTargetDrop;
+#endif
+
+#if defined(ENABLE_SKILLBOOK_COMB_SYSTEM)
+typedef struct SPacketCGSkillBookCombination
+{
+	BYTE bHeader;
+	BYTE bAction;
+	TItemPos CombItemGrid[SKILLBOOK_COMB_SLOT_MAX];
+} TPacketCGSkillBookCombination;
+#endif
+
+#ifdef LOTERIA_MOJA
+typedef struct SPacketFortuneItemsInfo
+{
+	BYTE	header;
+	DWORD	dwSessionId;
+	DWORD	dwItemVnums[FORTUNE_REWARD_COUNT];
+	BYTE	RewardIndex;
+} TPacketFortuneItemsInfo;
+
+typedef struct SPacketFortuneReward
+{
+	BYTE	header;
+	BYTE	bResult;
+} TPacketGCFortuneReward;
+#endif
+
+#ifdef ENABLE_STATYSTYKI
+typedef struct SPacketGCSpecialFlag
+{
+	BYTE		header;					// = HEADER_GC_SPECIAL_FLAG (141)
+	char		cFlag[33];				// nazwa flagi (max 32 znaki + null terminator)
+	long long	llValue;				// wartosc (8 bajtow)
+} TPacketGCSpecialFlag;
+
+#endif // ENABLE_STATYSTYKI
 
 #pragma pack(pop)
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

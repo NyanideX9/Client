@@ -6,6 +6,9 @@
 #include "InstanceBase.h"
 #include "PythonPlayer.h"
 #include "../gamelib/GameLibDefines.h"
+#ifdef natek_fix35
+#include "PythonPlayer.h"
+#endif
 
 std::map<std::string, DWORD> CPythonSkill::SSkillData::ms_StatusNameMap;
 std::map<std::string, DWORD> CPythonSkill::SSkillData::ms_NewMinStatusNameMap;
@@ -914,10 +917,7 @@ CPythonSkill::CPythonSkill()
 	m_SkillTypeIndexMap.emplace("sura", SKILL_TYPE_ACTIVE);
 	m_SkillTypeIndexMap.emplace("shaman", SKILL_TYPE_ACTIVE);
 	m_SkillTypeIndexMap.emplace("passive", SKILL_TYPE_ACTIVE);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	m_SkillTypeIndexMap.emplace("78skill", SKILL_TYPE_ACTIVE);
-	m_SkillTypeIndexMap.emplace("wolfman", SKILL_TYPE_ACTIVE);
-#endif
+
 	m_SkillTypeIndexMap.emplace("mount_upgrade", SKILL_TYPE_ACTIVE);
 
 	m_SkillAttributeIndexMap.emplace("NEED_POISON_BOTTLE", SKILL_ATTRIBUTE_NEED_POISON_BOTTLE);
@@ -945,6 +945,8 @@ CPythonSkill::CPythonSkill()
 	m_SkillAttributeIndexMap.emplace("CIRCLE_RANGE", SKILL_ATTRIBUTE_CIRCLE_RANGE);
 	m_SkillAttributeIndexMap.emplace("SEARCH_TARGET", SKILL_ATTRIBUTE_SEARCH_TARGET);
 	m_SkillAttributeIndexMap.emplace("IGNORE_BLOCK", SKILL_ATTRIBUTE_IGNORE_BLOCK);
+	m_SkillAttributeIndexMap.emplace("USE_STAMINA", SKILL_ATTRIBUTE_USE_STAMINA);
+
 
 	m_SkillNeedWeaponIndexMap.emplace("SWORD", SKILL_NEED_WEAPON_SWORD);
 	m_SkillNeedWeaponIndexMap.emplace("DAGGER", SKILL_NEED_WEAPON_DAGGER);
@@ -956,9 +958,6 @@ CPythonSkill::CPythonSkill()
 	m_SkillNeedWeaponIndexMap.emplace("ARROW", SKILL_NEED_WEAPON_ARROW);
 	m_SkillNeedWeaponIndexMap.emplace("EMPTY_HAND", SKILL_NEED_WEAPON_EMPTY_HAND);
 	m_SkillNeedWeaponIndexMap.emplace("MOUNT_SPEAR", SKILL_NEED_WEAPON_MOUNT_SPEAR);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	m_SkillNeedWeaponIndexMap.emplace("CLAW", SKILL_NEED_WEAPON_CLAW);
-#endif
 
 	m_SkillWeaponTypeIndexMap.emplace("SWORD", CItemData::WEAPON_SWORD);
 	m_SkillWeaponTypeIndexMap.emplace("DAGGER", CItemData::WEAPON_DAGGER);
@@ -969,9 +968,7 @@ CPythonSkill::CPythonSkill()
 	m_SkillWeaponTypeIndexMap.emplace("FAN", CItemData::WEAPON_FAN);
 	m_SkillWeaponTypeIndexMap.emplace("ARROW", CItemData::WEAPON_ARROW);
 	m_SkillWeaponTypeIndexMap.emplace("MOUNT_SPEAR", CItemData::WEAPON_MOUNT_SPEAR);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	m_SkillWeaponTypeIndexMap.emplace("CLAW", CItemData::WEAPON_CLAW);
-#endif
+
 #ifdef ENABLE_QUIVER_SYSTEM
 	m_SkillWeaponTypeIndexMap.emplace("QUIVER", CItemData::WEAPON_QUIVER);
 #endif
@@ -1051,10 +1048,7 @@ CPythonSkill::CPythonSkill()
 	m_PathNameMap.emplace("SURA", "sura");
 	m_PathNameMap.emplace("SHAMAN", "shaman");
 	m_PathNameMap.emplace("PASSIVE", "passive");
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	m_PathNameMap.emplace("78SKILL", "78skill");
-	m_PathNameMap.emplace("WOLFMAN", "wolfman");
-#endif
+
 	m_PathNameMap.emplace("SUPPORT", "common/support");
 	m_PathNameMap.emplace("GUILD", "common/guild");
 	m_PathNameMap.emplace("HORSE", "common/horse");
@@ -1158,6 +1152,8 @@ BOOL CPythonSkill::SSkillData::IsUseHPSkill()
 {
 	return 0 != (dwSkillAttribute & SKILL_ATTRIBUTE_USE_HP);
 }
+
+
 
 BOOL CPythonSkill::SSkillData::IsStandingSkill()
 {
@@ -1679,6 +1675,41 @@ PyObject * skillGetSkillAffectDescription(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildValue("s", c_pSkillData->GetAffectDescription(iAffectIndex, fSkillPoint));
 }
 
+#ifdef natek_fix35
+PyObject * skillGetSkillCoolTime(PyObject * poSelf, PyObject * poArgs)
+{
+	int iSkillIndex;
+	if (!PyTuple_GetInteger(poArgs, 0, &iSkillIndex))
+		return Py_BadArgument();
+
+	float fSkillPoint;
+	if (!PyTuple_GetFloat(poArgs, 1, &fSkillPoint))
+		return Py_BadArgument();
+
+	CPythonSkill::SSkillData * c_pSkillData;
+	if (!CPythonSkill::Instance().GetSkillData(iSkillIndex, &c_pSkillData))
+		return Py_BuildException("skill.GetSkillCoolTime - Failed to find skill by %d", iSkillIndex);
+
+	int iSkillCoolTime = c_pSkillData->GetSkillCoolTime(fSkillPoint);
+	int iCastingSpeed = CPythonPlayer::Instance().GetStatus(POINT_CASTING_SPEED);
+
+	int iSpd = 100 - iCastingSpeed;
+
+	if (iSpd > 0)
+		iSpd = 100 + iSpd;
+	else if (iSpd < 0)
+		iSpd = 10000 / (100 - iSpd);
+	else
+		iSpd = 100;
+
+	iSkillCoolTime = iSkillCoolTime * iSpd / 100;
+
+	if (iSkillCoolTime < 0)
+		iSkillCoolTime = 0;
+
+	return Py_BuildValue("i", iSkillCoolTime);
+}
+#else
 PyObject * skillGetSkillCoolTime(PyObject * poSelf, PyObject * poArgs)
 {
 	int iSkillIndex;
@@ -1695,6 +1726,8 @@ PyObject * skillGetSkillCoolTime(PyObject * poSelf, PyObject * poArgs)
 
 	return Py_BuildValue("i", c_pSkillData->GetSkillCoolTime(fSkillPoint));
 }
+#endif
+
 
 PyObject * skillGetSkillNeedSP(PyObject * poSelf, PyObject * poArgs)
 {
@@ -1972,6 +2005,8 @@ PyObject * skillIsUseHPSkill(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildValue("i", c_pSkillData->IsUseHPSkill());
 }
 
+
+
 PyObject * skillIsStandingSkill(PyObject * poSelf, PyObject * poArgs)
 {
 	int iSkillIndex;
@@ -2236,6 +2271,7 @@ void initskill()
 		{ "GetNeedCharacterLevel",					skillGetNeedCharacterLevel,					METH_VARARGS },
 		{ "IsToggleSkill",							skillIsToggleSkill,							METH_VARARGS },
 		{ "IsUseHPSkill",							skillIsUseHPSkill,							METH_VARARGS },
+
 		{ "IsStandingSkill",						skillIsStandingSkill,						METH_VARARGS },
 		{ "CanUseSkill",							skillCanUseSkill,							METH_VARARGS },
 		{ "GetIconName",							skillGetIconName,							METH_VARARGS },
@@ -2261,11 +2297,15 @@ void initskill()
 	PyModule_AddIntConstant(poModule, "SKILL_TYPE_SUPPORT",	CPythonSkill::SKILL_TYPE_SUPPORT);
 	PyModule_AddIntConstant(poModule, "SKILL_TYPE_GUILD",	CPythonSkill::SKILL_TYPE_GUILD);
 	PyModule_AddIntConstant(poModule, "SKILL_TYPE_HORSE",	CPythonSkill::SKILL_TYPE_HORSE);
+#ifdef ENABLE_SPRINT_SHIFT
+	PyModule_AddIntConstant(poModule, "SKILL_SPRINT", 132);
+#endif
 	PyModule_AddIntConstant(poModule, "SKILL_TYPE_MAX_NUM",	CPythonSkill::SKILL_TYPE_MAX_NUM);
 
 	PyModule_AddIntConstant(poModule, "SKILL_GRADE_COUNT",		CPythonSkill::SKILL_GRADE_COUNT);
 	PyModule_AddIntConstant(poModule, "SKILL_GRADE_STEP_COUNT",	CPythonSkill::SKILL_GRADE_STEP_COUNT);
 	PyModule_AddIntConstant(poModule, "SKILL_GRADEGAP",			CPythonSkill::SKILL_GRADEGAP);
 	PyModule_AddIntConstant(poModule, "SKILL_EFFECT_COUNT",		CPythonSkill::SKILL_EFFECT_COUNT);
+
 }
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

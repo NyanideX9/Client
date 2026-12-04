@@ -7,6 +7,32 @@
 #include "../eterlib/ResourceManager.h"
 #include "../etergrnlib/util.h"
 
+
+#ifdef natek_fix34
+namespace
+{
+	bool IsSameLODTexturePath(CGraphicThing* pModelThing, CGraphicThing* pLODModelThing)
+	{
+		if (!pModelThing || !pLODModelThing)
+			return false;
+
+		if (pModelThing->GetTextureCount() != pLODModelThing->GetTextureCount())
+			return false;
+
+		for (int i = 0; i < pModelThing->GetTextureCount(); ++i)
+		{
+			const char* c_szTexturePath = pModelThing->GetTexturePath(i);
+			const char* c_szLODTexturePath = pLODModelThing->GetTexturePath(i);
+
+			if (0 != strcmp(c_szTexturePath, c_szLODTexturePath))
+				return false;
+		}
+
+		return true;
+	}
+}
+#endif
+
 DWORD CActorInstance::GetVirtualID()
 {
 	return m_dwSelfVID;
@@ -179,41 +205,51 @@ void CActorInstance::SetShape(DWORD eShape, float fSpecular)
 		return;
 
 	CRaceData::SShape* pkShape=pRaceData->FindShape(eShape);
-	if (pkShape)
+if (pkShape)
+{
+	CResourceManager& rkResMgr = CResourceManager::Instance();
+
+	CGraphicThing* pModelThing = NULL;
+
+	if (pkShape->m_stModelFileName.empty())
 	{
-		CResourceManager& rkResMgr=CResourceManager::Instance();
+		pModelThing = pRaceData->GetBaseModelThing();
+	}
+	else
+	{
+		pModelThing = (CGraphicThing *)rkResMgr.GetResourcePointer(pkShape->m_stModelFileName.c_str());
+	}
 
-		if (pkShape->m_stModelFileName.empty())
+	RegisterModelThing(0, pModelThing);
+
+	if (!pkShape->m_stModelFileName.empty())
+	{
+		std::string stLODModelFileName;
+
+		char szLODModelFileNameEnd[256];
+		for (UINT uLODIndex = 1; uLODIndex <= 3; ++uLODIndex)
 		{
-			CGraphicThing* pModelThing = pRaceData->GetBaseModelThing();
-			RegisterModelThing(0, pModelThing);
+			sprintf(szLODModelFileNameEnd, "_lod_%.2d.gr2", uLODIndex);
+			stLODModelFileName = CFileNameHelper::NoExtension(pkShape->m_stModelFileName) + szLODModelFileNameEnd;
+
+			if (!rkResMgr.IsFileExist(stLODModelFileName.c_str()))
+				break;
+
+			CGraphicThing* pLODModelThing = (CGraphicThing *)rkResMgr.GetResourcePointer(stLODModelFileName.c_str());
+
+			if (!pLODModelThing)
+				break;
+
+#ifdef natek_fix34
+			if (!IsSameLODTexturePath(pModelThing, pLODModelThing))
+				break;
+#endif
+
+			RegisterLODThing(0, pLODModelThing);
 		}
-		else
-		{
-			CGraphicThing* pModelThing = (CGraphicThing *)rkResMgr.GetResourcePointer(pkShape->m_stModelFileName.c_str());
-			RegisterModelThing(0, pModelThing);
-		}
+	}
 
-		{
-			std::string stLODModelFileName;
-
-			char szLODModelFileNameEnd[256];
-			for (UINT uLODIndex=1; uLODIndex<=3; ++uLODIndex)
-			{
-				sprintf(szLODModelFileNameEnd, "_lod_%.2d.gr2", uLODIndex);
-				stLODModelFileName = CFileNameHelper::NoExtension(pkShape->m_stModelFileName) + szLODModelFileNameEnd;
-				if (!rkResMgr.IsFileExist(stLODModelFileName.c_str()))
-					break;
-
-				CGraphicThing* pLODModelThing = (CGraphicThing *)rkResMgr.GetResourcePointer(stLODModelFileName.c_str());
-				if (!pLODModelThing)
-					break;
-
-				RegisterLODThing(0, pLODModelThing);
-			}
-		}
-
-		SetModelInstance(0, 0, 0);
+	SetModelInstance(0, 0, 0);
 
 		const std::vector<CRaceData::SSkin>& c_rkVct_kSkin = pkShape->m_kVct_kSkin;
 		std::vector<CRaceData::SSkin>::const_iterator i;
@@ -249,13 +285,23 @@ void CActorInstance::SetShape(DWORD eShape, float fSpecular)
 		}
 		else
 		{
-			CGraphicThing* pModelThing = pRaceData->GetBaseModelThing();
-			RegisterModelThing(0, pModelThing);
 
-			CGraphicThing* pLODModelThing = pRaceData->GetLODModelThing();
+
+		CGraphicThing* pModelThing = pRaceData->GetBaseModelThing();
+		RegisterModelThing(0, pModelThing);
+		CGraphicThing* pLODModelThing = pRaceData->GetLODModelThing();
+
+		#ifdef natek_fix34
+		if (IsSameLODTexturePath(pModelThing, pLODModelThing))
 			RegisterLODThing(0, pLODModelThing);
+		#else
+		RegisterLODThing(0, pLODModelThing);
+		#endif
 
-			SetModelInstance(0, 0, 0);
+		SetModelInstance(0, 0, 0);
+
+
+
 		}
 	}
 

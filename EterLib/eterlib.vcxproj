@@ -85,7 +85,7 @@
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <Optimization>Disabled</Optimization>
-      <AdditionalIncludeDirectories>../../Extern/include</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>../../Extern/include;../../Extern/freetype-2.13.3/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32;_CRT_SECURE_NO_WARNINGS;_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS;_SILENCE_ALL_CXX20_DEPRECATION_WARNINGS;_DEBUG;_LIB;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
@@ -120,7 +120,7 @@
     <ClCompile>
       <Optimization>MaxSpeed</Optimization>
       <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
-      <AdditionalIncludeDirectories>../../Extern/include</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>../../Extern/include;../../Extern/freetype-2.13.3/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32;_CRT_SECURE_NO_WARNINGS;_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS;_SILENCE_ALL_CXX20_DEPRECATION_WARNINGS;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <StringPooling>true</StringPooling>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -156,7 +156,7 @@
     <ClCompile>
       <Optimization>MaxSpeed</Optimization>
       <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
-      <AdditionalIncludeDirectories>.;../../extern/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;../../extern/include;../../Extern/freetype-2.13.3/include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32;_CRT_SECURE_NO_WARNINGS;NDEBUG;DISTRIBUTE;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <StringPooling>true</StringPooling>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
@@ -236,6 +236,7 @@
     <ClCompile Include="GrpDevice.cpp" />
     <ClCompile Include="GrpMath.cpp" />
     <ClCompile Include="GrpScreen.cpp" />
+    <ClCompile Include="GrpShaderFX.cpp" />
     <ClCompile Include="JpegFile.cpp" />
     <ClCompile Include="StateManager.cpp" />
     <ClCompile Include="Resource.cpp" />
@@ -254,6 +255,7 @@
     <ClCompile Include="NetDevice.cpp" />
     <ClCompile Include="NetPacketHeaderMap.cpp" />
     <ClCompile Include="NetStream.cpp" />
+    <ClCompile Include="FontManager.cpp" />
     <ClCompile Include="GrpFontTexture.cpp" />
     <ClCompile Include="GrpText.cpp" />
     <ClCompile Include="GrpTextInstance.cpp" />
@@ -316,6 +318,7 @@
     <ClInclude Include="GrpDevice.h" />
     <ClInclude Include="GrpMath.h" />
     <ClInclude Include="GrpScreen.h" />
+    <ClInclude Include="GrpShaderFX.h" />
     <ClInclude Include="JpegFile.h" />
     <ClInclude Include="StateManager.h" />
     <ClInclude Include="Resource.h" />
@@ -334,6 +337,7 @@
     <ClInclude Include="NetDevice.h" />
     <ClInclude Include="NetPacketHeaderMap.h" />
     <ClInclude Include="NetStream.h" />
+    <ClInclude Include="FontManager.h" />
     <ClInclude Include="GrpFontTexture.h" />
     <ClInclude Include="GrpText.h" />
     <ClInclude Include="GrpTextInstance.h" />

@@ -37,7 +37,17 @@ void CParticleProperty::Clear()
 	m_bAttachFlag = FALSE;
 	m_bStretchFlag = FALSE;
 
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	m_bTerrainDeformationEnable = FALSE;
+	m_iTerrainDeformationSegmentCount = 8;
+	m_fTerrainDeformationEpsilon = 0.25f;
+	m_bTerrainDeformationKeepLocalZOffset = FALSE;
+#endif
+
+
+
 	m_bySrcBlendType = D3DBLEND_SRCALPHA;
+
 	m_byDestBlendType = D3DBLEND_ONE;
 	m_byColorOperationType = D3DTOP_MODULATE;
 
@@ -96,6 +106,13 @@ CParticleProperty & CParticleProperty::operator = ( const CParticleProperty& c_P
 
 	m_bAttachFlag = c_ParticleProperty.m_bAttachFlag;
 	m_bStretchFlag = c_ParticleProperty.m_bStretchFlag;
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+	m_bTerrainDeformationEnable = c_ParticleProperty.m_bTerrainDeformationEnable;
+	m_iTerrainDeformationSegmentCount = c_ParticleProperty.m_iTerrainDeformationSegmentCount;
+	m_fTerrainDeformationEpsilon = c_ParticleProperty.m_fTerrainDeformationEpsilon;
+	m_bTerrainDeformationKeepLocalZOffset = c_ParticleProperty.m_bTerrainDeformationKeepLocalZOffset;
+#endif
 
 	m_TimeEventGravity = c_ParticleProperty.m_TimeEventGravity;
 	m_TimeEventAirResistance = c_ParticleProperty.m_TimeEventAirResistance;

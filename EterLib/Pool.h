@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include "../eterBase/Debug.h"
+#include "../UserInterface/Locale_inc.h"
 
 //#define DYNAMIC_POOL_STRICT
 
@@ -30,9 +31,15 @@ class CDynamicPool
 
 		void Destroy()
 		{
+#ifdef ENABLE_MEMORY_POOLING
+			std::for_each(m_kVct_pkChunks.begin(), m_kVct_pkChunks.end(), DeleteChunk);
+			m_kVct_pkChunks.clear();
+#else
 			std::for_each(m_kVct_pkData.begin(), m_kVct_pkData.end(), Delete);
+#endif
 			m_kVct_pkData.clear();
 			m_kVct_pkFree.clear();
+			m_uUsedCapacity=0;
 		}
 
 		void Create(UINT uCapacity)
@@ -43,6 +50,10 @@ class CDynamicPool
 		}
 		T* Alloc()
 		{
+#ifdef ENABLE_MEMORY_POOLING
+			if (m_kVct_pkFree.empty())
+				Grow();
+#else
 			if (m_kVct_pkFree.empty())
 			{
 				T* pkNewData=new T;
@@ -50,6 +61,7 @@ class CDynamicPool
 				++m_uUsedCapacity;
 				return pkNewData;
 			}
+#endif
 
 			T* pkFreeData=m_kVct_pkFree.back();
 			m_kVct_pkFree.pop_back();
@@ -93,9 +105,43 @@ class CDynamicPool
 			delete pkData;
 		}
 
+#ifdef ENABLE_MEMORY_POOLING
+		static void DeleteChunk(T* pkChunk)
+		{
+			delete[] pkChunk;
+		}
+
+		void Grow()
+		{
+			const size_t uMaxChunkSize = 64;
+			const size_t uChunkSize = m_uInitCapacity ? std::min<size_t>(m_uInitCapacity, uMaxChunkSize) : 8;
+
+			// DEV: Create() bywa tylko rezerwą wskaźników; nie tworzymy tysięcy obiektów przy pierwszym Alloc().
+			m_kVct_pkData.reserve(m_kVct_pkData.size() + uChunkSize);
+			m_kVct_pkFree.reserve(m_kVct_pkFree.size() + uChunkSize);
+			m_kVct_pkChunks.reserve(m_kVct_pkChunks.size() + 1);
+
+			// DEV: rezerwujemy metadane przed alokacją bloku, aby błąd pamięci nie osierocił chunku.
+			T* pkChunk = new T[uChunkSize];
+			m_kVct_pkChunks.push_back(pkChunk);
+
+			for (size_t i = 0; i < uChunkSize; ++i)
+			{
+				T* pkData = pkChunk + i;
+				m_kVct_pkData.push_back(pkData);
+				m_kVct_pkFree.push_back(pkData);
+			}
+
+			m_uUsedCapacity += static_cast<UINT>(uChunkSize);
+		}
+#endif
+
 	protected:
 		std::vector<T*> m_kVct_pkData;
 		std::vector<T*> m_kVct_pkFree;
+#ifdef ENABLE_MEMORY_POOLING
+		std::vector<T*> m_kVct_pkChunks;
+#endif
 
 		UINT m_uInitCapacity;
 		UINT m_uUsedCapacity;

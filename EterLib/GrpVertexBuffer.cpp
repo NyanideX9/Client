@@ -25,36 +25,13 @@ void CGraphicVertexBuffer::SetStream(int stride, int layer) const
 	STATEMANAGER.SetStreamSource(layer, m_lpd3dVB, stride);
 }
 
-bool CGraphicVertexBuffer::LockRange(unsigned count, void** pretVertices) const
-{
-	if (!m_lpd3dVB)
-		return false;
-
-	DWORD dwLockSize=GetVertexStride() * count;
-	if (FAILED(m_lpd3dVB->Lock(0, dwLockSize, (BYTE **) pretVertices, m_dwLockFlag)))
-		return false;
-
-	return true;
-}
-
-bool CGraphicVertexBuffer::Lock(void ** pretVertices) const
-{
-	if (!m_lpd3dVB)
-		return false;
-
-	DWORD dwLockSize=GetVertexStride()*GetVertexCount();
-	if (FAILED(m_lpd3dVB->Lock(0, dwLockSize, (BYTE **) pretVertices, m_dwLockFlag)))
-		return false;
-
-	return true;
-}
 
 bool CGraphicVertexBuffer::Unlock() const
 {
 	if (!m_lpd3dVB)
 		return false;
 
-	if ( FAILED(m_lpd3dVB->Unlock()) )
+	if (FAILED(m_lpd3dVB->Unlock()))
 		return false;
 	return true;
 }
@@ -67,41 +44,19 @@ bool CGraphicVertexBuffer::IsEmpty() const
 		return false;
 }
 
-bool CGraphicVertexBuffer::LockDynamic(void** pretVertices)
-{
-	if (!m_lpd3dVB)
-		return false;
-
-	if (FAILED(m_lpd3dVB->Lock(0, 0, (BYTE**)pretVertices, 0)))
-		return false;
-
-	return true;
-}
-
-bool CGraphicVertexBuffer::Lock(void ** pretVertices)
-{
-	if (!m_lpd3dVB)
-		return false;
-
-	if (FAILED(m_lpd3dVB->Lock(0, 0, (BYTE**)pretVertices, m_dwLockFlag)))
-		return false;
-
-	return true;
-}
-
 bool CGraphicVertexBuffer::Unlock()
 {
 	if (!m_lpd3dVB)
 		return false;
 
-	if ( FAILED(m_lpd3dVB->Unlock()) )
+	if (FAILED(m_lpd3dVB->Unlock()))
 		return false;
 	return true;
 }
 
 bool CGraphicVertexBuffer::Copy(int bufSize, const void* srcVertices)
 {
-	void * dstVertices;
+	void* dstVertices;
 
 	if (!Lock(&dstVertices))
 		return false;
@@ -112,11 +67,127 @@ bool CGraphicVertexBuffer::Copy(int bufSize, const void* srcVertices)
 	return true;
 }
 
+
+
+bool CGraphicVertexBuffer::LockRange(unsigned count, void** pretVertices) const
+{
+	if (!m_lpd3dVB)
+		return false;
+
+	DWORD dwLockSize=GetVertexStride() * count;
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	HRESULT hr = m_lpd3dVB->Lock(0, dwLockSize, pretVertices, m_dwLockFlag);
+	if (FAILED(hr))
+	{
+		TraceError("CGraphicVertexBuffer::LockRange: hr=0x%08X usage=%u lock=%u pool=%u", hr, m_dwUsage, m_dwLockFlag, m_d3dPool);
+		return false;
+	}
+#else
+	if (FAILED(m_lpd3dVB->Lock(0, dwLockSize, pretVertices, m_dwLockFlag)))
+		return false;
+#endif
+#else
+	if (FAILED(m_lpd3dVB->Lock(0, dwLockSize, (BYTE **)pretVertices, m_dwLockFlag)))
+		return false;
+#endif
+
+	return true;
+}
+
+bool CGraphicVertexBuffer::Lock(void ** pretVertices) const
+{
+	if (!m_lpd3dVB)
+		return false;
+
+	DWORD dwLockSize=GetVertexStride()*GetVertexCount();
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	HRESULT hr = m_lpd3dVB->Lock(0, dwLockSize, pretVertices, m_dwLockFlag);
+	if (FAILED(hr))
+	{
+		TraceError("CGraphicVertexBuffer::Lock: hr=0x%08X usage=%u lock=%u pool=%u", hr, m_dwUsage, m_dwLockFlag, m_d3dPool);
+		return false;
+	}
+#else
+	if (FAILED(m_lpd3dVB->Lock(0, dwLockSize, pretVertices, m_dwLockFlag)))
+		return false;
+#endif
+#else
+	if (FAILED(m_lpd3dVB->Lock(0, dwLockSize, (BYTE **)pretVertices, m_dwLockFlag)))
+		return false;
+#endif
+
+	return true;
+}
+
+bool CGraphicVertexBuffer::LockDynamic(void** pretVertices)
+{
+	if (!m_lpd3dVB)
+		return false;
+
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	HRESULT hr = m_lpd3dVB->Lock(0, 0, pretVertices, 0);
+	if (FAILED(hr))
+	{
+		TraceError("CGraphicVertexBuffer::LockDynamic: hr=0x%08X usage=%u lock=0 pool=%u", hr, m_dwUsage, m_d3dPool);
+		return false;
+	}
+#else
+	if (FAILED(m_lpd3dVB->Lock(0, 0, pretVertices, 0)))
+		return false;
+#endif
+#else
+	if (FAILED(m_lpd3dVB->Lock(0, 0, (BYTE**)pretVertices, 0)))
+		return false;
+#endif
+
+	return true;
+}
+
+bool CGraphicVertexBuffer::Lock(void ** pretVertices)
+{
+	if (!m_lpd3dVB)
+		return false;
+
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	HRESULT hr = m_lpd3dVB->Lock(0, 0, pretVertices, m_dwLockFlag);
+	if (FAILED(hr))
+	{
+		TraceError("CGraphicVertexBuffer::Lock: hr=0x%08X usage=%u lock=%u pool=%u", hr, m_dwUsage, m_dwLockFlag, m_d3dPool);
+		return false;
+	}
+#else
+	if (FAILED(m_lpd3dVB->Lock(0, 0, pretVertices, m_dwLockFlag)))
+		return false;
+#endif
+#else
+	if (FAILED(m_lpd3dVB->Lock(0, 0, (BYTE**)pretVertices, m_dwLockFlag)))
+		return false;
+#endif
+
+	return true;
+}
+
+
 bool CGraphicVertexBuffer::CreateDeviceObjects()
 {
 	assert(ms_lpd3dDevice != NULL);
 	assert(m_lpd3dVB == NULL);
-
+#ifdef DIRECTX9
+	if (FAILED(
+		ms_lpd3dDevice->CreateVertexBuffer(
+		m_dwBufferSize,
+		m_dwUsage,
+		m_dwFVF,
+		m_d3dPool,
+		&m_lpd3dVB,
+		nullptr)
+		))
+		return false;
+#else
 	if (FAILED(
 		ms_lpd3dDevice->CreateVertexBuffer(
 		m_dwBufferSize,
@@ -126,6 +197,7 @@ bool CGraphicVertexBuffer::CreateDeviceObjects()
 		&m_lpd3dVB)
 		))
 		return false;
+#endif
 
 	return true;
 }

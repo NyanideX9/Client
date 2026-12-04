@@ -1,5 +1,6 @@
 #pragma once
 
+#include "StdAfx.h"
 #include "AbstractCharacterManager.h"
 #include "InstanceBase.h"
 #include "../GameLib/PhysicsObject.h"
@@ -74,6 +75,40 @@ class CPythonCharacterManager : public CSingleton<CPythonCharacterManager>, publ
 		void 								DestroyAliveInstanceMap();
 		void 								DestroyDeadInstanceList();
 
+		static void							ResetCullingStats();
+		static int							GetCulledCount() { return ms_iCulledCount; }
+		static int							GetRenderedCount() { return ms_iRenderedCount; }
+		static void							IncreaseCulledCount() { ++ms_iCulledCount; }
+		static void							IncreaseRenderedCount() { ++ms_iRenderedCount; }
+#ifdef ENABLE_FRUSTUM_CULLING
+		static int							GetTotalCount() { return ms_iTotalCount; }
+#endif
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+		static void							SetRenderLimit(int iLimit) { ms_iRenderLimit = iLimit > 0 ? iLimit : 0; }
+		static int							GetRenderLimit() { return ms_iRenderLimit; }
+		static int							GetSkippedByLimit() { return ms_iSkippedByLimit; }
+		static const float					kDeadActorMaxDistance;
+		static const size_t					kDeadActorMaxRender;
+#endif
+#ifdef ENABLE_RENDER_MODE_GROUPING
+		static int							GetRenderModeNormalCount() { return ms_iRenderModeNormal; }
+		static int							GetRenderModeBlendCount() { return ms_iRenderModeBlend; }
+		static int							GetRenderModeAddCount() { return ms_iRenderModeAdd; }
+		static int							GetRenderModeModulateCount() { return ms_iRenderModeModulate; }
+#endif
+#ifdef ENABLE_UPDATE_CULLING
+		static int							GetUpdateSkippedCount() { return ms_iUpdateSkipped; }
+		static int							GetUpdateFullCount() { return ms_iUpdateFull; }
+		static int							GetUpdateReducedCount() { return ms_iUpdateReduced; }
+#endif
+#if defined(ENABLE_UPDATE_CULLING) || defined(ENABLE_DEFORM_CULLING) || defined(ENABLE_ANIMATION_LOD) || defined(ENABLE_SHADOW_RENDER_LIMIT)
+		static DWORD						GetFrameCounter() { return ms_dwFrameCounter; }
+#endif
+#ifdef ENABLE_DEFORM_CULLING
+		static int							GetDeformSkippedCount() { return ms_iDeformSkipped; }
+		static int							GetDeformRenderedCount() { return ms_iDeformRendered; }
+#endif
+
 		inline CharacterIterator			CharacterInstanceBegin() { return CharacterIterator(m_kAliveInstMap.begin());}
 		inline CharacterIterator			CharacterInstanceEnd() { return CharacterIterator(m_kAliveInstMap.end());}
 
@@ -84,6 +119,9 @@ class CPythonCharacterManager : public CSingleton<CPythonCharacterManager>, publ
 		CInstanceBase *						GetInstancePtr(DWORD VirtualID);
 		CInstanceBase *						GetInstancePtrByName(const char *name);
 
+#ifdef ENABLE_ULTIMATE_REGEN
+		bool								IsMobWithVnumInRange(DWORD dwMobVnum, CInstanceBase* pkReference, float fRange) const;
+#endif
 		// Pick
 		int									PickAll();
 		CInstanceBase *						GetCloseInstance(CInstanceBase * pInstance);
@@ -91,10 +129,15 @@ class CPythonCharacterManager : public CSingleton<CPythonCharacterManager>, publ
 		// Refresh TextTail
 		void								RefreshAllPCTextTail();
 		void								RefreshAllGuildMark();
+#ifdef ENABLE_AREA_OPTIMIZATION
+		void								RefreshAllCharacterHeights();
+#endif
+
 
 	protected:
 		void								UpdateTransform();
 		void								UpdateDeleting();
+
 
 	protected:
 		void __Initialize();
@@ -123,6 +166,35 @@ class CPythonCharacterManager : public CSingleton<CPythonCharacterManager>, publ
 		std::vector<CInstanceBase*>			m_kVct_pkInstPicked;
 
 		DWORD								m_adwPointEffect[POINT_MAX_NUM];
+
+
+		static int							ms_iCulledCount;
+		static int							ms_iRenderedCount;
+#ifdef ENABLE_FRUSTUM_CULLING
+		static int							ms_iTotalCount;
+#endif
+#ifdef ENABLE_CHAR_RENDER_LIMIT
+		static int							ms_iRenderLimit;
+		static int							ms_iSkippedByLimit;
+#endif
+#ifdef ENABLE_RENDER_MODE_GROUPING
+		static int							ms_iRenderModeNormal;
+		static int							ms_iRenderModeBlend;
+		static int							ms_iRenderModeAdd;
+		static int							ms_iRenderModeModulate;
+#endif
+#ifdef ENABLE_UPDATE_CULLING
+		static int							ms_iUpdateSkipped;
+		static int							ms_iUpdateFull;
+		static int							ms_iUpdateReduced;
+#endif
+#if defined(ENABLE_UPDATE_CULLING) || defined(ENABLE_DEFORM_CULLING) || defined(ENABLE_ANIMATION_LOD) || defined(ENABLE_SHADOW_RENDER_LIMIT)
+		static DWORD						ms_dwFrameCounter;
+#endif
+#ifdef ENABLE_DEFORM_CULLING
+		static int							ms_iDeformSkipped;
+		static int							ms_iDeformRendered;
+#endif
 
 	public:
 		class CharacterIterator

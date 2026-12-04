@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterLib/StateManager.h"
 #include "../eterLib/Camera.h"
 
@@ -59,8 +62,14 @@ void CFlyTrace::Destroy()
 
 void CFlyTrace::UpdateNewPosition(const D3DXVECTOR3 & v3Position)
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	const float fCurrentTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+	m_TimePositionDeque.push_front(TTimePosition(fCurrentTime, v3Position));
+	while(!m_TimePositionDeque.empty() && m_TimePositionDeque.back().first + m_fTailLength < fCurrentTime)
+#else
 	m_TimePositionDeque.push_front(TTimePosition(CTimer::Instance().GetCurrentSecond(),v3Position));
 	while(!m_TimePositionDeque.empty() && m_TimePositionDeque.back().first+m_fTailLength<CTimer::Instance().GetCurrentSecond())
+#endif
 	{
 		m_TimePositionDeque.pop_back();
 	}
@@ -84,7 +93,7 @@ struct TFlyVertex
 	D3DXVECTOR3 p;
 	DWORD c;
 	D3DXVECTOR2 t;
-	TFlyVertex(){};
+	TFlyVertex() : c(0) {};
 	TFlyVertex(const D3DXVECTOR3& p, DWORD c, const D3DXVECTOR2 & t):p(p),c(c),t(t){}
 };
 
@@ -122,7 +131,11 @@ void CFlyTrace::Render()
 	D3DXMatrixIdentity(&matWorld);
 
 	STATEMANAGER.SaveTransform(D3DTS_WORLD, &matWorld);
+#ifdef DIRECTX9
+	STATEMANAGER.SaveFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#else
 	STATEMANAGER.SaveVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#endif
 	STATEMANAGER.SaveRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 
 	STATEMANAGER.SaveRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
@@ -184,8 +197,14 @@ void CFlyTrace::Render()
 		if (frustum.ViewVolumeTest(c, radius)==VS_OUTSIDE)
 			continue;
 
+#ifdef ENABLE_STEPTIMER_FPS
+		const float fCurrentTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+		float rate1 = (1-(fCurrentTime-it1->first)/m_fTailLength);
+		float rate2 = (1-(fCurrentTime-it2->first)/m_fTailLength);
+#else
 		float rate1 = (1-(CTimer::Instance().GetCurrentSecond()-it1->first)/m_fTailLength);
 		float rate2 = (1-(CTimer::Instance().GetCurrentSecond()-it2->first)/m_fTailLength);
+#endif
 		float size1 = m_fSize;
 		float size2 = m_fSize;
 		if (!m_bRectShape)
@@ -268,7 +287,11 @@ void CFlyTrace::Render()
 	STATEMANAGER.RestoreRenderState(D3DRS_SRCBLEND);
 	STATEMANAGER.RestoreRenderState(D3DRS_ALPHABLENDENABLE);
 	STATEMANAGER.RestoreRenderState(D3DRS_CULLMODE);
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreFVF();
+#else
 	STATEMANAGER.RestoreVertexShader();
+#endif
 	STATEMANAGER.RestoreTransform(D3DTS_WORLD);
 	//STATEMANAGER.RestoreRenderState(D3DRS_ZWRITEENABLE);
 	STATEMANAGER.RestoreRenderState(D3DRS_ZFUNC);

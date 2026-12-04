@@ -124,6 +124,8 @@ class CPythonSkill : public CSingleton<CPythonSkill>
 			SKILL_ATTRIBUTE_CIRCLE_RANGE			= (1 << 22),
 			SKILL_ATTRIBUTE_SEARCH_TARGET			= (1 << 23),
 			SKILL_ATTRIBUTE_IGNORE_BLOCK			= (1 << 24),
+			SKILL_ATTRIBUTE_USE_STAMINA			= (1 << 25),
+
 		};
 
 		enum
@@ -137,9 +139,7 @@ class CPythonSkill : public CSingleton<CPythonSkill>
 			SKILL_NEED_WEAPON_FAN				= (1 << CItemData::WEAPON_FAN),
 			SKILL_NEED_WEAPON_ARROW				= (1 << CItemData::WEAPON_ARROW),
 			SKILL_NEED_WEAPON_MOUNT_SPEAR		= (1 << CItemData::WEAPON_MOUNT_SPEAR),
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			SKILL_NEED_WEAPON_CLAW				= (1 << CItemData::WEAPON_CLAW),
-#endif
+
 			SKILL_NEED_WEAPON_EMPTY_HAND		= (1 << CItemData::WEAPON_NONE),
 		};
 
@@ -195,6 +195,7 @@ class CPythonSkill : public CSingleton<CPythonSkill>
 			BOOL IsNeedCorpse();
 			BOOL IsToggleSkill();
 			BOOL IsUseHPSkill();
+
 			BOOL IsStandingSkill();
 			BOOL CanUseWeaponType(DWORD dwWeaponType);
 			BOOL IsOnlyForAlliance();

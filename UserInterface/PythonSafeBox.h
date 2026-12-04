@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Packet.h" // FULL_YANG
+
 class CPythonSafeBox : public CSingleton<CPythonSafeBox>
 {
 	public:
@@ -19,8 +21,13 @@ class CPythonSafeBox : public CSingleton<CPythonSafeBox>
 		void SetItemData(DWORD dwSlotIndex, const TItemData & rItemData);
 		void DelItemData(DWORD dwSlotIndex);
 
+#ifdef FULL_YANG
+		GoldType GetMoney();
+		void SetMoney(GoldType dwMoney);
+#else
 		void SetMoney(DWORD dwMoney);
 		DWORD GetMoney();
+#endif
 
 		BOOL GetSlotItemID(DWORD dwSlotIndex, DWORD* pdwItemID);
 
@@ -38,6 +45,10 @@ class CPythonSafeBox : public CSingleton<CPythonSafeBox>
 	protected:
 		TItemInstanceVector m_ItemInstanceVector;
 		TItemInstanceVector m_MallItemInstanceVector;
+#ifdef FULL_YANG
+		GoldType m_dwMoney;
+#else
 		DWORD m_dwMoney;
+#endif
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

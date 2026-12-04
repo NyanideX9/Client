@@ -1,7 +1,7 @@
 #pragma once
 
 #include "FlyTarget.h"
-
+#include "../UserInterface/Locale_inc.h"
 #include <set>
 
 class CFlyingInstance;
@@ -18,6 +18,31 @@ public:
 		INDEX_FLY_TYPE_FIRE_CRACKER,
 		INDEX_FLY_TYPE_AUTO_FIRE,
 	};
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+	enum EFlyIndexes
+	{
+		FLY_NONE,
+		FLY_EXP,
+		FLY_HP_MEDIUM,
+		FLY_HP_BIG,
+		FLY_SP_SMALL,
+		FLY_SP_MEDIUM,
+		FLY_SP_BIG,
+		FLY_FIREWORK1,
+		FLY_FIREWORK2,
+		FLY_FIREWORK3,
+		FLY_FIREWORK4,
+		FLY_FIREWORK5,
+		FLY_FIREWORK6,
+		FLY_FIREWORK_XMAS,
+		FLY_CHAIN_LIGHTNING,
+		FLY_HP_SMALL,
+		FLY_SKILL_MUYEONG,
+		FLY_QUIVER_ATTACK_NORMAL,
+	};
+#endif
+
 
 public:
 	CFlyingManager();

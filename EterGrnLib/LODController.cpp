@@ -59,10 +59,18 @@ static CGraphicVertexBuffer* __AllocDeformVertexBuffer(unsigned deformableVertex
 	if (!pkNewVB->Create(
 		capacity,
 		D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1,
+	#ifdef DIRECTX9EX
+		D3DUSAGE_DYNAMIC, 
+		D3DPOOL_DEFAULT))
+	#else
 		D3DUSAGE_WRITEONLY,
 		D3DPOOL_MANAGED))
+	#endif
 	{
 		TraceError("NEW_ERROR %8d: %d(%d)", time(NULL) - base, capacity, deformableVertexCount);
+		//21.06.2026r fix dx9ex - nieudany Create zostawial obiekt bez zasobu D3D i zwracal go dalej, co konczylo sie pozniejszym crashem przy Lock/Bind
+		delete pkNewVB;
+		return NULL;
 	}
 
 	return pkNewVB;
@@ -98,11 +106,23 @@ void __ReserveSharedVertexBuffers(unsigned index, unsigned count)
 	for (unsigned i = 0; i != count; ++i)
 	{
 		CGraphicVertexBuffer* pkNewVB = new CGraphicVertexBuffer;
-		pkNewVB->Create(
+		if (!pkNewVB->Create(
 			capacity,
 			D3DFVF_XYZ|D3DFVF_NORMAL|D3DFVF_TEX1,
+		#ifdef DIRECTX9EX
+			D3DUSAGE_DYNAMIC, 
+			D3DPOOL_DEFAULT))	
+		#else
 			D3DUSAGE_WRITEONLY,
-			D3DPOOL_MANAGED);
+			D3DPOOL_MANAGED))
+		#endif
+		{
+			//21.06.2026r fix dx9ex - preload puli dopisywal do cache nieutworzone VB, przez co pozniej reuse zwracal uszkodzony bufor
+			TraceError("__ReserveSharedVertexBuffers: Create failed for capacity %u", capacity);
+			delete pkNewVB;
+			continue;
+		}
+
 		gs_vbs[index].push_back(pkNewVB);
 	}
 }
@@ -434,6 +454,33 @@ void CGrannyLODController::BlendRenderWithTwoTexture()
 	assert(m_pCurrentModelInstance != NULL);
 	m_pCurrentModelInstance->BlendRenderWithTwoTexture();
 }
+
+#ifdef ENABLE_GPU_SKINNING
+void CGrannyLODController::RenderSkinnedMeshesOnly()
+{
+	assert(m_pCurrentModelInstance != NULL);
+	m_pCurrentModelInstance->RenderSkinnedMeshesOnly();
+}
+
+void CGrannyLODController::RenderRigidMeshesOnly()
+{
+	assert(m_pCurrentModelInstance != NULL);
+	m_pCurrentModelInstance->RenderRigidMeshesOnly();
+}
+
+void CGrannyLODController::BlendRenderSkinnedMeshesOnly()
+{
+	assert(m_pCurrentModelInstance != NULL);
+	m_pCurrentModelInstance->BlendRenderSkinnedMeshesOnly();
+}
+
+void CGrannyLODController::BlendRenderRigidMeshesOnly()
+{
+	assert(m_pCurrentModelInstance != NULL);
+	m_pCurrentModelInstance->BlendRenderRigidMeshesOnly();
+}
+#endif
+
 
 void CGrannyLODController::Update(float fElapsedTime, float fDistanceFromCenter, float fDistanceFromCamera)
 {

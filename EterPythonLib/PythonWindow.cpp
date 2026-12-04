@@ -1,10 +1,24 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "../eterBase/CRC32.h"
 #include "PythonWindow.h"
 #include "PythonSlotWindow.h"
 #include "PythonWindowManager.h"
+#include "../UserInterface/GameType.h"
+#ifdef ENABLE_TWEENY_LIBRARY
+#include "../EterLib/StateManager.h"
+#endif
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+#include "PythonBackgroundBlur.h"
+#endif
 
 BOOL g_bOutlineBoxEnable = FALSE;
+
+#ifdef ENABLE_TWEENY_LIBRARY
+extern bool g_bWindowAnimationEnabled;
+#endif
 
 namespace UI
 {
@@ -15,9 +29,15 @@ namespace UI
 		m_lHeight(0),
 		m_poHandler(ppyObject),
 		m_bShow(false),
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+		m_bBackgroundBlur(false),
+#endif
 		m_pParent(NULL),
 		m_dwFlag(0),
 		m_isUpdatingChildren(FALSE)
+#ifdef ENABLE_TWEENY_LIBRARY
+		, m_bAnimation(false)
+#endif
 	{
 #ifdef _DEBUG
 		static DWORD DEBUG_dwGlobalCounter=0;
@@ -30,10 +50,17 @@ namespace UI
 		m_VerticalAlign = VERTICAL_ALIGN_TOP;
 		m_rect.bottom = m_rect.left = m_rect.right = m_rect.top = 0;
 		m_limitBiasRect.bottom = m_limitBiasRect.left = m_limitBiasRect.right = m_limitBiasRect.top = 0;
+#ifdef ENABLE_TWEENY_LIBRARY
+		m_v2Scale = D3DXVECTOR2(1.0f, 1.0f);
+		D3DXMatrixIdentity(&m_matScaling);
+#endif
 	}
 
 	CWindow::~CWindow()
 	{
+#ifdef ENABLE_TWEENY_LIBRARY
+		m_sizeAnimation.reset();
+#endif
 	}
 
 	DWORD CWindow::Type()
@@ -70,7 +97,7 @@ namespace UI
 
 		m_pParent = NULL;
 		DestroyHandle();
-		Hide();
+		Hide(true);
 	}
 
 	void CWindow::DestroyHandle()
@@ -78,20 +105,141 @@ namespace UI
 		m_poHandler = NULL;
 	}
 
-	void CWindow::Show()
+	void CWindow::Show(bool bForceShow)
 	{
+#ifdef ENABLE_TWEENY_LIBRARY
+		if (IsFlag(FLAG_ANIMATED_BOARD) && !bForceShow && g_bWindowAnimationEnabled)
+		{
+			if (!m_bShow)
+			{
+				m_bShow = true;
+				m_bAnimation = true;
+				m_sizeAnimation = tweeny::from(0.0f)
+					.to(1.0f)
+					.during(175)
+					.via(tweeny::easing::cubicOut)
+					.onStep([this](tweeny::tween<float>& t, float scale) {
+						SetScale(scale, scale);
+
+						if (t.progress() >= 1.0f)
+						{
+							SetScale(1.0f, 1.0f);
+							m_bAnimation = false;
+							return true;
+						}
+
+						return false;
+					});
+				m_sizeAnimation.value().step(static_cast<uint32_t>(0));
+			}
+			else
+			{
+				m_bShow = true;
+				m_bAnimation = false;
+				m_sizeAnimation.reset();
+				SetScale(1.0f, 1.0f);
+			}
+		}
+		else
+		{
+			m_bShow = true;
+			m_bAnimation = false;
+			m_sizeAnimation.reset();
+			SetScale(1.0f, 1.0f);
+		}
+#else
 		m_bShow = true;
+#endif
 	}
 
-	void CWindow::Hide()
+	void CWindow::Hide(bool bForceHide)
 	{
+#ifdef ENABLE_TWEENY_LIBRARY
+		if (IsFlag(FLAG_ANIMATED_BOARD) && !bForceHide && g_bWindowAnimationEnabled)
+		{
+			if (m_bShow)
+			{
+				m_bAnimation = true;
+				m_sizeAnimation = tweeny::from(1.0f)
+					.to(0.0f)
+					.during(120)
+					.via(tweeny::easing::cubicOut)
+					.onStep([this](tweeny::tween<float>& t, float scale) {
+						SetScale(scale, scale);
+
+						if (t.progress() >= 1.0f)
+						{
+							SetScale(1.0f, 1.0f);
+							m_bShow = false;
+							m_bAnimation = false;
+							return true;
+						}
+
+						return false;
+					});
+				m_sizeAnimation.value().step(static_cast<uint32_t>(0));
+			}
+			else
+			{
+				m_bShow = false;
+				m_bAnimation = false;
+				m_sizeAnimation.reset();
+				SetScale(1.0f, 1.0f);
+			}
+		}
+		else
+		{
+			m_bShow = false;
+			m_bAnimation = false;
+			m_sizeAnimation.reset();
+			SetScale(1.0f, 1.0f);
+		}
+#else
 		m_bShow = false;
+#endif
 	}
+
+#ifdef ENABLE_TWEENY_LIBRARY
+	void CWindow::SetScale(float fx, float fy)
+	{
+		m_v2Scale.x = fx;
+		m_v2Scale.y = fy;
+
+		D3DXVECTOR2 vCenter(
+			static_cast<float>(m_rect.left + m_lWidth / 2),
+			static_cast<float>(m_rect.top + m_lHeight / 2)
+		);
+
+		D3DXMatrixTransformation2D(&m_matScaling, &vCenter, 0.0f, &m_v2Scale, &vCenter, 0.0f, NULL);
+	}
+#endif
+
+#if defined(__BL_MOUSE_WHEEL_TOP_WINDOW__)
+	bool CWindow::OnMouseWheelButtonUp()
+	{
+		bool bValue = false;
+		if (PyCallClassMemberFunc(m_poHandler, "OnMouseWheelButtonUp", BuildEmptyTuple(), &bValue))
+			return bValue;
+
+		return false;
+	}
+
+	bool CWindow::OnMouseWheelButtonDown()
+	{
+		bool bValue = false;
+		if (PyCallClassMemberFunc(m_poHandler, "OnMouseWheelButtonDown", BuildEmptyTuple(), &bValue))
+			return bValue;
+
+		return false;
+	}
+#endif
 
 	bool CWindow::IsRendering()
 	{
 		if (!IsShow())
 			return false;
+
+
 
 		if (!m_pParent)
 			return true;
@@ -119,7 +267,15 @@ namespace UI
 
 		__RemoveReserveChildren();
 
+#ifdef ENABLE_TWEENY_LIBRARY
+		if (m_sizeAnimation && m_bAnimation)
+			m_sizeAnimation.value().step(static_cast<uint32_t>(CTimer::Instance().GetElapsedMilliecond()));
+
+		if (!m_bAnimation)
+			OnUpdate();
+#else
 		OnUpdate();
+#endif
 
 		m_isUpdatingChildren = TRUE;
 
@@ -134,7 +290,20 @@ namespace UI
 		if (!IsShow())
 			return;
 
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+		if (m_bBackgroundBlur)
+			CPythonBackgroundBlur::Instance().Draw(m_rect);
+#endif
+
 		OnRender();
+#ifdef ENABLE_TWEENY_LIBRARY
+		D3DXMATRIX currentMat;
+		STATEMANAGER.GetTransform(D3DTS_WORLD, &currentMat);
+
+		D3DXMATRIX newMat;
+		D3DXMatrixMultiply(&newMat, &currentMat, &m_matScaling);
+		STATEMANAGER.SetTransform(D3DTS_WORLD, &newMat);
+#endif
 
 		if (g_bOutlineBoxEnable)
 		{
@@ -143,6 +312,9 @@ namespace UI
 		}
 
 		std::for_each(m_pChildList.begin(), m_pChildList.end(), std::void_mem_fun(&CWindow::Render));
+#ifdef ENABLE_TWEENY_LIBRARY
+		STATEMANAGER.SetTransform(D3DTS_WORLD, &currentMat);
+#endif
 	}
 
 	void CWindow::OnUpdate()
@@ -171,6 +343,39 @@ namespace UI
 		//PyCallClassMemberFunc(m_poHandler, "OnRender", BuildEmptyTuple());
 		PyCallClassMemberFunc(m_poHandler, "OnRender", BuildEmptyTuple());
 	}
+
+#ifdef ENABLE_WINDOW_RESIZE
+	void CWindow::Resize()
+	{
+		__RemoveReserveChildren();
+
+		OnResize();
+
+		m_isUpdatingChildren = TRUE;
+
+		TWindowContainer::iterator it;
+		for (it = m_pChildList.begin(); it != m_pChildList.end();)
+		{
+			TWindowContainer::iterator itNext = it;
+			++itNext;
+			(*it)->Resize();
+			it = itNext;
+		}
+
+		m_isUpdatingChildren = FALSE;
+	}
+
+	void CWindow::OnResize()
+	{
+		if (m_poHandler)
+		{
+			static PyObject* poFuncName_OnResize = PyString_InternFromString("OnResize");
+			PyCallClassMemberFunc_ByPyString(m_poHandler, poFuncName_OnResize, BuildEmptyTuple());
+		}
+
+		UpdateRect();
+	}
+#endif
 
 	void CWindow::SetName(const char * c_szName)
 	{
@@ -900,6 +1105,18 @@ namespace UI
 		return (s_dwType);
 	}
 
+#ifdef natek_fix70
+	BOOL CBar3D::OnIsType(DWORD dwType)
+	{
+		if (CBar3D::Type() == dwType)
+		{
+			return TRUE;
+		}
+
+		return FALSE;
+	}
+#endif
+
 	CBar3D::CBar3D(PyObject * ppyObject) : CWindow(ppyObject)
 	{
 		m_dwLeftColor = D3DXCOLOR(0.2f, 0.2f, 0.2f, 1.0f);
@@ -978,14 +1195,27 @@ namespace UI
 	}
 	void CTextLine::SetFontName(const char * c_szFontName)
 	{
-		std::string stFontName = c_szFontName;
-		stFontName += ".fnt";
+		CGraphicText* pkResFont = LoadFontTextResource(c_szFontName);
+		if (!pkResFont)
+		{
+			TraceError("CTextLine::SetFontName - Cannot load font %s", c_szFontName ? c_szFontName : "(null)");
+			return;
+		}
 
-		CResourceManager& rkResMgr=CResourceManager::Instance();
-		CResource* pkRes = rkResMgr.GetTypeResourcePointer(stFontName.c_str());
-		CGraphicText* pkResFont=static_cast<CGraphicText*>(pkRes);
 		m_TextInstance.SetTextPointer(pkResFont);
+	#ifdef ENABLE_DYNAMIC_FONTS
+		m_TextInstance.DisableUpdate();
+		m_TextInstance.Update();
+	#endif
 	}
+	#ifdef ENABLE_DYNAMIC_FONTS
+	void CTextLine::SetFontDynamic(bool f)
+	{
+		m_TextInstance.SetDynamicFont(f);
+	}
+	#endif
+
+
 	void CTextLine::SetFontColor(DWORD dwColor)
 	{
 		m_TextInstance.SetColor(dwColor);
@@ -1233,19 +1463,59 @@ namespace UI
 
 		CResource * pResource = CResourceManager::Instance().GetResourcePointer(c_szFileName);
 		if (!pResource)
+#ifdef IMAGEBOX_MEMORYLEAKFIX
+		{
+			OnDestroyInstance();
+			SetSize(0, 0);
+			UpdateRect();
 			return FALSE;
+		}
+#else
+			return FALSE;
+#endif
 		if (!pResource->IsType(CGraphicImage::Type()))
+#ifdef IMAGEBOX_MEMORYLEAKFIX
+		{
+			OnDestroyInstance();
+			SetSize(0, 0);
+			UpdateRect();
 			return FALSE;
+		}
+#else
+			return FALSE;
+#endif
 
 		m_pImageInstance->SetImagePointer(static_cast<CGraphicImage*>(pResource));
 		if (m_pImageInstance->IsEmpty())
+#ifdef IMAGEBOX_MEMORYLEAKFIX
+		{
+			OnDestroyInstance();
+			SetSize(0, 0);
+			UpdateRect();
 			return FALSE;
+		}
+#else
+			return FALSE;
+#endif
 
 		SetSize(m_pImageInstance->GetWidth(), m_pImageInstance->GetHeight());
 		UpdateRect();
 
 		return TRUE;
 	}
+
+#ifdef IMAGEBOX_MEMORYLEAKFIX
+	BOOL CImageBox::UnloadImage()
+	{
+		if (!m_pImageInstance)
+			return TRUE;
+
+		OnDestroyInstance();
+		SetSize(0, 0);
+		UpdateRect();
+		return TRUE;
+	}
+#endif
 
 	void CImageBox::SetDiffuseColor(float fr, float fg, float fb, float fa)
 	{
@@ -1481,7 +1751,11 @@ namespace UI
 
 	CAniImageBox::CAniImageBox(PyObject * ppyObject)
 		:	CWindow(ppyObject),
+#ifdef ENABLE_STEPTIMER_FPS
+			m_fCurrentTime(0.0f),
+#else
 			m_bycurDelay(0),
+#endif
 			m_byDelay(4),
 			m_bycurIndex(0)
 	{
@@ -1560,15 +1834,33 @@ namespace UI
 	void CAniImageBox::ResetFrame()
 	{
 		m_bycurIndex = 0;
+#ifdef ENABLE_STEPTIMER_FPS
+		m_fCurrentTime = 0.0f;
+#endif
 	}
 
 	void CAniImageBox::OnUpdate()
 	{
+#ifdef ENABLE_STEPTIMER_FPS
+		float fElapsedTime = static_cast<float>(DX::StepTimer::Instance().GetElapsedSeconds());
+		m_fCurrentTime += fElapsedTime * 60.0f;
+
+		if (m_fCurrentTime < m_byDelay)
+			return;
+
+		m_fCurrentTime -= m_byDelay;
+		if (m_fCurrentTime > m_byDelay)
+			m_fCurrentTime = 0.0f;
+#else
 		++m_bycurDelay;
 		if (m_bycurDelay < m_byDelay)
 			return;
 
 		m_bycurDelay = 0;
+#endif
+#if defined(__BL_ON_END_KEY_FRAME__)
+		OnKeyFrame(m_bycurIndex);
+#endif
 
 		++m_bycurIndex;
 		if (m_bycurIndex >= m_ImageVector.size())
@@ -1608,6 +1900,13 @@ namespace UI
 	{
 		PyCallClassMemberFunc(m_poHandler, "OnEndFrame", BuildEmptyTuple());
 	}
+
+#if defined(__BL_ON_END_KEY_FRAME__)
+	void CAniImageBox::OnKeyFrame(int cur_frame)
+	{
+		PyCallClassMemberFunc(m_poHandler, "OnKeyFrame", Py_BuildValue("(i)", cur_frame));
+	}
+#endif
 
 	///////////////////////////////////////////////////////////////////////////////////////////////
 	///////////////////////////////////////////////////////////////////////////////////////////////

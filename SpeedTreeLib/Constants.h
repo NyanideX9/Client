@@ -157,4 +157,4 @@ const	int		c_nGrassVertexTotalSize = c_nGrassVertexTexture0Size +
 // crosshair
 //const    float      c_fCrosshairSize = 25.0f;
 //const    float      c_fCrosshairAlpha = 0.075f;
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

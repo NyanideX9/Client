@@ -43,7 +43,10 @@ void CTerrainImpl::Initialize()
 
 	m_byNumWater = 0;
 	memset(&m_HeightMapHeader, 0, sizeof(TGA_HEADER));
+
 	memset(&m_awShadowMap, 0xFFFF, sizeof(m_awShadowMap));
+
+
 	memset(&m_lpAlphaTexture, NULL, sizeof(m_lpAlphaTexture));
 
 	m_lViewRadius = 0;
@@ -51,7 +54,6 @@ void CTerrainImpl::Initialize()
 	m_wTileMapVersion = 8976;
 
 	m_fHeightScale = 0.0f;
-
 	m_lpShadowTexture = NULL;
 
 	m_lSplatTilesX = 0;
@@ -321,4 +323,3 @@ DWORD CTerrainImpl::GetShadowMapColor(float fx, float fy)
 
 	return (DWORD) (0xff << 24) | (g << 16) | (g << 8) | r;
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

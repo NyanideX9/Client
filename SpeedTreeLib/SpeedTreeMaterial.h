@@ -32,9 +32,15 @@
 ///////////////////////////////////////////////////////////////////////
 //	Include Files
 
-#include <d3d8.h>
-#include <d3d8types.h>
-#include <d3dx8.h>
+#ifdef DIRECTX9
+#include <DirectX9/d3d9.h>
+#include <DirectX9/d3d9types.h>
+#include <DirectX9/d3dx9.h>
+#else
+#include <DirectX8/d3d8.h>
+#include <DirectX8/d3d8types.h>
+#include <DirectX8/d3dx8.h>
+#endif
 
 ///////////////////////////////////////////////////////////////////////
 //	class CSpeedTreeMaterial declaration/definiton
@@ -67,13 +73,20 @@ class CSpeedTreeMaterial
 
 			m_cMaterial.Power = pMaterialArray[12];
 		}
-
+	#ifdef DIRECTX9
+		D3DMATERIAL9 * Get()
+	#else
 		D3DMATERIAL8 * Get()
+	#endif
 		{
 			return &m_cMaterial;
 		}
 
 	private:
+	#ifdef DIRECTX9
+		D3DMATERIAL9 m_cMaterial;	// the material object
+	#else
 		D3DMATERIAL8 m_cMaterial;	// the material object
+	#endif
 };
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

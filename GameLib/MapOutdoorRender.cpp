@@ -226,11 +226,36 @@ void CMapOutdoor::RenderCloud()
 		m_SkyBox.RenderCloud();
 }
 
+#ifdef DYNAMIC_TREE
+/* - DYNAMIC_TREE_SHADOWS ------------------------------ */
+void CMapOutdoor::RenderTree(unsigned long flags)
+{
+	if (IsVisiblePart (PART_TREE))
+	{
+		CSpeedTreeForestDirectX8::Instance().Render(flags);
+	}
+}
+/* - DYNAMIC_OBJECT_SHADOWS ---------------------------- */
+
+void CMapOutdoor::RenderObjectShadowsToTexture()
+{
+	for (int i = 0; i < AROUND_AREA_NUM; ++i)
+	{
+		CArea* pArea;
+		if (GetAreaPointer(i, &pArea) && pArea)
+			pArea->RenderShadowObjects();
+	}
+}
+
+/* ----------------------------------------------------- */
+#else
 void CMapOutdoor::RenderTree()
 {
 	if (IsVisiblePart(PART_TREE))
 		CSpeedTreeForestDirectX8::Instance().Render();
 }
+#endif
+
 
 void CMapOutdoor::SetInverseViewAndDynamicShaodwMatrices()
 {
@@ -265,7 +290,14 @@ void CMapOutdoor::OnRender()
 	if (!m_bEnableTerrainOnlyForHeight)
 		RenderTerrain();
 	DWORD t4=ELTimer_GetMSec();
+
+#ifdef DYNAMIC_TREE
+	/* - DYNAMIC_TREE_SHADOWS ------------------------------ */
+	RenderTree(Forest_RenderAll);
+	/* ----------------------------------------------------- */
+#else
 	RenderTree();
+#endif
 	DWORD t5=ELTimer_GetMSec();
 	DWORD tEnd=ELTimer_GetMSec();
 
@@ -284,7 +316,14 @@ void CMapOutdoor::OnRender()
 
 	SetBlendOperation();
 	RenderArea();
+
+#ifdef DYNAMIC_TREE
+	/* - DYNAMIC_TREE_SHADOWS ------------------------------ */
+	RenderTree(Forest_RenderAll);
+	/* ----------------------------------------------------- */
+#else
 	RenderTree();
+#endif
 	if (!m_bEnableTerrainOnlyForHeight)
 		RenderTerrain();
 	RenderBlendArea();
@@ -295,6 +334,14 @@ struct FAreaRenderShadow
 {
 	void operator () (CGraphicObjectInstance * pInstance)
 	{
+#ifdef DYNAMIC_TREE
+		CGraphicThingInstance* pThingInstance = dynamic_cast<CGraphicThingInstance *>(pInstance);
+		if (pThingInstance && pThingInstance->IsHeightObject())
+		{
+			pInstance->Show();
+			return;
+		}
+#endif
 		pInstance->RenderShadow();
 		pInstance->Hide();
 	}
@@ -312,6 +359,21 @@ struct FRenderPCBlocker
 {
 	void operator () (CGraphicObjectInstance * pInstance)
 	{
+
+#ifdef DYNAMIC_TREE
+        if (CGraphicThingInstance* ti = dynamic_cast<CGraphicThingInstance*>(pInstance))
+        {
+            if (ti->IsHeightObject())
+            {
+                // RenderArea hides PC blockers before this pass.  Keep the
+                // object visible; only skip the blocker overlay for objects
+                // whose height is used by the dynamic-shadow path.
+                pInstance->Show();
+                return;
+            }
+        }
+#endif
+
 		pInstance->Show();
 		CGraphicThingInstance* pThingInstance = dynamic_cast <CGraphicThingInstance*> (pInstance);
 		if (pThingInstance != NULL)
@@ -360,8 +422,32 @@ struct CMapOutdoor_LessThingInstancePtrRenderOrder
 
 struct CMapOutdoor_FOpaqueThingInstanceRender
 {
+#ifdef DYNAMIC_TREE
+	LPDIRECT3DTEXTURE8 m_lpShadowTexture;
+	bool m_bUseShadow;
+
+	CMapOutdoor_FOpaqueThingInstanceRender(LPDIRECT3DTEXTURE8 lpShadowTexture, bool bUseShadow)
+		: m_lpShadowTexture(lpShadowTexture), m_bUseShadow(bUseShadow)
+	{
+	}
+#endif
+
 	inline void operator () (CGraphicThingInstance * pkThingInst)
 	{
+#ifdef DYNAMIC_TREE
+		if (m_bUseShadow && pkThingInst->IsHeightObject())
+		{
+			STATEMANAGER.SetTexture(1, m_lpShadowTexture);
+			STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+			STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_CURRENT);
+			STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_MODULATE);
+			pkThingInst->RenderWithTwoTexture();
+			return;
+		}
+
+		STATEMANAGER.SetTexture(1, NULL);
+		STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+#endif
 		pkThingInst->Render();
 	}
 };
@@ -416,17 +502,29 @@ void CMapOutdoor::RenderArea(bool bRenderAmbience)
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_CURRENT);
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP,   D3DTOP_MODULATE);
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP,   D3DTOP_DISABLE);
+#ifdef DIRECTX9
+		STATEMANAGER.SaveSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_BORDER);
+		STATEMANAGER.SaveSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_BORDER);
+		STATEMANAGER.SaveSamplerState(1, D3DSAMP_BORDERCOLOR, 0xFFFFFFFF);
+#else
 		STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_BORDER);
 		STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_BORDER);
 		STATEMANAGER.SaveTextureStageState(1, D3DTSS_BORDERCOLOR, 0xFFFFFFFF);
+#endif
 
 		std::for_each(m_ShadowReceiverVector.begin(), m_ShadowReceiverVector.end(), FAreaRenderShadow());
 
 		STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXCOORDINDEX);
 		STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS);
+#ifdef DIRECTX9
+		STATEMANAGER.RestoreSamplerState(1, D3DSAMP_ADDRESSU);
+		STATEMANAGER.RestoreSamplerState(1, D3DSAMP_ADDRESSV);
+		STATEMANAGER.RestoreSamplerState(1, D3DSAMP_BORDERCOLOR);
+#else
 		STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ADDRESSU);
 		STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ADDRESSV);
 		STATEMANAGER.RestoreTextureStageState(1, D3DTSS_BORDERCOLOR);
+#endif
 
 		STATEMANAGER.RestoreTransform(D3DTS_TEXTURE1);
 
@@ -488,6 +586,17 @@ void CMapOutdoor::RenderArea(bool bRenderAmbience)
 		static std::vector<CGraphicThingInstance*> s_kVct_pkOpaqueThingInstSort;
 		s_kVct_pkOpaqueThingInstSort.clear();
 
+#ifdef DYNAMIC_TREE
+		const bool bUseDynamicObjectShadow = m_bDrawShadow && m_bDrawChrShadow && m_lpCharacterShadowMapTexture;
+		if (bUseDynamicObjectShadow)
+		{
+			STATEMANAGER.SaveTransform(D3DTS_TEXTURE1, &m_matDynamicShadow);
+			STATEMANAGER.SaveTextureStageState(1, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION);
+			STATEMANAGER.SaveTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
+			STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+		}
+#endif
+
 		for (int i = 0; i < AROUND_AREA_NUM; ++i)
 		{
 			CArea * pArea;
@@ -503,7 +612,17 @@ void CMapOutdoor::RenderArea(bool bRenderAmbience)
 		}
 
 		std::sort(s_kVct_pkOpaqueThingInstSort.begin(), s_kVct_pkOpaqueThingInstSort.end(), CMapOutdoor_LessThingInstancePtrRenderOrder());
+#ifdef DYNAMIC_TREE
+		std::for_each(s_kVct_pkOpaqueThingInstSort.begin(), s_kVct_pkOpaqueThingInstSort.end(), CMapOutdoor_FOpaqueThingInstanceRender(m_lpCharacterShadowMapTexture, bUseDynamicObjectShadow));
+		if (bUseDynamicObjectShadow)
+		{
+			STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXCOORDINDEX);
+			STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS);
+			STATEMANAGER.RestoreTransform(D3DTS_TEXTURE1);
+		}
+#else
 		std::for_each(s_kVct_pkOpaqueThingInstSort.begin(), s_kVct_pkOpaqueThingInstSort.end(), CMapOutdoor_FOpaqueThingInstanceRender());
+#endif
 	}
 
 	STATEMANAGER.RestoreRenderState(D3DRS_ZWRITEENABLE);
@@ -621,8 +740,13 @@ void CMapOutdoor::RenderPCBlocker()
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
-		STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSU,	D3DTADDRESS_CLAMP);
-		STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSV,	D3DTADDRESS_CLAMP);
+#ifdef DIRECTX9
+		STATEMANAGER.SaveSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+		STATEMANAGER.SaveSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+#else
+		STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+		STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+#endif
 
 		STATEMANAGER.SaveTransform(D3DTS_TEXTURE1, &m_matBuildingTransparent);
 		STATEMANAGER.SetTexture(1, m_BuildingTransparentImageInstance.GetTexturePointer()->GetD3DTexture());
@@ -638,8 +762,13 @@ void CMapOutdoor::RenderPCBlocker()
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+#ifdef DIRECTX9
+		STATEMANAGER.RestoreSamplerState(1, D3DSAMP_ADDRESSU);
+		STATEMANAGER.RestoreSamplerState(1, D3DSAMP_ADDRESSV);
+#else
 		STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ADDRESSU);
 		STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ADDRESSV);
+#endif
 		STATEMANAGER.RestoreRenderState(D3DRS_ALPHABLENDENABLE);
 	}
 #endif
@@ -849,11 +978,19 @@ void CMapOutdoor::RenderMarkedArea()
 	STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
 	STATEMANAGER.SaveTextureStageState(1, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION);
 	STATEMANAGER.SaveTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
-	STATEMANAGER.SaveTextureStageState(1, D3DTSS_MINFILTER,	D3DTEXF_POINT);
-	STATEMANAGER.SaveTextureStageState(1, D3DTSS_MAGFILTER,	D3DTEXF_POINT);
-	STATEMANAGER.SaveTextureStageState(1, D3DTSS_MIPFILTER,	D3DTEXF_POINT);
-	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSU,	D3DTADDRESS_CLAMP);
-	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSV,	D3DTADDRESS_CLAMP);
+#ifdef DIRECTX9
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_MINFILTER, D3DTEXF_ANISOTROPIC);
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_MAGFILTER, D3DTEXF_ANISOTROPIC);
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_MIPFILTER, D3DTEXF_ANISOTROPIC);
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+	STATEMANAGER.SaveSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+#else
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_MINFILTER, D3DTEXF_ANISOTROPIC);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_MAGFILTER, D3DTEXF_ANISOTROPIC);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_MIPFILTER, D3DTEXF_ANISOTROPIC);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+	STATEMANAGER.SaveTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+#endif
 
 	STATEMANAGER.SetTexture(0, m_attrImageInstance.GetTexturePointer()->GetD3DTexture());
 
@@ -863,11 +1000,19 @@ void CMapOutdoor::RenderMarkedArea()
 	STATEMANAGER.RestoreTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS);
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXCOORDINDEX);
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS);
+#ifdef DIRECTX9
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_MINFILTER);
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_MAGFILTER);
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_MIPFILTER);
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_ADDRESSU);
+	STATEMANAGER.RestoreSamplerState(1, D3DSAMP_ADDRESSV);
+#else
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_MINFILTER);
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_MAGFILTER);
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_MIPFILTER);
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ADDRESSU);
 	STATEMANAGER.RestoreTextureStageState(1, D3DTSS_ADDRESSV);
+#endif
 
 	STATEMANAGER.RestoreTransform(D3DTS_TEXTURE0);
 	STATEMANAGER.RestoreTransform(D3DTS_TEXTURE1);
@@ -934,13 +1079,21 @@ void CMapOutdoor::DrawPatchAttr(long patchnum)
 
 	D3DXMATRIX matTexTransform, matTexTransformTemp;
 	D3DXMatrixMultiply(&matTexTransform, &m_matViewInverse, &m_matWorldForCommonUse);
+
+#ifndef DYNAMIC_TREE
 	D3DXMatrixMultiply(&matTexTransform, &matTexTransform, &m_matStaticShadow);
+#endif
+
 	STATEMANAGER.SetTransform(D3DTS_TEXTURE1, &matTexTransform);
 
 	TTerrainSplatPatch & rAttrSplatPatch = pTerrain->GetMarkedSplatPatch();
  	STATEMANAGER.SetTexture(1, rAttrSplatPatch.Splats[0].pd3dTexture);
 
+#ifdef DIRECTX9
+	STATEMANAGER.SetFVF(D3DFVF_XYZ | D3DFVF_NORMAL);
+#else
 	STATEMANAGER.SetVertexShader(D3DFVF_XYZ | D3DFVF_NORMAL);
+#endif
 	STATEMANAGER.SetStreamSource(0, pTerrainPatchProxy->HardwareTransformPatch_GetVertexBufferPtr()->GetD3DVertexBuffer(), m_iPatchTerrainVertexSize);
 
 #ifdef WORLD_EDITOR

@@ -31,7 +31,8 @@ class CParticleSystemInstance : public CEffectElementBaseInstance
 				for (; itor != m_ParticleInstanceListVector[dwFrameIndex].end(); ++itor)
 				{
 					if (!InFrustum(*itor))
-						return;
+						continue;
+
 					FunObj(*itor);
 				}
 			}
@@ -46,7 +47,7 @@ class CParticleSystemInstance : public CEffectElementBaseInstance
 
 		inline bool InFrustum(CParticleInstance * pInstance)
 		{
-			if (m_pParticleProperty->m_bAttachFlag)
+			if (m_pParticleProperty->m_bAttachFlag && mc_pmatLocal)
 				return CScreen::GetFrustum().ViewVolumeTest(Vector3d(
 					pInstance->m_v3Position.x + mc_pmatLocal->_41,
 					pInstance->m_v3Position.y + mc_pmatLocal->_42,
@@ -56,7 +57,13 @@ class CParticleSystemInstance : public CEffectElementBaseInstance
 				return CScreen::GetFrustum().ViewVolumeTest(Vector3d(pInstance->m_v3Position.x,pInstance->m_v3Position.y,pInstance->m_v3Position.z),pInstance->GetRadiusApproximation())!=VS_OUTSIDE;
 		}
 
+
+
 		DWORD GetEmissionCount();
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		void RenderTerrainDeformedParticle(CParticleInstance * pInstance, const D3DXMATRIX * c_pmatLocal = NULL, float fZRotation = 0.0f);
+#endif
 
 	protected:
 		void OnInitialize();
@@ -82,5 +89,11 @@ class CParticleSystemInstance : public CEffectElementBaseInstance
 
 		CParticleProperty * m_pParticleProperty;
 		CEmitterProperty * m_pEmitterProperty;
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		typedef std::vector<TPTVertex> TTerrainDeformVertexVector;
+		TTerrainDeformVertexVector m_TerrainDeformVertexVector;
+		TTerrainDeformVertexVector m_TerrainDeformGridVertexVector;
+#endif
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

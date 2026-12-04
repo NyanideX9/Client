@@ -5,6 +5,7 @@
 
 #include "PythonApplication.h"
 #include "AbstractPlayer.h"
+#include "PythonPlayer.h"
 #include "../gamelib/ActorInstance.h"
 
 void CPythonNetworkStream::__GlobalPositionToLocalPosition(LONG& rGlobalX, LONG& rGlobalY)
@@ -31,6 +32,9 @@ bool CPythonNetworkStream::__CanActMainInstance()
 
 void CPythonNetworkStream::__ClearNetworkActorManager()
 {
+#if defined(ENABLE_OFFLINE_SHOP_SYSTEM) && defined(ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING)
+	__ClearPendingOfflineShopSigns();
+#endif
 	m_rokNetActorMgr->Destroy();
 }
 
@@ -116,6 +120,9 @@ bool CPythonNetworkStream::RecvCharacterAppendPacket()
 	kNetActorData.m_sAlignment=0;/*chrAddPacket.sAlignment*/;
 	kNetActorData.m_byPKMode=0;/*chrAddPacket.bPKMode*/;
 	kNetActorData.m_dwGuildID=0;/*chrAddPacket.dwGuild*/;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	kNetActorData.m_isGuildLeader=false;
+#endif
 	kNetActorData.m_dwEmpireID=0;/*chrAddPacket.bEmpire*/;
 	kNetActorData.m_dwArmor=0;/*chrAddPacket.awPart[CHR_EQUIPPART_ARMOR]*/;
 	kNetActorData.m_dwWeapon=0;/*chrAddPacket.awPart[CHR_EQUIPPART_WEAPON]*/;
@@ -128,6 +135,9 @@ bool CPythonNetworkStream::RecvCharacterAppendPacket()
 #endif
 	kNetActorData.m_dwMountVnum=0;/*chrAddPacket.dwMountVnum*/;
 	kNetActorData.m_dwLevel = 0;
+#ifdef ENABLE_CZAS_RUDY
+	kNetActorData.m_dwOreDespawnRemainSec = chrAddPacket.dwOreDespawnRemainSec;
+#endif
 
 	if(kNetActorData.m_bType != CActorInstance::TYPE_PC &&
 		kNetActorData.m_bType != CActorInstance::TYPE_NPC)
@@ -163,6 +173,9 @@ bool CPythonNetworkStream::RecvCharacterAdditionalInfo()
 	{
 		kNetActorData.m_stName		= chrInfoPacket.name;
 		kNetActorData.m_dwGuildID	= chrInfoPacket.dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+		kNetActorData.m_isGuildLeader = chrInfoPacket.bGuildLeader ? true : false;
+#endif
 		kNetActorData.m_dwLevel		= chrInfoPacket.dwLevel;
 		kNetActorData.m_sAlignment	= chrInfoPacket.sAlignment;
 		kNetActorData.m_byPKMode	= chrInfoPacket.bPKMode;
@@ -203,6 +216,9 @@ bool CPythonNetworkStream::RecvCharacterAppendPacketNew()
 	kNetActorData.m_dwLevel		= 0;
 	kNetActorData.m_bType		= chrAddPacket.bType;
 	kNetActorData.m_dwGuildID	= chrAddPacket.dwGuild;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	kNetActorData.m_isGuildLeader = chrAddPacket.bGuildLeader ? true : false;
+#endif
 	kNetActorData.m_dwEmpireID	= chrAddPacket.bEmpire;
 	kNetActorData.m_dwMovSpd	= chrAddPacket.bMovingSpeed;
 	kNetActorData.m_dwAtkSpd	= chrAddPacket.bAttackSpeed;
@@ -241,6 +257,12 @@ bool CPythonNetworkStream::RecvCharacterUpdatePacket()
 
 	SNetworkUpdateActorData kNetUpdateActorData;
 	kNetUpdateActorData.m_dwGuildID	= chrUpdatePacket.dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	kNetUpdateActorData.m_isGuildLeader = chrUpdatePacket.bGuildLeader ? true : false;
+#endif
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+	kNetUpdateActorData.m_dwLevel	= chrUpdatePacket.dwLevel;
+#endif
 	kNetUpdateActorData.m_dwMovSpd	= chrUpdatePacket.bMovingSpeed;
 	kNetUpdateActorData.m_dwAtkSpd	= chrUpdatePacket.bAttackSpeed;
 	kNetUpdateActorData.m_dwArmor	= chrUpdatePacket.awPart[CHR_EQUIPPART_ARMOR];
@@ -300,6 +322,11 @@ void CPythonNetworkStream::__RecvCharacterAppendPacket(SNetworkActorData * pkNet
 		rkPlayer.SetTarget(0);
 		if (m_bComboSkillFlag)
 			rkPlayer.SetComboSkillFlag(m_bComboSkillFlag);
+#ifdef ENABLE_SPRINT_SHIFT
+		if (m_bSprintSkillFlag)
+			CPythonPlayer::Instance().SetSprintSkillFlag(TRUE);
+#endif
+
 
 		__SetGuildID(pkNetActorData->m_dwGuildID);
 		//CPythonApplication::Instance().SkipRenderBuffering(10000);
@@ -320,6 +347,12 @@ void CPythonNetworkStream::__RecvCharacterUpdatePacket(SNetworkUpdateActorData *
 		__RefreshAlignmentWindow();
 		__RefreshEquipmentWindow();
 		__RefreshInventoryWindow();
+#ifdef natek_fix20
+	m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].wHairPart = pkNetUpdateActorData->m_dwHair;
+	m_akSimplePlayerInfo[m_dwSelectedCharacterIndex].wMainPart = pkNetUpdateActorData->m_dwArmor;
+#endif
+
+
 	}
 	else
 	{
@@ -336,6 +369,10 @@ bool CPythonNetworkStream::RecvCharacterDeletePacket()
 		TraceError("CPythonNetworkStream::RecvCharacterDeletePacket - Recv Error");
 		return false;
 	}
+
+#if defined(ENABLE_OFFLINE_SHOP_SYSTEM) && defined(ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING)
+	ClearPendingOfflineShopSign(chrDelPacket.dwVID);
+#endif
 
 	m_rokNetActorMgr->RemoveActor(chrDelPacket.dwVID);
 

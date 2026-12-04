@@ -66,6 +66,15 @@ void CPythonPlayer::NEW_SetSingleDirKeyState(int eDirKey, bool isPress)
 
 void CPythonPlayer::NEW_SetMultiDirKeyState(bool isLeft, bool isRight, bool isUp, bool isDown)
 {
+
+#ifdef natek_fix24
+	if (isAutoAttackActive)
+	{
+		__ClearAutoAttackTargetActorID();
+		isAutoAttackActive = false;
+	}
+#endif
+
 	if (!__CanMove())
 		return;
 

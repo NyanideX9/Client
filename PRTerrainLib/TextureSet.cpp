@@ -136,13 +136,31 @@ bool CTextureSet::SetTexture(unsigned long ulIndex,
 		return false;
 	}
 
+#ifdef natek_fix37
+	if (!c_szFileName)
+	{
+		LogBox("CTextureSet::SetTexture: Błąd - Brak nazwy pliku. Przekazany wskaźnik na nazwę pliku jest niezdefiniowany (nullptr).", "Błąd");
+		return false;
+	}
+#endif
+
+
 	CResource * pResource = CResourceManager::Instance().GetResourcePointer(c_szFileName);
 
+
+#ifdef natek_fix37
+	if (!pResource || !pResource->IsType(CGraphicImage::Type()))
+	{
+		TraceError("CTextureSet::AddTexture: Nie można ustawić tekstury. Tekstura '%s' nie istnieje", c_szFileName ? c_szFileName : "Nieznany");
+		return false;
+	}
+#else
 	if (!pResource->IsType(CGraphicImage::Type()))
 	{
 		TraceError("CTerrainImpl::GenerateTexture : %s is NOT Image File", pResource->GetFileName());
 		return false;
 	}
+#endif
 
 	TTerrainTexture & tex = m_Textures[ulIndex];
 
@@ -188,11 +206,22 @@ bool CTextureSet::AddTexture(const char * c_szFileName,
 							 unsigned short usEnd,
 							 float fTerrainTexCoordBase)
 {
+
+#ifdef natek_fix37
+	if (!c_szFileName)
+	{
+		LogBox("CTextureSet::AddTexture: Błąd - Brak nazwy pliku. Przekazany wskaźnik na nazwę pliku jest niezdefiniowany (nullptr).", "Błąd");
+		return false;
+	}
+#endif
+
 	if (GetTextureCount() >= 256)
 	{
 		LogBox("You cannot add more than 255 texture.");
 		return false;
 	}
+
+
 
 	for (unsigned long i = 1; i < GetTextureCount(); ++i)
 	{
@@ -205,11 +234,20 @@ bool CTextureSet::AddTexture(const char * c_szFileName,
 
 	CResource * pResource = CResourceManager::Instance().GetResourcePointer(c_szFileName);
 
+#ifdef natek_fix37
+	if (!pResource || !pResource->IsType(CGraphicImage::Type()))
+	{
+		TraceError("CTextureSet::SetTexture: Nie można ustawić tekstury. Tekstura '%s' nie istnieje.", c_szFileName ? c_szFileName : "Nieznany");
+		return false;
+	}
+#else
 	if (!pResource->IsType(CGraphicImage::Type()))
 	{
 		LogBox("CTerrainImpl::GenerateTexture : It's not an image file. %s", pResource->GetFileName());
 		return false;
 	}
+#endif
+
 
 	m_Textures.reserve(m_Textures.size() + 1);
 

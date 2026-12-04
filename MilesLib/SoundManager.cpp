@@ -1,4 +1,7 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include <math.h>
 
 #include "SoundManager.h"
@@ -384,14 +387,22 @@ void CSoundManager::PlayCharacterSound3D(float fx, float fy, float fz, const cha
 		if (m_PlaySoundHistoryMap.end() != itor)
 		{
 			float fTime = itor->second;
+#ifdef ENABLE_STEPTIMER_FPS
+			if (static_cast<float>(DX::StepTimer::instance().GetTotalSeconds()) - fTime < 0.3f)
+#else
 			if (CTimer::Instance().GetCurrentSecond() - fTime < 0.3f)
+#endif
 			{
 				return;
 			}
 		}
 
 		m_PlaySoundHistoryMap.erase(c_szFileName);
+#ifdef ENABLE_STEPTIMER_FPS
+		m_PlaySoundHistoryMap.emplace(c_szFileName, static_cast<float>(DX::StepTimer::instance().GetTotalSeconds()));
+#else
 		m_PlaySoundHistoryMap.emplace(c_szFileName, CTimer::Instance().GetCurrentSecond());
+#endif
 	}
 
 	ISoundInstance * pInstance;

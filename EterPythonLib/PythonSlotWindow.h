@@ -53,6 +53,11 @@ namespace UI
 				float	fCoolTime;
 				float	fStartCoolTime;
 
+#if defined(__BL_SLOT_TIME_INFO__)
+				bool bEnableTimeInfoText;
+				D3DXCOLOR d3InstanceColor;
+#endif
+
 				// Toggle
 				BOOL	bActive;
 				#ifdef ENABLE_HIGHLIGHT_NEW_ITEM
@@ -76,6 +81,11 @@ namespace UI
 				CSlotButton * pSlotButton;
 				CImageBox * pSignImage;
 				CAniImageBox * pFinishCoolTimeEffect;
+///////////
+				bool bCoolTimeInverse;
+				D3DXCOLOR d3CoolTimeColor;
+///////////
+
 			} TSlot;
 			typedef std::list<TSlot> TSlotList;
 			typedef TSlotList::iterator TSlotListIterator;
@@ -152,6 +162,11 @@ namespace UI
 			BOOL OnOverInItem(DWORD dwSlotNumber);
 			void OnOverOutItem();
 
+////////////////
+			void SetSlotCoolTimeInverse(DWORD dwIndex, float fCoolTime, float fElapsedTime = 0.0f);
+			void SetSlotCoolTimeColor(DWORD dwSlotIndex, float fr, float fg, float fb, float fa);
+///////////////
+
 			// For Usable Item
 			void SetUseMode(BOOL bFlag);
 			void SetUsableItem(BOOL bFlag);
@@ -220,6 +235,18 @@ namespace UI
 			CAniImageBox * m_pSlotActiveEffectSlot3;
 #endif
 			std::deque<DWORD> m_ReserveDestroyEffectDeque;
+#if defined(__BL_SLOT_TIME_INFO__)
+		public:
+			void EnableSlotTimeInfoText(DWORD dwIndex);
+			void DeactivateSlotTimeInfoText(DWORD dwIndex);
+
+		protected:
+			void __CreateTimeInfoText();
+			void __DestroyTimeInfoText();
+
+		protected:
+			CGraphicTextInstance* pTimeInfoTextInstance;
+#endif
 	};
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

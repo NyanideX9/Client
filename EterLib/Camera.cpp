@@ -10,9 +10,17 @@ const float c_fDefaultResistance = 0.3f;
 
 CCameraManager aCameraManager;	// CCameraManager Instance
 
+void CCamera::SetCameraMinDistance(float fMin)
+{
+	CAMERA_MIN_DISTANCE = fMAX(1.0f, fMin);
+
+	if (CAMERA_MAX_DISTANCE < CAMERA_MIN_DISTANCE)
+		CAMERA_MAX_DISTANCE = CAMERA_MIN_DISTANCE;
+}
+
 void CCamera::SetCameraMaxDistance(float fMax)
 {
-	CAMERA_MAX_DISTANCE = fMax;
+	CAMERA_MAX_DISTANCE = fMAX(CAMERA_MIN_DISTANCE, fMax);
 }
 
 float CCamera::GetTargetHeight()
@@ -277,7 +285,11 @@ void CCamera::SetViewMatrix()
 
 	D3DXMatrixLookAtRH(&m_matView, &m_v3Eye, &m_v3Target, &m_v3Up);
 
+#ifdef DIRECTX9
+	float fDeterminantD3DMatView = D3DXMatrixDeterminant(&m_matView);
+#else
 	float fDeterminantD3DMatView = D3DXMatrixfDeterminant(&m_matView);
+#endif
     D3DXMatrixInverse(&m_matInverseView, &fDeterminantD3DMatView, &m_matView);
 
 	m_matBillboard = m_matInverseView;

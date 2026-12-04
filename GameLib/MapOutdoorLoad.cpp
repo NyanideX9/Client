@@ -5,11 +5,42 @@
 #include "../eterLib/ResourceManager.h"
 #include "../EterPack/EterPackManager.h"
 
+#ifdef ENABLE_TEXTURE_CHANGER
+namespace
+{
+	const char * const c_szDefaultTextureSetDirectory = "textureset/";
+
+	std::string __ResolveTextureSetFileName(const std::string & c_rstrTextureSetFileName, const char * c_szTextureSetDirectory)
+	{
+		std::string strTextureSetFileName;
+		StringPath(c_rstrTextureSetFileName.c_str(), strTextureSetFileName);
+
+		const std::string strDefaultDirectory = c_szDefaultTextureSetDirectory;
+		std::string strTargetDirectory = c_szTextureSetDirectory ? c_szTextureSetDirectory : c_szDefaultTextureSetDirectory;
+		StringPath(strTargetDirectory);
+		if (!strTargetDirectory.empty() && '/' != strTargetDirectory[strTargetDirectory.length() - 1])
+			strTargetDirectory += "/";
+
+		if (0 != strTextureSetFileName.compare(0, strDefaultDirectory.length(), strDefaultDirectory))
+			strTextureSetFileName = strDefaultDirectory + strTextureSetFileName;
+
+		return strTargetDirectory + strTextureSetFileName.substr(strDefaultDirectory.length());
+	}
+}
+#endif
+
 //CAreaLoaderThread CMapOutdoor::ms_AreaLoaderThread;
 
 bool CMapOutdoor::Load(float x, float y, float z)
 {
+#ifdef ENABLE_FAST_WARP
+	const DWORD dwProfileStart = ELTimer_GetMSec();
+#endif
 	Destroy();
+#ifdef ENABLE_FAST_WARP
+	const DWORD dwDestroyMS = ELTimer_GetMSec() - dwProfileStart;
+	DWORD dwProfileStage = ELTimer_GetMSec();
+#endif
 
 	CEterPackManager& rkPackMgr=CEterPackManager::Instance();
 	{
@@ -24,6 +55,10 @@ bool CMapOutdoor::Load(float x, float y, float z)
 
 	if (!LoadSetting(strFileName.c_str()))
 		TraceError("CMapOutdoor::Load : LoadSetting(%s) Failed", strFileName.c_str());
+#ifdef ENABLE_FAST_WARP
+	const DWORD dwSettingMS = ELTimer_GetMSec() - dwProfileStage;
+	dwProfileStage = ELTimer_GetMSec();
+#endif
 
 #ifdef WORLD_EDITOR // @fixme015
 	if (!LoadMonsterAreaInfo())
@@ -34,12 +69,19 @@ bool CMapOutdoor::Load(float x, float y, float z)
 	BuildQuadTree();
 	LoadWaterTexture();
 	CreateCharacterShadowTexture();
+#ifdef ENABLE_FAST_WARP
+	const DWORD dwInitializeMS = ELTimer_GetMSec() - dwProfileStage;
+	dwProfileStage = ELTimer_GetMSec();
+#endif
 
 	m_lOldReadX = -1;
 
 	CSpeedTreeForestDirectX8::Instance().SetRenderingDevice(ms_lpd3dDevice);
 
 	Update(x, y, z);
+#ifdef ENABLE_FAST_WARP
+	const DWORD dwSectorMS = ELTimer_GetMSec() - dwProfileStage;
+#endif
 
 	__HeightCache_Init();
 
@@ -62,6 +104,10 @@ bool CMapOutdoor::Load(float x, float y, float z)
 		}
 	}
 	// LOCAL_ENVIRONMENT_DATA_END
+#ifdef ENABLE_FAST_WARP
+	Tracef("FAST_WARP_PROFILE: map %s destroy %u setting %u initialize %u sectors %u total %u\n",
+		GetName().c_str(), dwDestroyMS, dwSettingMS, dwInitializeMS, dwSectorMS, ELTimer_GetMSec() - dwProfileStart);
+#endif
 	return true;
 }
 
@@ -168,7 +214,12 @@ bool CMapOutdoor::LoadArea(WORD wAreaCoordX, WORD wAreaCoordY, WORD wCellCoordX,
 
 	pArea->SetCoordinate(wAreaCoordX, wAreaCoordY);
 	if ( !pArea->Load(szAreaPathName) )
+
+#ifdef DYNAMIC_TREE
+		TraceError (" CMapOutdoor::LoadArea(%d, %d) ERROR", wAreaCoordX, wAreaCoordY);
+#else
 		TraceError(" CMapOutdoor::LoadArea(%d, %d) LoadShadowMap ERROR", wAreaCoordX, wAreaCoordY);
+#endif
 
 #ifdef _DEBUG
 	Tracef("CMapOutdoor::LoadArea2 %d\n", ELTimer_GetMSec() - dwStartTime);
@@ -238,8 +289,11 @@ bool CMapOutdoor::LoadTerrain(WORD wTerrainCoordX, WORD wTerrainCoordY, WORD wCe
 	char szRawHeightFieldname[64+1];
 	char szWaterMapName[64+1];
 	char szAttrMapName[64+1];
+#ifndef DYNAMIC_TREE
 	char szShadowTexName[64+1];
 	char szShadowMapName[64+1];
+#endif
+
 	char szMiniMapTexName[64+1];
 	char szSplatName[64+1];
 
@@ -247,8 +301,12 @@ bool CMapOutdoor::LoadTerrain(WORD wTerrainCoordX, WORD wTerrainCoordY, WORD wCe
 	_snprintf(szSplatName, sizeof(szSplatName), "%s\\%06u\\tile.raw", GetMapDataDirectory().c_str(), ulID);
 	_snprintf(szAttrMapName, sizeof(szAttrMapName), "%s\\%06u\\attr.atr", GetMapDataDirectory().c_str(), ulID);
 	_snprintf(szWaterMapName, sizeof(szWaterMapName), "%s\\%06u\\water.wtr", GetMapDataDirectory().c_str(), ulID);
+
+#ifndef DYNAMIC_TREE
 	_snprintf(szShadowTexName, sizeof(szShadowTexName), "%s\\%06u\\shadowmap.dds", GetMapDataDirectory().c_str(), ulID);
 	_snprintf(szShadowMapName, sizeof(szShadowMapName), "%s\\%06u\\shadowmap.raw", GetMapDataDirectory().c_str(), ulID);
+#endif
+
 	_snprintf(szMiniMapTexName, sizeof(szMiniMapTexName), "%s\\%06u\\minimap.dds", GetMapDataDirectory().c_str(), ulID);
 
 	if(!pTerrain->LoadWaterMap(szWaterMapName))
@@ -263,10 +321,12 @@ bool CMapOutdoor::LoadTerrain(WORD wTerrainCoordX, WORD wTerrainCoordY, WORD wCe
 	if (!pTerrain->RAW_LoadTileMap(szSplatName))
 		TraceError(" CMapOutdoor::LoadTerrain(%d, %d) RAW_LoadTileMap ERROR", wTerrainCoordX, wTerrainCoordY);
 
-	pTerrain->LoadShadowTexture(szShadowTexName);
 
+#ifndef DYNAMIC_TREE
+	pTerrain->LoadShadowTexture(szShadowTexName);
 	if (!pTerrain->LoadShadowMap(szShadowMapName))
 		TraceError(" CMapOutdoor::LoadTerrain(%d, %d) LoadShadowMap ERROR", wTerrainCoordX, wTerrainCoordY);
+#endif
 
 	pTerrain->LoadMiniMapTexture(szMiniMapTexName);
 	pTerrain->SetName(c_rstrAreaName.c_str());
@@ -383,8 +443,13 @@ bool CMapOutdoor::LoadSetting(const char * c_szFileName)
 
 	std::string stTextureSetFileName = strTextureSet;
 
+#ifdef ENABLE_TEXTURE_CHANGER
+	m_strBaseTextureSetFileName = __ResolveTextureSetFileName(strTextureSet, c_szDefaultTextureSetDirectory);
+	stTextureSetFileName = m_strBaseTextureSetFileName;
+#else
 	if (0 != stTextureSetFileName.find_first_of("textureset", 0))
 		stTextureSetFileName = "textureset\\"+strTextureSet;
+#endif
 
  	if (!m_TextureSet.Load(stTextureSetFileName.c_str(), m_fTerrainTexCoordBase))
 	{
@@ -416,14 +481,21 @@ bool CMapOutdoor::LoadSetting(const char * c_szFileName)
 	m_matSplatAlpha._41 = m_fTerrainTexCoordBase * 4.6f;
 	m_matSplatAlpha._42 = m_fTerrainTexCoordBase * 4.6f;
 
+#ifndef DYNAMIC_TREE
 	D3DXMatrixScaling(&m_matStaticShadow,
 		+m_fTerrainTexCoordBase * ((float) CTerrainImpl::PATCH_XSIZE / CTerrainImpl::XSIZE),
 		-m_fTerrainTexCoordBase * ((float) CTerrainImpl::PATCH_YSIZE / CTerrainImpl::XSIZE),
 		0.0f);
 	m_matStaticShadow._41 = 0.0f;
 	m_matStaticShadow._42 = 0.0f;
+#endif
 
+
+#ifdef DYNAMIC_SHADOW
+	D3DXMatrixScaling(&m_matDynamicShadowScale, 1.0f / (2550.0f * SHADOW_DISTANCE_MULTIPLIER), -1.0f / (2550.0f * SHADOW_DISTANCE_MULTIPLIER), 1.0f);
+#else
 	D3DXMatrixScaling(&m_matDynamicShadowScale, 1.0f / 2550.0f, -1.0f / 2550.0f, 1.0f);
+#endif
 	m_matDynamicShadowScale._41 = 0.5f;
 	m_matDynamicShadowScale._42 = 0.5f;
 
@@ -433,6 +505,54 @@ bool CMapOutdoor::LoadSetting(const char * c_szFileName)
 	m_matBuildingTransparent._42 = 0.5f;
 	return true;
 }
+
+#ifdef ENABLE_TEXTURE_CHANGER
+bool CMapOutdoor::ReloadBaseTextureSet(const char * c_szTextureSetDirectory)
+{
+	if (m_strBaseTextureSetFileName.empty() || !c_szTextureSetDirectory || !*c_szTextureSetDirectory)
+		return false;
+
+	const std::string strTextureSetFileName = __ResolveTextureSetFileName(m_strBaseTextureSetFileName, c_szTextureSetDirectory);
+	if (!CResourceManager::Instance().IsFileExist(strTextureSetFileName.c_str()))
+	{
+		TraceError("CMapOutdoor::ReloadBaseTextureSet - TEXTURE SET(%s) NOT FOUND", strTextureSetFileName.c_str());
+		return false;
+	}
+
+	m_fTerrainTexCoordBase = 1.0f / (float)(CTerrainImpl::PATCH_XSIZE * CTerrainImpl::CELLSCALE);
+	if (!m_TextureSet.Load(strTextureSetFileName.c_str(), m_fTerrainTexCoordBase))
+	{
+		TraceError("CMapOutdoor::ReloadBaseTextureSet - LOAD TEXTURE SET(%s) ERROR", strTextureSetFileName.c_str());
+		return false;
+	}
+
+	CTerrain::SetTextureSet(&m_TextureSet);
+	return true;
+}
+
+void CMapOutdoor::TextureChange(const char * c_szFileName)
+{
+	if (!c_szFileName || !*c_szFileName)
+		return;
+
+	m_fTerrainTexCoordBase = 1.0f / (float)(CTerrainImpl::PATCH_XSIZE * CTerrainImpl::CELLSCALE);
+
+	const std::string textureSetFileName = __ResolveTextureSetFileName(c_szFileName, c_szDefaultTextureSetDirectory);
+	if (!CResourceManager::Instance().IsFileExist(textureSetFileName.c_str()))
+	{
+		TraceError("CMapOutdoor::TextureChange(%s) - TEXTURE SET(%s) NOT FOUND", c_szFileName, textureSetFileName.c_str());
+		return;
+	}
+
+	if (!m_TextureSet.Load(textureSetFileName.c_str(), m_fTerrainTexCoordBase))
+	{
+		TraceError("CMapOutdoor::TextureChange(%s) - LOAD TEXTURE SET(%s) ERROR", c_szFileName, textureSetFileName.c_str());
+		return;
+	}
+
+	CTerrain::SetTextureSet(&m_TextureSet);
+}
+#endif
 
 bool CMapOutdoor::LoadMonsterAreaInfo()
 {
@@ -529,4 +649,65 @@ bool CMapOutdoor::LoadMonsterAreaInfo()
 
 	return true;
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+bool CMapOutdoor::LoadSetting(bool bSnowTexture)
+{
+	std::string strFileName = GetMapDataDirectory() + "\\Setting.txt";
+
+	CTokenVectorMap stTokenVectorMap;
+
+	if (!LoadMultipleTextData(strFileName.c_str(), stTokenVectorMap))
+	{
+		TraceError("MapOutdoor::LoadSetting(c_szFileName=%s) - LoadMultipleTextData", strFileName.c_str());
+		return false;
+	}
+
+	if (stTokenVectorMap.end() == stTokenVectorMap.find("textureset"))
+	{
+		TraceError("MapOutdoor::LoadSetting(c_szFileName=%s) - FIND 'textureset' - FAILED", strFileName.c_str());
+		return false;
+	}
+
+	if (stTokenVectorMap.end() != stTokenVectorMap.find("terrainvisible"))
+	{
+		m_bSettingTerrainVisible = (bool)(atoi(stTokenVectorMap["terrainvisible"][0].c_str()) != 0);
+	}
+	else
+	{
+		m_bSettingTerrainVisible = true;
+	}
+
+	std::string strTextureSet;
+	TTokenVector& rkVec_strToken = stTokenVectorMap["textureset"];
+	if (!rkVec_strToken.empty())
+	{
+		strTextureSet = rkVec_strToken[0];
+	}
+
+	m_fTerrainTexCoordBase = 1.0f / (float)(CTerrainImpl::PATCH_XSIZE * CTerrainImpl::CELLSCALE);
+
+	std::string stTextureSetFileName = strTextureSet;
+
+	if (0 != stTextureSetFileName.find_first_of("textureset", 0))
+	{
+		if (bSnowTexture)
+			stTextureSetFileName = "textureset\\snow\\snow_" + strTextureSet;
+		else
+			stTextureSetFileName = "textureset\\" + strTextureSet;
+	}
+	else
+	{
+		if (bSnowTexture)
+			stTextureSetFileName = "textureset\\snow\\snow_" + stTextureSetFileName.substr(11);
+	}
+
+	if (!m_TextureSet.Load(stTextureSetFileName.c_str(), m_fTerrainTexCoordBase))
+	{
+		TraceError("MapOutdoor::LoadSetting(c_szFileName=%s) - LOAD TEXTURE SET(%s) ERROR", strFileName.c_str(), stTextureSetFileName.c_str());
+		return false;
+	}
+
+	CTerrain::SetTextureSet(&m_TextureSet);
+	return true;
+}
+#endif

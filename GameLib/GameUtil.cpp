@@ -123,7 +123,14 @@ float GetDegreeFromPosition(float x, float y)
 	D3DXVec3Normalize(&vtDir, &vtDir);
 
 	D3DXVECTOR3 vtStan(0, -1, 0);
+
+#ifdef MNC_YON_ACI_NAN_FIX
+    float fMNCDot = D3DXVec3Dot(&vtDir, &vtStan);
+    fMNCDot = fMNCDot > 1.0f ? 1.0f : (fMNCDot < -1.0f ? -1.0f : fMNCDot);
+    float ret = D3DXToDegree(acosf(fMNCDot));
+#else
 	float ret = D3DXToDegree(acosf(D3DXVec3Dot(&vtDir, &vtStan)));
+#endif
 
 	if (vtDir.x < 0.0f)
 		ret = 360.0f - ret;

@@ -83,6 +83,14 @@ class CPythonChat : public CSingleton<CPythonChat>, public IAbstractChat
 			BOARD_STATE_LOG,
 		};
 
+#ifdef natek_fix43
+		enum EChatWindow
+		{
+			CHAT_SET_CHAT_WINDOW,
+			CHAT_SET_LOG_WINDOW,
+		};
+#endif
+
 		enum
 		{
 			CHAT_LINE_MAX_NUM = 300,
@@ -95,6 +103,10 @@ class CPythonChat : public CSingleton<CPythonChat>, public IAbstractChat
 			float fAppendedTime;
 			D3DXCOLOR aColor[CHAT_LINE_COLOR_ARRAY_MAX_NUM];
 			CGraphicTextInstance Instance;
+#ifdef ENABLE_GLOBAL_CHAT
+		CGraphicImageInstance* ImageInstance;
+#endif
+
 
 			SChatLine();
 			virtual ~SChatLine();
@@ -137,6 +149,10 @@ class CPythonChat : public CSingleton<CPythonChat>, public IAbstractChat
 			std::vector<int>	m_iMode;
 
 			TChatLineList		m_ShowingChatLineList;
+#ifdef natek_fix43
+			TChatLineList		m_ShowingChatLogLineList;
+#endif
+
 
 			bool CheckMode(DWORD dwType)
 			{
@@ -193,10 +209,19 @@ class CPythonChat : public CSingleton<CPythonChat>, public IAbstractChat
 		int  GetLineCount(DWORD dwID);
 		int  GetLineStep(DWORD dwID);
 
+#ifdef natek_fix42
+	bool GetChatMode(DWORD dwID, int* piChatMode);
+#endif
+
 		// Chat
 		void AppendChat(int iType, const char * c_szChat);
+		void AppendChat(int iType, const char * c_szChat, BYTE bEmpire);
 		void AppendChatWithDelay(int iType, const char * c_szChat, int iDelay);
 		void ArrangeShowingChat(DWORD dwID);
+
+#ifdef natek_fix43
+		void ArrangeShowingChatLog(DWORD dwID);
+#endif
 
 		// Ignore
 		void IgnoreCharacter(const char * c_szName);

@@ -30,13 +30,22 @@
 #include "StdAfx.h"
 
 #include <stdio.h>
-#include <d3d8.h>
-#include <d3d8types.h>
-#include <d3dx8.h>
+#ifdef DIRECTX9
+#include <DirectX9/d3d9.h>
+#include <DirectX9/d3d9types.h>
+#include <DirectX9/d3dx9.h>
+#else
+#include <DirectX8/d3d8.h>
+#include <DirectX8/d3d8types.h>
+#include <DirectX8/d3dx8.h>
+#endif
 
-#include "../eterBase/Timer.h"
-#include "../eterlib/StateManager.h"
-#include "../eterlib/Camera.h"
+#include "../EterBase/Timer.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
+#include "../Eterlib/StateManager.h"
+#include "../Eterlib/Camera.h"
 
 #include "SpeedTreeForestDirectX8.h"
 #include "SpeedTreeConfig.h"
@@ -44,8 +53,11 @@
 
 ///////////////////////////////////////////////////////////////////////
 //	CSpeedTreeForestDirectX8::CSpeedTreeForestDirectX8
-
+#ifdef DIRECTX9
+CSpeedTreeForestDirectX8::CSpeedTreeForestDirectX8()  : m_dwBranchVertexShader(0), m_pLeafVertexShaderDecl(0), m_pLeafVertexShader(0)
+#else
 CSpeedTreeForestDirectX8::CSpeedTreeForestDirectX8()  : m_dwBranchVertexShader(0), m_dwLeafVertexShader(0)
+#endif
 {
 }
 
@@ -63,7 +75,16 @@ bool CSpeedTreeForestDirectX8::InitVertexShaders(void)
 	// load the vertex shaders
 	if (!m_dwBranchVertexShader)
 		m_dwBranchVertexShader = LoadBranchShader(m_pDx);
+#ifdef DIRECTX9
+	if (!m_pLeafVertexShaderDecl || !m_pLeafVertexShader)
+		LoadLeafShader(m_pDx, m_pLeafVertexShaderDecl, m_pLeafVertexShader);
 
+	if (m_dwBranchVertexShader && m_pLeafVertexShaderDecl && m_pLeafVertexShader)
+	{
+		CSpeedTreeWrapper::SetVertexShaders(m_dwBranchVertexShader, m_pLeafVertexShaderDecl, m_pLeafVertexShader);
+		return true;
+	}
+#else
 	if (!m_dwLeafVertexShader)
 		m_dwLeafVertexShader = LoadLeafShader(m_pDx);
 
@@ -72,11 +93,15 @@ bool CSpeedTreeForestDirectX8::InitVertexShaders(void)
 		CSpeedTreeWrapper::SetVertexShaders(m_dwBranchVertexShader, m_dwLeafVertexShader);
 		return true;
 	}
-
+#endif
 	return false;
 }
 
+#ifdef DIRECTX9
+bool CSpeedTreeForestDirectX8::SetRenderingDevice(LPDIRECT3DDEVICE9 lpDevice)
+#else
 bool CSpeedTreeForestDirectX8::SetRenderingDevice(LPDIRECT3DDEVICE8 lpDevice)
+#endif
 {
 	m_pDx = lpDevice;
 
@@ -132,12 +157,30 @@ void CSpeedTreeForestDirectX8::UpdateCompundMatrix(const D3DXVECTOR3 & c_rEyeVec
 	STATEMANAGER.SetVertexShaderConstant(c_nVertexShader_CompoundMatrix, &matBlendShader, 4);
 }
 
+#ifdef DYNAMIC_TREE
+void CSpeedTreeForestDirectX8::UpdateCompundMatrixForShadow(const D3DXMATRIX & c_rmatView, const D3DXMATRIX & c_rmatProj)
+{
+	D3DXMATRIX matBlendShader;
+	D3DXMatrixMultiply(&matBlendShader, &c_rmatView, &c_rmatProj);
+	D3DXMatrixTranspose(&matBlendShader, &matBlendShader);
+
+	// Keep SpeedTree's camera/LOD state on the gameplay camera.  The shadow
+	// pass only needs the light matrix in the vertex shader; changing the
+	// SpeedTree camera here deforms the shared leaf billboard buffers.
+	STATEMANAGER.SetVertexShaderConstant(c_nVertexShader_CompoundMatrix, &matBlendShader, 4);
+}
+#endif
+
 ///////////////////////////////////////////////////////////////////////
 //	CSpeedTreeForestDirectX8::Render
 
 void CSpeedTreeForestDirectX8::Render(unsigned long ulRenderBitVector)
 {
+#ifdef ENABLE_STEPTIMER_FPS
+	UpdateSystem(static_cast<float>(DX::StepTimer::instance().GetTotalSeconds()));
+#else
 	UpdateSystem(CTimer::Instance().GetCurrentSecond());
+#endif
 
 	if (m_pMainTreeMap.empty())
 		return;
@@ -159,16 +202,21 @@ void CSpeedTreeForestDirectX8::Render(unsigned long ulRenderBitVector)
 	TTreeMap::iterator itor;
 	UINT uiCount;
 
-	itor = m_pMainTreeMap.begin();
-
-	while (itor != m_pMainTreeMap.end())
+#ifdef DYNAMIC_TREE
+	if (!(ulRenderBitVector & Forest_RenderToShadow))
+#endif
 	{
-		CSpeedTreeWrapper * pMainTree = (itor++)->second;
-		CSpeedTreeWrapper ** ppInstances = pMainTree->GetInstances(uiCount);
+		itor = m_pMainTreeMap.begin();
 
-		for (UINT i = 0; i < uiCount; ++i)
+		while (itor != m_pMainTreeMap.end())
 		{
-			ppInstances[i]->Advance();
+			CSpeedTreeWrapper * pMainTree = (itor++)->second;
+			CSpeedTreeWrapper ** ppInstances = pMainTree->GetInstances(uiCount);
+
+			for (UINT i = 0; i < uiCount; ++i)
+			{
+				ppInstances[i]->Advance();
+			}
 		}
 	}
 
@@ -190,16 +238,27 @@ void CSpeedTreeForestDirectX8::Render(unsigned long ulRenderBitVector)
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAARG1,	D3DTA_TEXTURE);
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAARG2,	D3DTA_DIFFUSE);
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_ALPHAOP,	D3DTOP_MODULATE);
+	#ifdef DIRECTX9
+		STATEMANAGER.SetSamplerState(0, D3DSAMP_MINFILTER,	D3DTEXF_LINEAR);
+		STATEMANAGER.SetSamplerState(0, D3DSAMP_MAGFILTER,	D3DTEXF_LINEAR);
+		STATEMANAGER.SetSamplerState(0, D3DSAMP_MIPFILTER,	D3DTEXF_LINEAR);
+	#else
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_MINFILTER,	D3DTEXF_LINEAR);
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_MAGFILTER,	D3DTEXF_LINEAR);
 		STATEMANAGER.SetTextureStageState(0, D3DTSS_MIPFILTER,	D3DTEXF_LINEAR);
+	#endif
 
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_TEXTURE);
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_CURRENT);
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_MODULATE);
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+	#ifdef DIRECTX9
+		STATEMANAGER.SetSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+		STATEMANAGER.SetSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+	#else
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 		STATEMANAGER.SetTextureStageState(1, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
+	#endif
 	}
 
 	STATEMANAGER.SaveRenderState(D3DRS_ALPHATESTENABLE, TRUE);
@@ -215,7 +274,11 @@ void CSpeedTreeForestDirectX8::Render(unsigned long ulRenderBitVector)
 	}
 
 	// choose fixed function pipeline or custom shader for fronds and branches
+#ifdef DIRECTX9
+	STATEMANAGER.SetVertexDeclaration(m_dwBranchVertexShader);
+#else
 	STATEMANAGER.SetVertexShader(m_dwBranchVertexShader);
+#endif
 
 	// render branches
 	if (ulRenderBitVector & Forest_RenderBranches)
@@ -259,7 +322,12 @@ void CSpeedTreeForestDirectX8::Render(unsigned long ulRenderBitVector)
 	// render leaves
 	if (ulRenderBitVector & Forest_RenderLeaves)
 	{
+	#ifdef DIRECTX9
+		STATEMANAGER.SetVertexDeclaration(m_pLeafVertexShaderDecl);
+		STATEMANAGER.SaveVertexShader(m_pLeafVertexShader);
+	#else
 		STATEMANAGER.SetVertexShader(m_dwLeafVertexShader);
+	#endif
 
 		if (STATEMANAGER.GetRenderState(D3DRS_FOGENABLE))
 		{
@@ -288,6 +356,12 @@ void CSpeedTreeForestDirectX8::Render(unsigned long ulRenderBitVector)
 					ppInstances[i]->RenderLeaves();
 		}
 
+#ifdef DYNAMIC_TREE
+		// The leaf render loop leaves the iterator at end(). Reset it before
+		// clearing the per-tree CPU leaf update state.  The extra shadow pass
+		// makes stale leaf state visible in the following normal pass.
+		itor = m_pMainTreeMap.begin();
+#endif
 		while (itor != m_pMainTreeMap.end())
 			(itor++)->second->EndLeafForTreeType();
 
@@ -296,6 +370,9 @@ void CSpeedTreeForestDirectX8::Render(unsigned long ulRenderBitVector)
 			STATEMANAGER.SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
 			STATEMANAGER.RestoreRenderState(D3DRS_ALPHAREF);
 		}
+	#ifdef DIRECTX9
+		STATEMANAGER.RestoreVertexShader();
+	#endif
 	}
 
 	// render billboards
@@ -311,8 +388,11 @@ void CSpeedTreeForestDirectX8::Render(unsigned long ulRenderBitVector)
 			{
 				CSpeedTreeWrapper * pMainTree = (itor++)->second;
 				CSpeedTreeWrapper ** ppInstances = pMainTree->GetInstances(uiCount);
-
+			#ifdef DIRECTX9
+				pMainTree->SetupLeafForTreeType();
+			#else
 				pMainTree->SetupBranchForTreeType();
+			#endif
 
 				for (UINT i = 0; i < uiCount; ++i)
 					if (ppInstances[i]->isShow())
@@ -335,4 +415,4 @@ void CSpeedTreeForestDirectX8::Render(unsigned long ulRenderBitVector)
 	STATEMANAGER.RestoreRenderState(D3DRS_ALPHAFUNC);
 	STATEMANAGER.RestoreRenderState(D3DRS_CULLMODE);
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

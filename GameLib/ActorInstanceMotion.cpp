@@ -25,10 +25,19 @@ void CActorInstance::__MotionEventProcess(BOOL isPC)
 	}
 	else
 	{
+#ifdef ENABLE_STEPTIMER_FPS
+		DWORD dwNextFrame = DWORD(GetAttackingElapsedTime() * g_fGameFPS);
+		for (; m_kCurMotNode.dwcurFrame < dwNextFrame; ++m_kCurMotNode.dwcurFrame)
+		{
+			MotionEventProcess();
+			SoundEventProcess(TRUE);
+		}
+#else
 		MotionEventProcess();
 		SoundEventProcess(!isPC);
 
 		++m_kCurMotNode.dwcurFrame;
+#endif
 	}
 }
 
@@ -425,7 +434,8 @@ bool CActorInstance::PushLoopMotion(DWORD dwMotion, float fBlendTime, float fSpe
 	return true;
 }
 
-WORD CActorInstance::__GetCurrentMotionIndex()
+//WORD CActorInstance::__GetCurrentMotionIndex()
+WORD CActorInstance::__GetCurrentMotionIndex() const
 {
 	return GET_MOTION_INDEX(m_kCurMotNode.dwMotionKey);
 }
@@ -518,36 +528,35 @@ BOOL CActorInstance::isLock()
 		case CRaceMotionData::NAME_CHEERUP:
 		case CRaceMotionData::NAME_BANTER:
 		case CRaceMotionData::NAME_JOY:
+#ifdef ENABLE_EXPRESSING_EMOTION
+		case CRaceMotionData::NAME_PUSHUP:
+		case CRaceMotionData::NAME_DANCE_7:
+		case CRaceMotionData::NAME_EXERCISE:
+		case CRaceMotionData::NAME_DOZE:
+		case CRaceMotionData::NAME_SELFIE:
+#endif
 		case CRaceMotionData::NAME_CHEERS_1:
 		case CRaceMotionData::NAME_CHEERS_2:
 		case CRaceMotionData::NAME_KISS_WITH_WARRIOR:
 		case CRaceMotionData::NAME_KISS_WITH_ASSASSIN:
 		case CRaceMotionData::NAME_KISS_WITH_SURA:
 		case CRaceMotionData::NAME_KISS_WITH_SHAMAN:
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		case CRaceMotionData::NAME_KISS_WITH_WOLFMAN:
-#endif
+
 		case CRaceMotionData::NAME_FRENCH_KISS_WITH_WARRIOR:
 		case CRaceMotionData::NAME_FRENCH_KISS_WITH_ASSASSIN:
 		case CRaceMotionData::NAME_FRENCH_KISS_WITH_SURA:
 		case CRaceMotionData::NAME_FRENCH_KISS_WITH_SHAMAN:
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		case CRaceMotionData::NAME_FRENCH_KISS_WITH_WOLFMAN:
-#endif
+
 		case CRaceMotionData::NAME_SLAP_HIT_WITH_WARRIOR:
 		case CRaceMotionData::NAME_SLAP_HIT_WITH_ASSASSIN:
 		case CRaceMotionData::NAME_SLAP_HIT_WITH_SURA:
 		case CRaceMotionData::NAME_SLAP_HIT_WITH_SHAMAN:
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		case CRaceMotionData::NAME_SLAP_HIT_WITH_WOLFMAN:
-#endif
+
 		case CRaceMotionData::NAME_SLAP_HURT_WITH_WARRIOR:
 		case CRaceMotionData::NAME_SLAP_HURT_WITH_ASSASSIN:
 		case CRaceMotionData::NAME_SLAP_HURT_WITH_SURA:
 		case CRaceMotionData::NAME_SLAP_HURT_WITH_SHAMAN:
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		case CRaceMotionData::NAME_SLAP_HURT_WITH_WOLFMAN:
-#endif
+
 			return TRUE;
 			break;
 	}
@@ -830,10 +839,7 @@ bool CActorInstance::__IsNeedFlyTargetMotion()
 		const CRaceMotionData::TMotionEventData * c_pData;
 		if (!m_pkCurRaceMotionData->GetMotionEventDataPointer(i, &c_pData))
 			continue;
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		if (c_pData->iType == CRaceMotionData::MOTION_EVENT_TYPE_UNK11)
-			return true;
-#endif
+
 		if (c_pData->iType == CRaceMotionData::MOTION_EVENT_TYPE_WARP)
 			return true;
 

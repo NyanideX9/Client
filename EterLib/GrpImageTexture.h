@@ -16,7 +16,12 @@ class CGraphicImageTexture : public CGraphicTexture
 
 		void		CreateFromTexturePointer(const CGraphicTexture* c_pSrcTexture);
 		bool		CreateFromDiskFile(const char* c_szFileName, D3DFORMAT d3dFmt, DWORD dwFilter = D3DX_FILTER_LINEAR);
+#ifdef DIRECTX9
+		bool		CreateFromMemoryFile(UINT bufSize, const void* c_pvBuf, D3DFORMAT d3dFmt, const char* fileName, DWORD dwFilter = D3DX_FILTER_LINEAR);
 		bool		CreateFromMemoryFile(UINT bufSize, const void* c_pvBuf, D3DFORMAT d3dFmt, DWORD dwFilter = D3DX_FILTER_LINEAR);
+#else
+		bool		CreateFromMemoryFile(UINT bufSize, const void* c_pvBuf, D3DFORMAT d3dFmt, DWORD dwFilter = D3DX_FILTER_LINEAR);
+#endif
 		bool		CreateDDSTexture(CDXTCImage & image, const BYTE * c_pbBuf);
 
 		void		SetFileName(const char * c_szFileName);

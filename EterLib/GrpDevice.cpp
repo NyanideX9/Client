@@ -3,6 +3,11 @@
 #include "../eterBase/Stl.h"
 #include "../eterBase/Debug.h"
 
+
+#ifdef ENABLE_MESH_SSE2_PERFORMANCE
+bool CPU_HAS_SSE2 = false;
+#endif
+
 bool GRAPHICS_CAPS_CAN_NOT_DRAW_LINE = false;
 bool GRAPHICS_CAPS_CAN_NOT_DRAW_SHADOW = false;
 bool GRAPHICS_CAPS_HALF_SIZE_IMAGE = false;
@@ -78,10 +83,21 @@ void CGraphicDevice::EnableWebBrowserMode(const RECT& c_rcWebPage)
 	//rkD3DPP.Windowed=TRUE;
 	rkD3DPP.SwapEffect=D3DSWAPEFFECT_COPY;
 	rkD3DPP.BackBufferCount = 1;
-	rkD3DPP.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-
-	IDirect3DDevice8& rkD3DDev=*ms_lpd3dDevice;
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	rkD3DPP.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+	IDirect3DDevice9Ex& rkD3DDev=*ms_lpd3dDevice;
+	HRESULT hr=rkD3DDev.ResetEx(&rkD3DPP, NULL);
+#else
+	rkD3DPP.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+	IDirect3DDevice9 & rkD3DDev=*ms_lpd3dDevice;
 	HRESULT hr=rkD3DDev.Reset(&rkD3DPP);
+#endif  //DIRECTX9EX
+#else
+	rkD3DPP.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+	IDirect3DDevice8 & rkD3DDev=*ms_lpd3dDevice;
+	HRESULT hr=rkD3DDev.Reset(&rkD3DPP);
+#endif //DIRECTX9
 	if (FAILED(hr))
 		return;
 
@@ -99,8 +115,18 @@ void CGraphicDevice::DisableWebBrowserMode()
 
 	rkD3DPP=g_kD3DPP;
 
-	IDirect3DDevice8& rkD3DDev=*ms_lpd3dDevice;
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	IDirect3DDevice9Ex& rkD3DDev=*ms_lpd3dDevice;
+	HRESULT hr=rkD3DDev.ResetEx(&rkD3DPP, NULL);
+#else
+	IDirect3DDevice9 & rkD3DDev=*ms_lpd3dDevice;
 	HRESULT hr=rkD3DDev.Reset(&rkD3DPP);
+#endif //DIRECTX9EX
+#else
+	IDirect3DDevice8 & rkD3DDev=*ms_lpd3dDevice;
+	HRESULT hr=rkD3DDev.Reset(&rkD3DPP);
+#endif //DIRECTX9
 	if (FAILED(hr))
 		return;
 
@@ -119,10 +145,18 @@ bool CGraphicDevice::ResizeBackBuffer(UINT uWidth, UINT uHeight)
 		{
 			rkD3DPP.BackBufferWidth=uWidth;
 			rkD3DPP.BackBufferHeight=uHeight;
-
-			IDirect3DDevice8& rkD3DDev=*ms_lpd3dDevice;
-
+		#ifdef DIRECTX9
+		#ifdef DIRECTX9EX
+			IDirect3DDevice9Ex& rkD3DDev=*ms_lpd3dDevice;
+			HRESULT hr=rkD3DDev.ResetEx(&rkD3DPP, NULL);
+		#else
+			IDirect3DDevice9 & rkD3DDev = *ms_lpd3dDevice;
 			HRESULT hr=rkD3DDev.Reset(&rkD3DPP);
+		#endif //DIRECTX9EX
+		#else
+			IDirect3DDevice8 & rkD3DDev = *ms_lpd3dDevice;
+			HRESULT hr=rkD3DDev.Reset(&rkD3DPP);
+		#endif //DIRECTX9
 			if (FAILED(hr))
 			{
 				return false;
@@ -139,6 +173,9 @@ DWORD CGraphicDevice::CreatePNTStreamVertexShader()
 {
 	assert(ms_lpd3dDevice != NULL);
 
+#ifdef DIRECTX9
+	return D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_TEX1;
+#else
 	DWORD declVector[] =
 	{
 		D3DVSD_STREAM(0),
@@ -154,12 +191,16 @@ DWORD CGraphicDevice::CreatePNTStreamVertexShader()
 		return 0;
 
 	return ret;
+#endif
 }
 
 DWORD CGraphicDevice::CreatePNT2StreamVertexShader()
 {
 	assert(ms_lpd3dDevice != NULL);
 
+#ifdef DIRECTX9
+	return D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_TEX2;
+#else
 	DWORD declVector[] =
 	{
 		D3DVSD_STREAM(0),
@@ -167,7 +208,6 @@ DWORD CGraphicDevice::CreatePNT2StreamVertexShader()
 		D3DVSD_REG(3, D3DVSDT_FLOAT3),
 		D3DVSD_REG(7, D3DVSDT_FLOAT2),
 		D3DVSD_REG(D3DVSDE_TEXCOORD1, D3DVSDT_FLOAT2),
-//		D3DVSD_STREAM(1),
 		D3DVSD_END()
 	};
 
@@ -177,12 +217,16 @@ DWORD CGraphicDevice::CreatePNT2StreamVertexShader()
 		return 0;
 
 	return ret;
+#endif
 }
 
 DWORD CGraphicDevice::CreatePTStreamVertexShader()
 {
 	assert(ms_lpd3dDevice != NULL);
 
+#ifdef DIRECTX9
+	return D3DFVF_XYZ | D3DFVF_TEX1;
+#else
 	DWORD declVector[] =
 	{
 		D3DVSD_STREAM(0),
@@ -198,12 +242,16 @@ DWORD CGraphicDevice::CreatePTStreamVertexShader()
 		return 0;
 
 	return (ret);
+#endif
 }
 
 DWORD CGraphicDevice::CreateDoublePNTStreamVertexShader()
 {
 	assert(ms_lpd3dDevice != NULL);
 
+#ifdef DIRECTX9
+	return D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_TEX2;
+#else
 	DWORD declVector[] =
 	{
 		D3DVSD_STREAM(0),
@@ -223,8 +271,10 @@ DWORD CGraphicDevice::CreateDoublePNTStreamVertexShader()
 		return 0;
 
 	return ret;
+#endif
 }
 
+#ifndef DIRECTX9EX
 CGraphicDevice::EDeviceState CGraphicDevice::GetDeviceState()
 {
 	if (!ms_lpd3dDevice)
@@ -245,21 +295,53 @@ CGraphicDevice::EDeviceState CGraphicDevice::GetDeviceState()
 
 	return DEVICESTATE_OK;
 }
+#endif
 
 bool CGraphicDevice::Reset()
 {
 	HRESULT hr;
-
+#ifdef DIRECTX9EX
+	if (FAILED(hr = ms_lpd3dDevice->ResetEx(&ms_d3dPresentParameter, NULL)))
+#else
 	if (FAILED(hr = ms_lpd3dDevice->Reset(&ms_d3dPresentParameter)))
+#endif
 		return false;
 
 	return true;
 }
 
+#ifdef ENABLE_WINDOW_RESIZE
+void CGraphicDevice::SetNewSize(int width, int height)
+{
+	ms_iWidth = width;
+	ms_iHeight = height;
+
+	SetViewport(0, 0, DWORD(width), DWORD(height), 0.0f, 1.0f);
+
+	if (ms_lpd3dDevice)
+	{
+#ifdef DIRECTX9
+		D3DVIEWPORT9 vp = ms_Viewport;
+#else
+		D3DVIEWPORT8 vp = ms_Viewport;
+#endif
+		ms_lpd3dDevice->SetViewport(&vp);
+	}
+}
+#endif
+
+#ifdef DIRECTX9
+static LPDIRECT3DSURFACE9 s_lpStencil;
+#else
 static LPDIRECT3DSURFACE8 s_lpStencil;
+#endif
 static DWORD   s_MaxTextureWidth, s_MaxTextureHeight;
 
-BOOL EL3D_ConfirmDevice(D3DCAPS8& rkD3DCaps, UINT uBehavior, D3DFORMAT /*eD3DFmt*/)
+#ifdef DIRECTX9
+BOOL EL3D_ConfirmDevice(D3DCAPS9 & rkD3DCaps, UINT uBehavior, D3DFORMAT /*eD3DFmt*/)
+#else
+BOOL EL3D_ConfirmDevice(D3DCAPS8 & rkD3DCaps, UINT uBehavior, D3DFORMAT /*eD3DFmt*/)
+#endif
 {
 	if (uBehavior & D3DCREATE_PUREDEVICE)
         return FALSE;
@@ -306,12 +388,26 @@ DWORD GetMaxTextureHeight()
 
 bool CGraphicDevice::__IsInDriverBlackList(D3D_CAdapterInfo& rkD3DAdapterInfo)
 {
-	D3DADAPTER_IDENTIFIER8& rkD3DAdapterIdentifier=rkD3DAdapterInfo.GetIdentifier();
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	D3DADAPTER_IDENTIFIER9 & d3dAdapterIdentifier=rkD3DAdapterInfo.GetIdentifier();
+#else
+    D3DADAPTER_IDENTIFIER9 & rkD3DAdapterIdentifier = rkD3DAdapterInfo.GetIdentifier();
+#endif
+#else
+    D3DADAPTER_IDENTIFIER8 & rkD3DAdapterIdentifier = rkD3DAdapterInfo.GetIdentifier();
+#endif
 
 	char szSrcDriver[256];
+#ifdef DIRECTX9EX
+	strncpy(szSrcDriver, d3dAdapterIdentifier.Driver, sizeof(szSrcDriver)-1);
+	DWORD dwSrcHighVersion=d3dAdapterIdentifier.DriverVersion.QuadPart>>32;
+	DWORD dwSrcLowVersion=d3dAdapterIdentifier.DriverVersion.QuadPart&0xffffffff;
+#else
 	strncpy(szSrcDriver, rkD3DAdapterIdentifier.Driver, sizeof(szSrcDriver)-1);
 	DWORD dwSrcHighVersion=rkD3DAdapterIdentifier.DriverVersion.QuadPart>>32;
 	DWORD dwSrcLowVersion=rkD3DAdapterIdentifier.DriverVersion.QuadPart&0xffffffff;
+#endif
 
 	bool ret=false;
 
@@ -344,7 +440,72 @@ bool CGraphicDevice::__IsInDriverBlackList(D3D_CAdapterInfo& rkD3DAdapterInfo)
 	return ret;
 }
 
-int CGraphicDevice::Create(HWND hWnd, int iHres, int iVres, bool Windowed, int /*iBit*/, int iReflashRate)
+#if defined(DIRECTX9) && defined(ENABLE_ANTIALIASING_8X)
+static bool FindMultisampleSettings(
+	IDirect3D9* pD3D,
+	UINT adapter,
+	D3DDEVTYPE deviceType,
+	D3DFORMAT backBufferFormat,
+	D3DFORMAT depthStencilFormat,
+	bool windowed,
+	int antialiasingLevel,
+	D3DMULTISAMPLE_TYPE* pOutMultiSampleType,
+	DWORD* pOutMultiSampleQuality)
+{
+	*pOutMultiSampleType = D3DMULTISAMPLE_NONE;
+	*pOutMultiSampleQuality = 0;
+
+	if (antialiasingLevel == 0)
+		return false;
+
+	D3DMULTISAMPLE_TYPE desiredType;
+	switch (antialiasingLevel)
+	{
+	case 1: desiredType = D3DMULTISAMPLE_2_SAMPLES; break;
+	case 2: desiredType = D3DMULTISAMPLE_4_SAMPLES; break;
+	case 3: desiredType = D3DMULTISAMPLE_8_SAMPLES; break;
+	default: return false;
+	}
+
+	DWORD qualityLevels = 0;
+	HRESULT hr = pD3D->CheckDeviceMultiSampleType(
+		adapter,
+		deviceType,
+		backBufferFormat,
+		windowed,
+		desiredType,
+		&qualityLevels);
+
+	if (SUCCEEDED(hr) && qualityLevels > 0)
+	{
+		HRESULT hrDepth = pD3D->CheckDeviceMultiSampleType(
+			adapter,
+			deviceType,
+			depthStencilFormat,
+			windowed,
+			desiredType,
+			nullptr);
+
+		if (SUCCEEDED(hrDepth))
+		{
+			*pOutMultiSampleType = desiredType;
+			*pOutMultiSampleQuality = qualityLevels - 1;
+			return true;
+		}
+	}
+
+	return false;
+}
+#endif
+
+int CGraphicDevice::Create(HWND hWnd, int iHres, int iVres, bool Windowed, int /*iBit*/, int iReflashRate
+#ifdef ENABLE_ANTIALIASING_8X
+	, int Antialiasing
+#endif
+#if defined(__BL_GPU__)
+, const std::string& gpu
+#endif
+)
 {
 	int iRet = CREATE_OK;
 
@@ -355,17 +516,81 @@ int CGraphicDevice::Create(HWND hWnd, int iHres, int iVres, bool Windowed, int /
 
 	ms_hWnd		= hWnd;
 	ms_hDC		= GetDC(hWnd);
-	ms_lpd3d	= Direct3DCreate8(D3D_SDK_VERSION);
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	Direct3DCreate9Ex(D3D_SDK_VERSION, &ms_lpd3d);
+#else
+	ms_lpd3d	= Direct3DCreate9(D3D_SDK_VERSION);
+#endif
+#else
+    ms_lpd3d	= Direct3DCreate8(D3D_SDK_VERSION);
+#endif
 
 	if (!ms_lpd3d)
 		return CREATE_NO_DIRECTX;
+#ifdef DIRECTX9EX
+	D3DADAPTER_IDENTIFIER9 d3dAdapterId;
+	ms_lpd3d->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &d3dAdapterId);
 
+	D3DDISPLAYMODEEX d3dDisplayMode;
+	D3DDISPLAYROTATION d3dRotation = D3DDISPLAYROTATION_IDENTITY;
+	ZeroMemory(&d3dDisplayMode, sizeof(d3dDisplayMode));
+	d3dDisplayMode.Size = sizeof(D3DDISPLAYMODEEX);
+	ms_lpd3d->GetAdapterDisplayModeEx(D3DADAPTER_DEFAULT, &d3dDisplayMode, &d3dRotation);
+
+	if (Windowed &&
+		strnicmp(d3dAdapterId.Driver, "3dfx", 4) == 0 &&
+		D3DFMT_X8R8G8B8 == d3dDisplayMode.Format)
+	{
+		return CREATE_FORMAT;
+	}
+
+	D3DCAPS9 d3dCaps;
+	ms_lpd3d->GetDeviceCaps(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, &d3dCaps);
+
+	BOOL isFormatConfirmed = FALSE;
+	if (d3dCaps.DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT)
+	{
+		if (d3dCaps.DevCaps & D3DDEVCAPS_PUREDEVICE)
+		{
+			ms_dwD3DBehavior = D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_PUREDEVICE;
+			isFormatConfirmed = EL3D_ConfirmDevice(d3dCaps, ms_dwD3DBehavior, d3dDisplayMode.Format);
+		}
+
+		if (!isFormatConfirmed)
+		{
+			ms_dwD3DBehavior = D3DCREATE_HARDWARE_VERTEXPROCESSING;
+			isFormatConfirmed = EL3D_ConfirmDevice(d3dCaps, ms_dwD3DBehavior, d3dDisplayMode.Format);
+		}
+
+		if (!isFormatConfirmed)
+		{
+			ms_dwD3DBehavior = D3DCREATE_MIXED_VERTEXPROCESSING;
+			isFormatConfirmed = EL3D_ConfirmDevice(d3dCaps, ms_dwD3DBehavior, d3dDisplayMode.Format);
+		}
+	}
+
+	if (!isFormatConfirmed)
+	{
+		ms_dwD3DBehavior = D3DCREATE_SOFTWARE_VERTEXPROCESSING;
+		isFormatConfirmed = EL3D_ConfirmDevice(d3dCaps, ms_dwD3DBehavior, d3dDisplayMode.Format);
+		iRet |= CREATE_NO_TNL;
+	}
+#else
 	if (!ms_kD3DDetector.Build(*ms_lpd3d, EL3D_ConfirmDevice))
 		return CREATE_ENUM;
 
 	// @fixme018 commented 800x600 block
 	// if (!ms_kD3DDetector.Find(800, 600, 32, TRUE, &ms_iD3DModeInfo, &ms_iD3DDevInfo, &ms_iD3DAdapterInfo))
 	// 	return CREATE_DETECT;
+
+#if defined(__BL_GPU__)
+	if ((gpu.empty() || !ms_kD3DDetector.FindByGpu(gpu, 32, TRUE, &ms_iD3DModeInfo, &ms_iD3DDevInfo, &ms_iD3DAdapterInfo)) && !ms_kD3DDetector.Find(800, 600, 32, TRUE, &ms_iD3DModeInfo, &ms_iD3DDevInfo, &ms_iD3DAdapterInfo))
+		return CREATE_DETECT;
+#else
+	if (!ms_kD3DDetector.Find(800, 600, 32, TRUE, &ms_iD3DModeInfo, &ms_iD3DDevInfo, &ms_iD3DAdapterInfo))
+		return CREATE_DETECT;
+#endif
 
 	std::string stDevList;
 	ms_kD3DDetector.GetString(&stDevList);
@@ -393,7 +618,11 @@ int CGraphicDevice::Create(HWND hWnd, int iHres, int iVres, bool Windowed, int /
 		return CREATE_DETECT;
 	}
 
-	D3DADAPTER_IDENTIFIER8& rkD3DAdapterId=pkD3DAdapterInfo->GetIdentifier();
+#ifdef DIRECTX9
+    D3DADAPTER_IDENTIFIER9 & rkD3DAdapterId = pkD3DAdapterInfo->GetIdentifier();
+#else
+    D3DADAPTER_IDENTIFIER8 & rkD3DAdapterId = pkD3DAdapterInfo->GetIdentifier();
+#endif
 	if (Windowed &&
 		strnicmp(rkD3DAdapterId.Driver, "3dfx", 4)==0 &&
 		22 == pkD3DAdapterInfo->GetDesktopD3DDisplayModer().Format)
@@ -412,10 +641,13 @@ int CGraphicDevice::Create(HWND hWnd, int iHres, int iVres, bool Windowed, int /
 
 	std::string stModeInfo;
 	pkD3DModeInfo->GetString(&stModeInfo);
-
+#endif
 	//Tracen(stModeInfo.c_str());
 
 	int ErrorCorrection = 0;
+#ifdef DIRECTX9EX
+	bool disableMSAA = false;
+#endif
 
 RETRY:
 	ZeroMemory(&ms_d3dPresentParameter, sizeof(ms_d3dPresentParameter));
@@ -424,9 +656,176 @@ RETRY:
 	ms_d3dPresentParameter.BackBufferWidth					= iHres;
 	ms_d3dPresentParameter.BackBufferHeight					= iVres;
 	ms_d3dPresentParameter.hDeviceWindow					= hWnd;
+#ifdef DIRECTX9EX
+#ifdef ENABLE_ANTIALIASING_8X
+	ms_d3dPresentParameter.BackBufferFormat				= d3dDisplayMode.Format;
+#else
+	ms_d3dPresentParameter.BackBufferFormat				= Windowed ? D3DFMT_UNKNOWN : d3dDisplayMode.Format;
+#endif
+#endif
 	ms_d3dPresentParameter.BackBufferCount					= m_uBackBufferCount;
 	ms_d3dPresentParameter.SwapEffect						= D3DSWAPEFFECT_DISCARD;
+#ifdef DIRECTX9EX
+	ms_d3dPresentParameter.MultiSampleType					= D3DMULTISAMPLE_NONE;
+#endif
+#ifdef DIRECTX9EX
+	if (Windowed)
+	{
+		ms_d3dPresentParameter.PresentationInterval			= D3DPRESENT_INTERVAL_DEFAULT;
+		ms_d3dPresentParameter.FullScreen_RefreshRateInHz	= 0;
+	}
+	else
+	{
+		ms_d3dPresentParameter.PresentationInterval			= D3DPRESENT_INTERVAL_ONE;
+		ms_d3dPresentParameter.FullScreen_RefreshRateInHz	= D3DPRESENT_RATE_DEFAULT;
+	}
 
+	ms_d3dPresentParameter.EnableAutoDepthStencil			= TRUE;
+	ms_d3dPresentParameter.AutoDepthStencilFormat			= D3DFMT_D24S8;
+#ifdef ENABLE_STEPTIMER_FPS
+	ms_d3dPresentParameter.PresentationInterval				= D3DPRESENT_INTERVAL_IMMEDIATE;
+#endif
+
+#ifdef ENABLE_ANTIALIASING_8X
+	D3DMULTISAMPLE_TYPE multiSampleType = D3DMULTISAMPLE_NONE;
+	DWORD multiSampleQuality = 0;
+	const D3DFORMAT msaaBackBufferFormat = Windowed ? d3dDisplayMode.Format : ms_d3dPresentParameter.BackBufferFormat;
+
+	if (!disableMSAA && FindMultisampleSettings(
+		ms_lpd3d,
+		D3DADAPTER_DEFAULT,
+		D3DDEVTYPE_HAL,
+		msaaBackBufferFormat,
+		ms_d3dPresentParameter.AutoDepthStencilFormat,
+		Windowed ? true : false,
+		Antialiasing,
+		&multiSampleType,
+		&multiSampleQuality))
+	{
+		ms_d3dPresentParameter.MultiSampleType = multiSampleType;
+		ms_d3dPresentParameter.MultiSampleQuality = multiSampleQuality;
+		ms_d3dPresentParameter.Flags = 0;
+	}
+	else
+	{
+		ms_d3dPresentParameter.MultiSampleType = D3DMULTISAMPLE_NONE;
+		ms_d3dPresentParameter.MultiSampleQuality = 0;
+		ms_d3dPresentParameter.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
+	}
+#else
+	if (!Windowed && !disableMSAA)
+	{
+		D3DFORMAT msaaCheckFormat = ms_d3dPresentParameter.BackBufferFormat;
+		if (SUCCEEDED(ms_lpd3d->CheckDeviceMultiSampleType(
+			D3DADAPTER_DEFAULT,
+			D3DDEVTYPE_HAL,
+			msaaCheckFormat,
+			FALSE,
+			D3DMULTISAMPLE_2_SAMPLES,
+			&ms_d3dPresentParameter.MultiSampleQuality)))
+		{
+			ms_d3dPresentParameter.MultiSampleType = D3DMULTISAMPLE_2_SAMPLES;
+			ms_d3dPresentParameter.MultiSampleQuality = 0;
+		}
+
+		if (SUCCEEDED(ms_lpd3d->CheckDeviceMultiSampleType(
+			D3DADAPTER_DEFAULT,
+			D3DDEVTYPE_HAL,
+			msaaCheckFormat,
+			FALSE,
+			D3DMULTISAMPLE_4_SAMPLES,
+			&ms_d3dPresentParameter.MultiSampleQuality)))
+		{
+			ms_d3dPresentParameter.MultiSampleType = D3DMULTISAMPLE_4_SAMPLES;
+			ms_d3dPresentParameter.MultiSampleQuality = 0;
+		}
+	}
+#endif
+
+	D3DDISPLAYMODEEX displayModeEx;
+	ZeroMemory(&displayModeEx, sizeof(displayModeEx));
+	displayModeEx.Size = sizeof(D3DDISPLAYMODEEX);
+	displayModeEx.Width = iHres;
+	displayModeEx.Height = iVres;
+	displayModeEx.RefreshRate = iReflashRate;
+	displayModeEx.Format = d3dDisplayMode.Format;
+	displayModeEx.ScanLineOrdering = D3DSCANLINEORDERING_PROGRESSIVE;
+
+	D3DDISPLAYMODEEX* pDisplayMode = Windowed ? NULL : &displayModeEx;
+
+	if (FAILED(ms_hLastResult = ms_lpd3d->CreateDeviceEx(
+				D3DADAPTER_DEFAULT,
+				D3DDEVTYPE_HAL,
+				hWnd,
+				// 2004. 1. 9 myevan 버텍스 프로세싱 방식 자동 선택 추가
+				ms_dwD3DBehavior,
+				&ms_d3dPresentParameter,
+				pDisplayMode,
+				&ms_lpd3dDevice)))
+	{
+		switch (ms_hLastResult)
+		{
+			case D3DERR_INVALIDCALL:
+				Tracen("IDirect3DDevice.CreateDevice - ERROR D3DERR_INVALIDCALL\nThe method call is invalid. For example, a method's parameter may have an invalid value.");					
+				break;
+			case D3DERR_NOTAVAILABLE:
+				Tracen("IDirect3DDevice.CreateDevice - ERROR D3DERR_NOTAVAILABLE\nThis device does not support the queried technique. ");
+				break;
+			case D3DERR_OUTOFVIDEOMEMORY:
+				Tracen("IDirect3DDevice.CreateDevice - ERROR D3DERR_OUTOFVIDEOMEMORY\nDirect3D does not have enough display memory to perform the operation");
+				break;
+			default:
+				Tracenf("IDirect3DDevice.CreateDevice - ERROR %d", ms_hLastResult);
+				break;
+		}
+
+		if (ErrorCorrection)
+			return CREATE_DEVICE;
+
+		disableMSAA = true;
+		// 2004. 1. 9 myevan 큰의미 없는 코드인듯.. 에러나면 표시하고 종료하자
+		iReflashRate = 0;
+		++ErrorCorrection;
+		iRet = CREATE_REFRESHRATE;
+		goto RETRY;
+	}
+
+	// Check DXT Support Info
+	const D3DFORMAT baseFormatForTextureCheck = Windowed ? d3dDisplayMode.Format : ms_d3dPresentParameter.BackBufferFormat;
+
+	if(ms_lpd3d->CheckDeviceFormat(
+				D3DADAPTER_DEFAULT, 
+				D3DDEVTYPE_HAL,
+				baseFormatForTextureCheck,
+				0,
+				D3DRTYPE_TEXTURE,
+				D3DFMT_DXT1) == D3DERR_NOTAVAILABLE)
+	{
+		ms_bSupportDXT = false;
+	}
+
+	if(ms_lpd3d->CheckDeviceFormat(
+				D3DADAPTER_DEFAULT, 
+				D3DDEVTYPE_HAL,
+				baseFormatForTextureCheck,
+				0,
+				D3DRTYPE_TEXTURE,
+				D3DFMT_DXT3) == D3DERR_NOTAVAILABLE)
+	{
+		ms_bSupportDXT = false;
+	}
+
+	if(ms_lpd3d->CheckDeviceFormat(
+				D3DADAPTER_DEFAULT, 
+				D3DDEVTYPE_HAL,
+				baseFormatForTextureCheck,
+				0,
+				D3DRTYPE_TEXTURE,
+				D3DFMT_DXT5) == D3DERR_NOTAVAILABLE)
+	{
+		ms_bSupportDXT = false;
+	}	
+#else
 	if (Windowed)
 	{
 		ms_d3dPresentParameter.BackBufferFormat				= pkD3DAdapterInfo->GetDesktopD3DDisplayModer().Format;
@@ -440,6 +839,9 @@ RETRY:
 	ms_d3dPresentParameter.Flags							= D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
 	ms_d3dPresentParameter.EnableAutoDepthStencil			= TRUE;
 	ms_d3dPresentParameter.AutoDepthStencilFormat			= pkD3DModeInfo->m_eD3DFmtDepthStencil;
+#ifdef ENABLE_STEPTIMER_FPS
+	ms_d3dPresentParameter.PresentationInterval				= D3DPRESENT_INTERVAL_IMMEDIATE;
+#endif
 
 	ms_dwD3DBehavior = pkD3DModeInfo->m_dwD3DBehavior;
 
@@ -509,7 +911,7 @@ RETRY:
 	{
 		ms_bSupportDXT = false;
 	}
-
+#endif
 	if (FAILED((ms_hLastResult = ms_lpd3dDevice->GetDeviceCaps(&ms_d3dCaps))))
 	{
 		Tracenf("IDirect3DDevice.GetDeviceCaps - ERROR %d", ms_hLastResult);
@@ -579,6 +981,21 @@ RETRY:
 		GRAPHICS_CAPS_CAN_NOT_TEXTURE_ADDRESS_BORDER=true;
 
 	//D3DADAPTER_IDENTIFIER8& rkD3DAdapterId=pkD3DAdapterInfo->GetIdentifier();
+#ifdef DIRECTX9EX
+	if (strnicmp(d3dAdapterId.Driver, "SIS", 3) == 0)
+	{
+		GRAPHICS_CAPS_CAN_NOT_DRAW_LINE = true;
+		GRAPHICS_CAPS_CAN_NOT_DRAW_SHADOW = true;
+		GRAPHICS_CAPS_HALF_SIZE_IMAGE = true;
+		ms_isLowTextureMemory = true;
+	}
+	else if (strnicmp(d3dAdapterId.Driver, "3dfx", 4) == 0)
+	{
+		GRAPHICS_CAPS_CAN_NOT_DRAW_SHADOW = true;
+		GRAPHICS_CAPS_HALF_SIZE_IMAGE = true;
+		ms_isLowTextureMemory = true;
+	}
+#else
 	if (strnicmp(rkD3DAdapterId.Driver, "SIS", 3) == 0)
 	{
 		GRAPHICS_CAPS_CAN_NOT_DRAW_LINE = true;
@@ -592,6 +1009,15 @@ RETRY:
 		GRAPHICS_CAPS_HALF_SIZE_IMAGE = true;
 		ms_isLowTextureMemory = true;
 	}
+#endif
+
+#ifdef ENABLE_MESH_SSE2_PERFORMANCE
+	// CPU check
+	int cpuInfo[4] = { 0 };
+	__cpuid(cpuInfo, 1);
+
+	CPU_HAS_SSE2 = cpuInfo[3] & (1 << 26);
+#endif
 
 	return (iRet);
 }
@@ -600,6 +1026,9 @@ void CGraphicDevice::__InitializePDTVertexBufferList()
 {
 	for (UINT i=0; i<PDT_VERTEXBUFFER_NUM; ++i)
 		ms_alpd3dPDTVB[i]=NULL;
+#ifdef TEXTLINE_OPTIMIZATION
+	ms_alpd3dTextLinePDTVB = NULL;
+#endif
 }
 
 void CGraphicDevice::__DestroyPDTVertexBufferList()
@@ -612,12 +1041,41 @@ void CGraphicDevice::__DestroyPDTVertexBufferList()
 			ms_alpd3dPDTVB[i]=NULL;
 		}
 	}
+
+#ifdef TEXTLINE_OPTIMIZATION
+	if (ms_alpd3dTextLinePDTVB)
+	{
+		ms_alpd3dTextLinePDTVB->Release();
+		ms_alpd3dTextLinePDTVB = NULL;
+	}
+#endif
 }
 
 bool CGraphicDevice::__CreatePDTVertexBufferList()
 {
 	for (UINT i=0; i<PDT_VERTEXBUFFER_NUM; ++i)
 	{
+	#ifdef DIRECTX9
+	#ifdef DIRECTX9EX
+		if (FAILED(
+			ms_lpd3dDevice->CreateVertexBuffer(
+			sizeof(TPDTVertex)*PDT_VERTEX_NUM, 
+			D3DUSAGE_DYNAMIC|D3DUSAGE_WRITEONLY, 
+			D3DFVF_XYZ|D3DFVF_DIFFUSE|D3DFVF_TEX1, 
+			D3DPOOL_DEFAULT, 
+			&ms_alpd3dPDTVB[i], NULL)
+		))
+	#else
+		if (FAILED(
+			ms_lpd3dDevice->CreateVertexBuffer(
+			sizeof(TPDTVertex)*PDT_VERTEX_NUM,
+			D3DUSAGE_DYNAMIC|D3DUSAGE_WRITEONLY,
+			D3DFVF_XYZ|D3DFVF_DIFFUSE|D3DFVF_TEX1,
+			D3DPOOL_SYSTEMMEM,
+			&ms_alpd3dPDTVB[i], NULL)
+		))
+	#endif //DIRECTX9EX
+	#else
 		if (FAILED(
 			ms_lpd3dDevice->CreateVertexBuffer(
 			sizeof(TPDTVertex)*PDT_VERTEX_NUM,
@@ -626,8 +1084,44 @@ bool CGraphicDevice::__CreatePDTVertexBufferList()
 			D3DPOOL_SYSTEMMEM,
 			&ms_alpd3dPDTVB[i])
 		))
+	#endif //DIRECTX9
 		return false;
 	}
+
+#ifdef TEXTLINE_OPTIMIZATION
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	if (FAILED(
+		ms_lpd3dDevice->CreateVertexBuffer(
+		sizeof(TPDTVertex) * PDT_TEXTLINE_VERTEX_NUM,
+		D3DUSAGE_DYNAMIC | D3DUSAGE_WRITEONLY,
+		D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1,
+		D3DPOOL_DEFAULT,
+		&ms_alpd3dTextLinePDTVB, NULL)
+	))
+#else
+	if (FAILED(
+		ms_lpd3dDevice->CreateVertexBuffer(
+		sizeof(TPDTVertex) * PDT_TEXTLINE_VERTEX_NUM,
+		D3DUSAGE_DYNAMIC | D3DUSAGE_WRITEONLY,
+		D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1,
+		D3DPOOL_SYSTEMMEM,
+		&ms_alpd3dTextLinePDTVB, NULL)
+	))
+#endif // DIRECTX9EX
+#else
+	if (FAILED(
+		ms_lpd3dDevice->CreateVertexBuffer(
+		sizeof(TPDTVertex) * PDT_TEXTLINE_VERTEX_NUM,
+		D3DUSAGE_DYNAMIC | D3DUSAGE_WRITEONLY,
+		D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1,
+		D3DPOOL_SYSTEMMEM,
+		&ms_alpd3dTextLinePDTVB)
+	))
+#endif // DIRECTX9
+		return false;
+#endif
+
 	return true;
 }
 
@@ -651,25 +1145,70 @@ bool CGraphicDevice::__CreateDefaultIndexBuffer(UINT eDefIB, UINT uIdxCount, con
 {
 	assert(ms_alpd3dDefIB[eDefIB]==NULL);
 
-	if (FAILED(
-		ms_lpd3dDevice->CreateIndexBuffer(
-			sizeof(WORD)*uIdxCount,
-			D3DUSAGE_WRITEONLY,
-			D3DFMT_INDEX16,
-			D3DPOOL_MANAGED,
-			&ms_alpd3dDefIB[eDefIB])
-	)) return false;
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+	auto hr = ms_lpd3dDevice->CreateIndexBuffer(
+		sizeof(WORD)*uIdxCount,
+		D3DUSAGE_WRITEONLY,
+		D3DFMT_INDEX16,
+		D3DPOOL_DEFAULT,
+		&ms_alpd3dDefIB[eDefIB], nullptr
+	);
+	if (FAILED(hr))
+		return false;
 
 	WORD* dstIndices;
-	if (FAILED(
-		ms_alpd3dDefIB[eDefIB]->Lock(0, 0, (BYTE**)&dstIndices, 0)
-	)) return false;
+
+	hr = ms_alpd3dDefIB[eDefIB]->Lock(0, 0, (void**)&dstIndices, 0);
+	if (FAILED(hr))
+		return false;
 
 	memcpy(dstIndices, c_awIndices, sizeof(WORD)*uIdxCount);
 
 	ms_alpd3dDefIB[eDefIB]->Unlock();
 
-	return true;
+#else
+    if (FAILED(
+        ms_lpd3dDevice->CreateIndexBuffer(
+            sizeof(WORD) * uIdxCount,
+            D3DUSAGE_WRITEONLY,
+            D3DFMT_INDEX16,
+            D3DPOOL_MANAGED, // Pool pentru DX9
+            &ms_alpd3dDefIB[eDefIB], NULL
+        )
+    ))
+        return false;
+
+    WORD* dstIndices;
+    if (FAILED(ms_alpd3dDefIB[eDefIB]->Lock(0, 0, (void**)&dstIndices, 0)))
+        return false;
+
+    memcpy(dstIndices, c_awIndices, sizeof(WORD) * uIdxCount);
+
+    ms_alpd3dDefIB[eDefIB]->Unlock();
+#endif // DIRECTX9EX
+#else
+    if (FAILED(
+        ms_lpd3dDevice->CreateIndexBuffer(
+            sizeof(WORD) * uIdxCount,
+            D3DUSAGE_WRITEONLY,
+            D3DFMT_INDEX16,
+            D3DPOOL_MANAGED, // Pool pentru DX8
+            &ms_alpd3dDefIB[eDefIB]
+        )
+    ))
+        return false;
+
+    WORD* dstIndices;
+    if (FAILED(ms_alpd3dDefIB[eDefIB]->Lock(0, 0, (BYTE**)&dstIndices, 0)))
+        return false;
+
+    memcpy(dstIndices, c_awIndices, sizeof(WORD) * uIdxCount);
+
+    ms_alpd3dDefIB[eDefIB]->Unlock();
+
+#endif // DIRECTX9
+    return true;
 }
 
 bool CGraphicDevice::__CreateDefaultIndexBufferList()
@@ -727,10 +1266,15 @@ void CGraphicDevice::Destroy()
 		ms_hDC = NULL;
 	}
 
+#ifdef DIRECTX9
+	ms_ptVS = 0;
+	ms_pntVS = 0;
+	ms_pnt2VS = 0;
+#else
 	if (ms_ptVS)
 	{
 		ms_lpd3dDevice->DeleteVertexShader(ms_ptVS);
-		ms_ptVS = 0;;
+		ms_ptVS = 0;
 	}
 
 	if (ms_pntVS)
@@ -744,6 +1288,7 @@ void CGraphicDevice::Destroy()
 		ms_lpd3dDevice->DeleteVertexShader(ms_pnt2VS);
 		ms_pnt2VS = 0;
 	}
+#endif
 
 	safe_release(ms_lpSphereMesh);
 	safe_release(ms_lpCylinderMesh);
@@ -760,4 +1305,4 @@ void CGraphicDevice::Destroy()
 
 	__Initialize();
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

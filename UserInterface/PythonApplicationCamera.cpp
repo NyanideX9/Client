@@ -1,8 +1,44 @@
 #include "StdAfx.h"
+#ifdef ENABLE_STEPTIMER_FPS
+#include "../EterBase/StepTimer.h"
+#endif
 #include "PythonApplication.h"
 
 #include "../eterbase/timer.h"
 #include "../eterlib/Camera.h"
+
+#ifdef ENABLE_FIRST_PERSON_CAMERA
+static const float c_fDefaultCameraMinDistance = 200.0f;
+static const float c_fFirstPersonCameraMinDistance = 25.0f;
+static const float c_fFirstPersonCameraDistance = 35.0f;
+static const float c_fFirstPersonCameraTargetHeight = 155.0f;
+static const float c_fFirstPersonCameraPitch = 8.0f;
+static const float c_fFirstPersonCameraBlendTime = 0.55f;
+
+static float GetFirstPersonCameraTime()
+{
+#ifdef ENABLE_STEPTIMER_FPS
+	return static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+#else
+	return CTimer::Instance().GetCurrentSecond();
+#endif
+}
+
+static float SmoothStep(float fValue)
+{
+	fValue = fMINMAX(0.0f, fValue, 1.0f);
+	return fValue * fValue * (3.0f - 2.0f * fValue);
+}
+
+static float BlendValueBySmoothStep(float fElapsedTime, float fDuration, float fBeginValue, float fEndValue)
+{
+	if (fElapsedTime >= fDuration)
+		return fEndValue;
+
+	const float fRate = SmoothStep(fElapsedTime / fDuration);
+	return (fEndValue - fBeginValue) * fRate + fBeginValue;
+}
+#endif
 
 float BlendValueByLinear(float fElapsedTime, float fDuration, float fBeginValue, float fEndValue)
 {
@@ -20,9 +56,74 @@ void CPythonApplication::__UpdateCamera()
 	if (!pMainCamera)
 		return;
 
+#ifdef ENABLE_FIRST_PERSON_CAMERA
+	const bool bFirstPersonCamera = CPythonSystem::Instance().GetFirstPersonCamera();
+	if (bFirstPersonCamera)
+	{
+		if (!m_bFirstPersonCameraActive)
+		{
+			GetCameraSetting(&m_kFirstPersonCameraStartSetting);
+			m_bFirstPersonCameraActive = true;
+			m_bFirstPersonCameraBlend = true;
+			m_fFirstPersonCameraBlendStartTime = GetFirstPersonCameraTime();
+		}
+
+		CCamera::SetCameraMinDistance(c_fFirstPersonCameraMinDistance);
+		pMainCamera->Unlock();
+
+		const float fTargetX = m_v3CenterPosition.x;
+		const float fTargetY = m_v3CenterPosition.y;
+		const float fTargetZ = m_v3CenterPosition.z + c_fFirstPersonCameraTargetHeight;
+
+		if (m_bFirstPersonCameraBlend)
+		{
+			const float fElapsedTime = GetFirstPersonCameraTime() - m_fFirstPersonCameraBlendStartTime;
+			if (fElapsedTime >= c_fFirstPersonCameraBlendTime)
+				m_bFirstPersonCameraBlend = false;
+
+			const float fCenterX = BlendValueBySmoothStep(fElapsedTime, c_fFirstPersonCameraBlendTime, m_kFirstPersonCameraStartSetting.v3CenterPosition.x, fTargetX);
+			const float fCenterY = BlendValueBySmoothStep(fElapsedTime, c_fFirstPersonCameraBlendTime, m_kFirstPersonCameraStartSetting.v3CenterPosition.y, fTargetY);
+			const float fCenterZ = BlendValueBySmoothStep(fElapsedTime, c_fFirstPersonCameraBlendTime, m_kFirstPersonCameraStartSetting.v3CenterPosition.z, fTargetZ);
+			const float fDistance = BlendValueBySmoothStep(fElapsedTime, c_fFirstPersonCameraBlendTime, m_kFirstPersonCameraStartSetting.fZoom, c_fFirstPersonCameraDistance);
+			const float fPitch = BlendValueBySmoothStep(fElapsedTime, c_fFirstPersonCameraBlendTime, m_kFirstPersonCameraStartSetting.fPitch, c_fFirstPersonCameraPitch);
+
+			m_pyGraphic.SetPositionCamera(fCenterX, fCenterY, fCenterZ, fDistance, fPitch, m_kFirstPersonCameraStartSetting.fRotation);
+		}
+		else
+		{
+			float fDistance, fPitch, fRotation, fHeight;
+			GetCamera(&fDistance, &fPitch, &fRotation, &fHeight);
+			m_pyGraphic.SetPositionCamera(fTargetX, fTargetY, fTargetZ, c_fFirstPersonCameraDistance, fPitch, fRotation);
+		}
+
+		m_fZoomSpeed = 0.0f;
+		m_kCmrPos.m_fViewDir = 0.0f;
+		m_kCmrPos.m_fCrossDir = 0.0f;
+		m_kCmrPos.m_fUpDir = 0.0f;
+		m_kCmrSpd.m_fViewDir = 0.0f;
+		m_kCmrSpd.m_fCrossDir = 0.0f;
+		m_kCmrSpd.m_fUpDir = 0.0f;
+	}
+	else
+	{
+		if (m_bFirstPersonCameraActive)
+		{
+			m_bFirstPersonCameraActive = false;
+			m_bFirstPersonCameraBlend = false;
+			CCamera::SetCameraMinDistance(c_fDefaultCameraMinDistance);
+
+			if (pMainCamera->GetDistance() < c_fDefaultCameraMinDistance)
+				pMainCamera->SetDistance(c_fDefaultCameraMinDistance);
+		}
+#endif
+
 	if (CAMERA_MODE_BLEND == m_iCameraMode)
 	{
+#ifdef ENABLE_STEPTIMER_FPS
+		float fcurTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+#else
 		float fcurTime = CTimer::Instance().GetCurrentSecond();
+#endif
 		float fElapsedTime = fcurTime - m_fBlendCameraStartTime;
 
 		float fxCenter = BlendValueByLinear(fElapsedTime, m_fBlendCameraBlendTime, m_kEventCameraSetting.v3CenterPosition.x, m_kEndBlendCameraSetting.v3CenterPosition.x);
@@ -61,6 +162,30 @@ void CPythonApplication::__UpdateCamera()
 		m_pyGraphic.SetPositionCamera(m_v3CenterPosition.x, m_v3CenterPosition.y, m_v3CenterPosition.z + pMainCamera->GetTargetHeight(), fDistance, fPitch, fRotation);
 	}
 
+#ifdef ENABLE_FIRST_PERSON_CAMERA
+	}
+#endif
+
+#ifdef ENABLE_STEPTIMER_FPS
+	float fScale = static_cast<float>(DX::StepTimer::Instance().GetElapsedSeconds()) * 60.0f;
+
+	if (0.0f != m_fRotationSpeed)
+		pMainCamera->Roll(m_fRotationSpeed * fScale);
+	if (0.0f != m_fPitchSpeed)
+		pMainCamera->Pitch(m_fPitchSpeed * fScale);
+	if (0.0f != m_fZoomSpeed)
+	{
+		float fScaledZoom = 1.0f + (m_fZoomSpeed - 1.0f) * fScale;
+		pMainCamera->Zoom(fScaledZoom);
+	}
+
+	if (0.0f !=m_kCmrSpd.m_fViewDir)
+		m_kCmrPos.m_fViewDir+=m_kCmrSpd.m_fViewDir * fScale;
+	if (0.0f !=m_kCmrSpd.m_fCrossDir)
+		m_kCmrPos.m_fCrossDir+=m_kCmrSpd.m_fCrossDir * fScale;
+	if (0.0f !=m_kCmrSpd.m_fUpDir)
+		m_kCmrPos.m_fUpDir+=m_kCmrSpd.m_fUpDir * fScale;
+#else
 	if (0.0f != m_fRotationSpeed)
 		pMainCamera->Roll(m_fRotationSpeed);
 	if (0.0f != m_fPitchSpeed)
@@ -74,6 +199,7 @@ void CPythonApplication::__UpdateCamera()
 		m_kCmrPos.m_fCrossDir+=m_kCmrSpd.m_fCrossDir;
 	if (0.0f !=m_kCmrSpd.m_fUpDir)
 		m_kCmrPos.m_fUpDir+=m_kCmrSpd.m_fUpDir;
+#endif
 
 	if (0.0f != m_kCmrPos.m_fViewDir)
 		pMainCamera->MoveFront(m_kCmrPos.m_fViewDir);
@@ -283,7 +409,11 @@ void CPythonApplication::SetEventCamera(const SCameraSetting & c_rCameraSetting)
 void CPythonApplication::BlendEventCamera(const SCameraSetting & c_rCameraSetting, float fBlendTime)
 {
 	m_iCameraMode = CAMERA_MODE_BLEND;
+#ifdef ENABLE_STEPTIMER_FPS
+	m_fBlendCameraStartTime = static_cast<float>(DX::StepTimer::Instance().GetTotalSeconds());
+#else
 	m_fBlendCameraStartTime = CTimer::Instance().GetCurrentSecond();
+#endif
 	m_fBlendCameraBlendTime = fBlendTime;
 	m_kEndBlendCameraSetting = c_rCameraSetting;
 

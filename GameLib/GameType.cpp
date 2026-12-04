@@ -2,7 +2,11 @@
 #include "GameType.h"
 #include "../effectLib/EffectManager.h"
 
+#ifdef ENABLE_STEPTIMER_FPS
+extern float g_fGameFPS = static_cast<float>(STEPTIMER_FPS_LIMIT);
+#else
 extern float g_fGameFPS = 60.0f;
+#endif
 
 CDynamicPool<NRaceData::TCollisionData>			NRaceData::g_CollisionDataPool;
 CDynamicPool<NRaceData::TAttachingEffectData>	NRaceData::g_EffectDataPool;

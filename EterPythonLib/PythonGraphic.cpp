@@ -4,12 +4,21 @@
 #include "PythonGraphic.h"
 
 bool g_isScreenShotKey = false;
+float g_fUIWindowScale = 1.0f;
 
 void CPythonGraphic::Destroy()
 {
 }
 
+#ifdef DIRECTX9
+#ifdef DIRECTX9EX
+LPDIRECT3D9EX CPythonGraphic::GetD3D()
+#else
+LPDIRECT3D9 CPythonGraphic::GetD3D()
+#endif //DIRECTX9EX
+#else
 LPDIRECT3D8 CPythonGraphic::GetD3D()
+#endif //DIRECTX9EX
 {
 	return ms_lpd3d;
 }
@@ -25,9 +34,15 @@ void CPythonGraphic::SetInterfaceRenderState()
  	STATEMANAGER.SetTransform(D3DTS_VIEW, &ms_matIdentity);
 	STATEMANAGER.SetTransform(D3DTS_WORLD, &ms_matIdentity);
 
+#ifdef DIRECTX9
+	STATEMANAGER.SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_NONE);
+	STATEMANAGER.SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_NONE);
+	STATEMANAGER.SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+#else
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_NONE);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_NONE);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+#endif
 
 	STATEMANAGER.SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
 	STATEMANAGER.SetRenderState(D3DRS_SRCBLEND,	D3DBLEND_SRCALPHA);
@@ -37,16 +52,28 @@ void CPythonGraphic::SetInterfaceRenderState()
 	CPythonGraphic::Instance().SetOrtho2D(ms_iWidth, ms_iHeight, GetOrthoDepth());
 
 	STATEMANAGER.SetRenderState(D3DRS_LIGHTING, FALSE);
+#ifdef ENABLE_ANTIALIASING_8X
+	STATEMANAGER.SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, FALSE);
+#endif
 }
 
 void CPythonGraphic::SetGameRenderState()
 {
+#ifdef DIRECTX9
+	STATEMANAGER.SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	STATEMANAGER.SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+	STATEMANAGER.SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+#else
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 	STATEMANAGER.SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
+#endif
 
 	STATEMANAGER.SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
 	STATEMANAGER.SetRenderState(D3DRS_LIGHTING, TRUE);
+#ifdef ENABLE_ANTIALIASING_8X
+	STATEMANAGER.SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, TRUE);
+#endif
 }
 
 void CPythonGraphic::SetCursorPosition(int x, int y)
@@ -151,7 +178,11 @@ void CPythonGraphic::SetGamma(float fGammaFactor)
 		NewRamp.blue[i] = (WORD) (val | (32768 * ui));
 	}
 
+#ifdef DIRECTX9
+	ms_lpd3dDevice->SetGammaRamp(0, D3DSGR_NO_CALIBRATION, &NewRamp);
+#else
 	ms_lpd3dDevice->SetGammaRamp(D3DSGR_NO_CALIBRATION, &NewRamp);
+#endif
 }
 
 void GenScreenShotTag(const char* src, DWORD crc32, char* leaf, size_t leafLen)
@@ -175,7 +206,11 @@ bool CPythonGraphic::SaveScreenShot(const char * c_pszFileName)
 	LPDIRECT3DSURFACE8 lpSurface;
 	D3DSURFACE_DESC stSurfaceDesc;
 
+#ifdef DIRECTX9
+	if (FAILED(hr = ms_lpd3dDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &lpSurface)))
+#else
 	if (FAILED(hr = ms_lpd3dDevice->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &lpSurface)))
+#endif
 	{
 		TraceError("Failed to get back buffer (0x%08x)", hr);
 		return false;
@@ -208,6 +243,58 @@ bool CPythonGraphic::SaveScreenShot(const char * c_pszFileName)
 		SAFE_RELEASE(lpSurface);
 		return false;
 	}
+
+#ifdef DIRECTX9
+	LPDIRECT3DSURFACE8 lpSystemSurface;
+	if (FAILED(hr = ms_lpd3dDevice->CreateOffscreenPlainSurface(uWidth, uHeight, stSurfaceDesc.Format, D3DPOOL_SYSTEMMEM, &lpSystemSurface, NULL)))
+	{
+		TraceError("Failed to create screenshot surface (0x%08x)", hr);
+		SAFE_RELEASE(lpSurface);
+		return false;
+	}
+
+	if (stSurfaceDesc.MultiSampleType != D3DMULTISAMPLE_NONE)
+	{
+		LPDIRECT3DSURFACE8 lpResolveSurface;
+		if (FAILED(hr = ms_lpd3dDevice->CreateRenderTarget(uWidth, uHeight, stSurfaceDesc.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &lpResolveSurface, NULL)))
+		{
+			TraceError("Failed to create screenshot resolve surface (0x%08x)", hr);
+			SAFE_RELEASE(lpSystemSurface);
+			SAFE_RELEASE(lpSurface);
+			return false;
+		}
+
+		if (FAILED(hr = ms_lpd3dDevice->StretchRect(lpSurface, NULL, lpResolveSurface, NULL, D3DTEXF_NONE)))
+		{
+			TraceError("Failed to resolve screenshot surface (0x%08x)", hr);
+			SAFE_RELEASE(lpResolveSurface);
+			SAFE_RELEASE(lpSystemSurface);
+			SAFE_RELEASE(lpSurface);
+			return false;
+		}
+
+		if (FAILED(hr = ms_lpd3dDevice->GetRenderTargetData(lpResolveSurface, lpSystemSurface)))
+		{
+			TraceError("Failed to copy screenshot surface (0x%08x)", hr);
+			SAFE_RELEASE(lpResolveSurface);
+			SAFE_RELEASE(lpSystemSurface);
+			SAFE_RELEASE(lpSurface);
+			return false;
+		}
+
+		SAFE_RELEASE(lpResolveSurface);
+	}
+	else if (FAILED(hr = ms_lpd3dDevice->GetRenderTargetData(lpSurface, lpSystemSurface)))
+	{
+		TraceError("Failed to copy screenshot surface (0x%08x)", hr);
+		SAFE_RELEASE(lpSystemSurface);
+		SAFE_RELEASE(lpSurface);
+		return false;
+	}
+
+	SAFE_RELEASE(lpSurface);
+	lpSurface = lpSystemSurface;
+#endif
 
 	D3DLOCKED_RECT lockRect;
 	if (FAILED(hr = lpSurface->LockRect(&lockRect, NULL, D3DLOCK_NO_DIRTY_UPDATE | D3DLOCK_READONLY | D3DLOCK_NOSYSLOCK)))
@@ -251,7 +338,8 @@ bool CPythonGraphic::SaveScreenShot(const char * c_pszFileName)
 		case D3DFMT_R5G6B5 :
 			{
 				for(UINT x = 0; x < uWidth; ++x) {
-					UINT uColor		= *((UINT *) pRow);
+					//21.06.2026r fix dx9ex - 16-bitowy piksel byl czytany jako UINT, co powodowalo odczyt poza granice wiersza i ryzyko crasha/UB
+					WORD uColor		= static_cast<WORD>(pRow[0] | (pRow[1] << 8));
 					BYTE byBlue		= (uColor >> 11) & 0x1F;
 					BYTE byGreen	= (uColor >> 5) & 0x3F;
 					BYTE byRed		= uColor & 0x1F;
@@ -267,7 +355,8 @@ bool CPythonGraphic::SaveScreenShot(const char * c_pszFileName)
 		case D3DFMT_A1R5G5B5 :
 			{
 				for(UINT x = 0; x < uWidth; ++x) {
-					UINT uColor		= *((UINT *) pRow);
+					//21.06.2026r fix dx9ex - 16-bitowy piksel byl czytany jako UINT, co powodowalo odczyt poza granice wiersza i ryzyko crasha/UB
+					WORD uColor		= static_cast<WORD>(pRow[0] | (pRow[1] << 8));
 					BYTE byBlue		= (uColor >> 10) & 0x1F;
 					BYTE byGreen	= (uColor >> 5) & 0x1F;
 					BYTE byRed		= uColor & 0x1F;
@@ -481,21 +570,27 @@ void CPythonGraphic::RenderAlphaImage(CGraphicImageInstance* pImageInstance, flo
 	vertices[3].diffuse = DiffuseColor2;
 	vertices[3].texCoord = TTextureCoordinate(eu, ev);
 
+#ifdef DIRECTX9
+	STATEMANAGER.SetFVF(ms_pntVS);
+#else
 	STATEMANAGER.SetVertexShader(ms_pntVS);
+#endif
 	// 2004.11.18.myevan.DrawIndexPrimitiveUP -> DynamicVertexBuffer
 	CGraphicBase::SetDefaultIndexBuffer(DEFAULT_IB_FILL_RECT);
 	if (CGraphicBase::SetPDTStream(vertices, 4))
 		STATEMANAGER.DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 4, 0, 2);
 }
 
-void CPythonGraphic::RenderCoolTimeBox(float fxCenter, float fyCenter, float fRadius, float fTime)
+//void CPythonGraphic::RenderCoolTimeBox(float fxCenter, float fyCenter, float fRadius, float fTime)
+void CPythonGraphic::RenderCoolTimeBox(float fxCenter, float fyCenter, float fRadius, float fTime, D3DXCOLOR color)
 {
 	if (fTime >= 1.0f)
 		return;
 
 	fTime = max(0.0f, fTime);
 
-	static D3DXCOLOR color = D3DXCOLOR(0.0f, 0.0f, 0.0f, 0.5f);
+//	static D3DXCOLOR color = D3DXCOLOR(0.0f, 0.0f, 0.0f, 0.5f);
+
 	static WORD s_wBoxIndicies[10] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 	static D3DXVECTOR2 s_v2BoxPos[8] =
 	{
@@ -563,7 +658,11 @@ void CPythonGraphic::RenderCoolTimeBox(float fxCenter, float fyCenter, float fRa
 		STATEMANAGER.SaveTextureStageState(0, D3DTSS_ALPHAOP,	D3DTOP_SELECTARG1);
 		STATEMANAGER.SetTexture(0, NULL);
 		STATEMANAGER.SetTexture(1, NULL);
-		STATEMANAGER.SetVertexShader(D3DFVF_XYZ|D3DFVF_DIFFUSE|D3DFVF_TEX1);
+#ifdef DIRECTX9
+		STATEMANAGER.SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#else		
+		STATEMANAGER.SetVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#endif
 		STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLEFAN, 0, iTriCount);
 		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLORARG1);
 		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLOROP);
@@ -571,6 +670,93 @@ void CPythonGraphic::RenderCoolTimeBox(float fxCenter, float fyCenter, float fRa
 		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_ALPHAOP);
 	}
 }
+
+
+//////////////
+void CPythonGraphic::RenderCoolTimeBoxInverse(float fxCenter, float fyCenter, float fRadius, float fTime)
+{
+	fTime = min(1.0f, fTime);
+	fTime = max(0.0f, fTime);
+
+	static D3DXCOLOR color = D3DXCOLOR(0.0f, 0.0f, 0.0f, 0.5f);
+	static D3DXVECTOR2 s_v2BoxPos[8] =
+	{
+		D3DXVECTOR2(+1.0f, -1.0f),
+		D3DXVECTOR2(+1.0f,  0.0f),
+		D3DXVECTOR2(+1.0f, +1.0f),
+		D3DXVECTOR2(0.0f, +1.0f),
+		D3DXVECTOR2(-1.0f, +1.0f),
+		D3DXVECTOR2(-1.0f,  0.0f),
+		D3DXVECTOR2(-1.0f, -1.0f),
+		D3DXVECTOR2(0.0f, -1.0f),
+	};
+
+	int iTriCount = int(8.0f * fTime);
+	const float fLastPercentage = 1.0f;
+
+	std::vector<TPDTVertex> vertices;
+	
+	TPDTVertex vertex;
+	
+	vertex.position = TPosition(fxCenter, fyCenter, 0.0f);
+	vertex.texCoord = TTextureCoordinate(0.0f, 0.0f);
+	vertex.diffuse = color;
+	vertices.push_back(vertex);
+
+	vertex.position = TPosition(fxCenter, fyCenter - fRadius, 0.0f);
+	vertex.texCoord = TTextureCoordinate(0.0f, 0.0f);
+	vertex.diffuse = color;
+	vertices.push_back(vertex);
+
+	for (int j = 0; j < iTriCount; ++j)
+	{
+		vertex.position.x = fxCenter + s_v2BoxPos[j].x * fRadius;
+		vertex.position.y = fyCenter + s_v2BoxPos[j].y * fRadius;
+		vertices.push_back(vertex);
+	}
+
+	if (fLastPercentage > 0.0f)
+	{
+		const int iPos = (iTriCount + 7) % 8;
+
+		vertex.position.x = ((s_v2BoxPos[iPos].x - s_v2BoxPos[(iTriCount + 8) % 8].x) * fLastPercentage + s_v2BoxPos[(iTriCount + 8) % 8].x) * fRadius + fxCenter;
+		vertex.position.y = (fLastPercentage * (s_v2BoxPos[iPos].y - s_v2BoxPos[(iTriCount + 8) % 8].y) + s_v2BoxPos[(iTriCount + 8) % 8].y) * fRadius + fyCenter;
+		vertices.push_back(vertex);
+
+		++iTriCount;
+	}
+
+	if (vertices.empty())
+		return;
+
+	if (SetPDTStream(&vertices[0], vertices.size()))
+	{
+		STATEMANAGER.SaveTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+		STATEMANAGER.SaveTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+		STATEMANAGER.SaveTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+		STATEMANAGER.SaveTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+		STATEMANAGER.SetTexture(0, NULL);
+		STATEMANAGER.SetTexture(1, NULL);
+#ifdef DIRECTX9
+		STATEMANAGER.SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#else
+		STATEMANAGER.SetVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+#endif
+
+		const DWORD dwState = STATEMANAGER.GetRenderState(D3DRS_CULLMODE);
+		STATEMANAGER.SetRenderState(D3DRS_CULLMODE, D3DBLEND_SRCCOLOR);
+
+		STATEMANAGER.DrawPrimitive(D3DPT_TRIANGLEFAN, 0, iTriCount);
+		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLORARG1);
+		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_COLOROP);
+		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_ALPHAARG1);
+		STATEMANAGER.RestoreTextureStageState(0, D3DTSS_ALPHAOP);
+
+		STATEMANAGER.SetRenderState(D3DRS_CULLMODE, dwState);
+	}
+}
+////////////
+
 
 long CPythonGraphic::GenerateColor(float r, float g, float b, float a)
 {

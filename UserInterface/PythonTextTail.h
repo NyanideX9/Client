@@ -2,6 +2,11 @@
 
 #include "../eterBase/Singleton.h"
 
+#ifdef ENABLE_GUILD_ICON_LEADER
+class CGraphicImageInstance;
+#endif
+class CGraphicText;
+
 class CPythonTextTail : public CSingleton<CPythonTextTail>
 {
 	public:
@@ -11,6 +16,9 @@ class CPythonTextTail : public CSingleton<CPythonTextTail>
 			CGraphicTextInstance*			pOwnerTextInstance;
 
 			CGraphicMarkInstance*			pMarkInstance;
+#ifdef ENABLE_GUILD_ICON_LEADER
+			CGraphicImageInstance*			pGuildLeaderIconInstance;
+#endif
 			CGraphicTextInstance*			pGuildNameTextInstance;
 
 			CGraphicTextInstance*			pTitleTextInstance;
@@ -24,6 +32,9 @@ class CPythonTextTail : public CSingleton<CPythonTextTail>
 			float							fDistanceFromPlayer;
 			D3DXCOLOR						Color;
 			BOOL							bNameFlag;
+			BOOL							bVisible;
+			DWORD							dwArrangeOrder;
+			DWORD							dwCollisionQueryGeneration;
 
 			float							xStart, yStart;
 			float							xEnd, yEnd;
@@ -31,6 +42,11 @@ class CPythonTextTail : public CSingleton<CPythonTextTail>
 			DWORD							LivingTime;
 
 			float							fHeight;
+#ifdef ENABLE_CZAS_RUDY
+			DWORD							dwLastOreRemainSec;
+			bool							bHasOreTimerText;
+			CGraphicTextInstance*			pOreTimerTextInstance;
+#endif
 
 			STextTail() {}
 			virtual ~STextTail() {}
@@ -38,6 +54,8 @@ class CPythonTextTail : public CSingleton<CPythonTextTail>
 
 		typedef std::map<DWORD, TTextTail*>		TTextTailMap;
 		typedef std::list<TTextTail*>			TTextTailList;
+		typedef std::vector<TTextTail*>			TTextTailVector;
+		typedef std::vector<TTextTailVector>	TTextTailGrid;
 		typedef TTextTailMap					TChatTailMap;
 
 	public:
@@ -60,7 +78,16 @@ class CPythonTextTail : public CSingleton<CPythonTextTail>
 		void ShowCharacterTextTail(DWORD VirtualID);
 		void ShowItemTextTail(DWORD VirtualID);
 
-		void RegisterCharacterTextTail(DWORD dwGuildID, DWORD dwVirtualID, const D3DXCOLOR & c_rColor, float fAddHeight=10.0f);
+#ifdef NEW_FONT_UI_GAME
+		void SetNPCNameFont(const char* c_szFontName);
+		void SetMobNameStyle(DWORD dwMobVnum, const char* c_szFontName, DWORD dwColor);
+#endif
+
+		void RegisterCharacterTextTail(DWORD dwGuildID, DWORD dwVirtualID, const D3DXCOLOR & c_rColor, float fAddHeight=10.0f
+#ifdef ENABLE_GUILD_ICON_LEADER
+			, bool bGuildLeader=false
+#endif
+		);
 		void RegisterItemTextTail(DWORD VirtualID, const char * c_szText, CGraphicObjectInstance * pOwner);
 		void RegisterChatTail(DWORD VirtualID, const char * c_szChat);
 		void RegisterInfoTail(DWORD VirtualID, const char * c_szChat);
@@ -83,10 +110,13 @@ class CPythonTextTail : public CSingleton<CPythonTextTail>
 		void DetachLevel(DWORD dwVID);
 
 	protected:
-		TTextTail * RegisterTextTail(DWORD dwVirtualID, const char * c_szText, CGraphicObjectInstance * pOwner, float fHeight, const D3DXCOLOR & c_rColor);
+		TTextTail * RegisterTextTail(DWORD dwVirtualID, const char * c_szText, CGraphicObjectInstance * pOwner, float fHeight, const D3DXCOLOR & c_rColor, CGraphicText* pFont = NULL);
 		void DeleteTextTail(TTextTail * pTextTail);
 
 		void UpdateTextTail(TTextTail * pTextTail);
+#ifdef ENABLE_CZAS_RUDY
+		void RefreshOreTimerText(TTextTail* pTextTail);
+#endif
 		void RenderTextTailBox(TTextTail * pTextTail);
 		void RenderTextTailName(TTextTail * pTextTail);
 		void UpdateDistance(const TPixelPosition & c_rCenterPosition, TTextTail * pTextTail);
@@ -100,6 +130,9 @@ class CPythonTextTail : public CSingleton<CPythonTextTail>
 
 		TTextTailList				m_CharacterTextTailList;
 		TTextTailList				m_ItemTextTailList;
+		TTextTailGrid				m_ItemTextTailCollisionGrid;
+		int							m_iItemTextTailGridColumnCount;
+		int							m_iItemTextTailGridRowCount;
 
 	private:
 		CDynamicPool<STextTail>		m_TextTailPool;

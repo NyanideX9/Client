@@ -1,7 +1,12 @@
 #pragma once
 
+#ifdef DIRECTX9
+#include <MicrosoftDirectX/d3dx9.h>
+#else
 #include <d3dx8.h>
+#endif
 
+#include "../UserInterface/Locale_inc.h"
 #include "../eterlib/GrpScreen.h"
 #include "../eterlib/Resource.h"
 #include "../eterlib/GrpImageInstance.h"
@@ -100,9 +105,39 @@ class CEffectMeshScript : public CEffectElementBase
 
 			TTimeEventTableFloat TimeEventAlpha;
 
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+			BOOL bTerrainDeformationEnable;
+			BOOL bTerrainDeformationSubdivide;
+			int iTerrainDeformationSegmentCount;
+			float fTerrainDeformationEpsilon;
+			BOOL bTerrainDeformationKeepLocalZOffset;
+#endif
+
 			SMeshData()
 			{
+				byBillboardType = MESH_BILLBOARD_TYPE_NONE;
+
+				bBlendingEnable = TRUE;
+				byBlendingSrcType = D3DBLEND_SRCCOLOR;
+				byBlendingDestType = D3DBLEND_ONE;
+				bTextureAlphaEnable = FALSE;
+
+				byColorOperationType = D3DTOP_MODULATE;
+				ColorFactor = D3DXCOLOR(1.0f, 1.0f, 1.0f, 1.0f);
+
+				bTextureAnimationLoopEnable = TRUE;
+				fTextureAnimationFrameDelay = 0.02f;
+				dwTextureAnimationStartFrame = 0;
+
 				TimeEventAlpha.clear();
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+				bTerrainDeformationEnable = FALSE;
+				bTerrainDeformationSubdivide = FALSE;
+				iTerrainDeformationSegmentCount = 8;
+				fTerrainDeformationEpsilon = 0.25f;
+				bTerrainDeformationKeepLocalZOffset = FALSE;
+#endif
 			}
 		} TMeshData;
 		typedef std::vector<TMeshData> TMeshDataVector;
@@ -126,6 +161,14 @@ class CEffectMeshScript : public CEffectElementBase
 		BOOL GetColorOperationType(DWORD dwMeshIndex, BYTE * pbyType);
 		BOOL GetColorFactor(DWORD dwMeshIndex, D3DXCOLOR * pColor);
 		BOOL GetTimeTableAlphaPointer(DWORD dwMeshIndex, TTimeEventTableFloat ** pTimeEventAlpha);
+
+#ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
+		BOOL isTerrainDeformationEnable(DWORD dwMeshIndex);
+		BOOL isTerrainDeformationSubdivide(DWORD dwMeshIndex);
+		int GetTerrainDeformationSegmentCount(DWORD dwMeshIndex);
+		float GetTerrainDeformationEpsilon(DWORD dwMeshIndex);
+		BOOL isTerrainDeformationKeepLocalZOffset(DWORD dwMeshIndex);
+#endif
 
 		BOOL isMeshAnimationLoop();
 		BOOL GetMeshAnimationLoopCount();

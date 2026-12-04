@@ -15,8 +15,10 @@
 #include "../gamelib/RaceManager.h"
 #endif
 
-#ifdef WJ_SHOW_MOB_INFO
+#if defined(WJ_SHOW_MOB_INFO) || defined(ENABLE_HIDDEN_SHOW_LEVEL) || defined(ENABLE_STONE_SCALE)
 #include "PythonSystem.h"
+#endif
+#ifdef WJ_SHOW_MOB_INFO
 #include "PythonTextTail.h"
 #endif
 
@@ -469,11 +471,13 @@ void CInstanceBase::__DisableSkipCollision()
 	m_GraphicThingInstance.DisableSkipCollision();
 }
 
+#ifndef DYNAMIC_TREE
 DWORD CInstanceBase::__GetShadowMapColor(float x, float y)
 {
 	CPythonBackground& rkBG=CPythonBackground::Instance();
 	return rkBG.GetShadowMapColor(x, y);
 }
+#endif
 
 float CInstanceBase::__GetBackgroundHeight(float x, float y)
 {
@@ -550,6 +554,13 @@ DWORD CInstanceBase::GetGuildID()
 	return m_dwGuildID;
 }
 
+#ifdef ENABLE_GUILD_ICON_LEADER
+bool CInstanceBase::IsGuildLeader() const
+{
+	return m_isGuildLeader;
+}
+#endif
+
 int CInstanceBase::GetAlignment()
 {
 	return m_sAlignment;
@@ -557,6 +568,38 @@ int CInstanceBase::GetAlignment()
 
 UINT CInstanceBase::GetAlignmentGrade()
 {
+#ifdef ENABLE_ALIGN_RENEWAL
+	if (m_sAlignment >= 70000)
+		return 0;
+	else if (m_sAlignment >= 60000)
+		return 1;
+	else if (m_sAlignment >= 50000)
+		return 2;
+	else if (m_sAlignment >= 40000)
+		return 3;
+	else if (m_sAlignment >= 30000)
+		return 4;
+	else if (m_sAlignment >= 20000)
+		return 5;
+	else if (m_sAlignment >= 12000)
+		return 6;
+	else if (m_sAlignment >= 8000)
+		return 7;
+	else if (m_sAlignment >= 4000)
+		return 8;
+	else if (m_sAlignment >= 1000)
+		return 9;
+	else if (m_sAlignment >= 0)
+		return 10;
+	else if (m_sAlignment > -4000)
+		return 11;
+	else if (m_sAlignment > -8000)
+		return 12;
+	else if (m_sAlignment > -12000)
+		return 13;
+
+	return 14;
+#else
 	if (m_sAlignment >= 12000)
 		return 0;
 	else if (m_sAlignment >= 8000)
@@ -575,10 +618,39 @@ UINT CInstanceBase::GetAlignmentGrade()
 		return 7;
 
 	return 8;
+#endif
 }
 
 int CInstanceBase::GetAlignmentType()
 {
+#ifdef ENABLE_ALIGN_RENEWAL
+	switch (GetAlignmentGrade())
+	{
+		case 0:
+		case 1:
+		case 2:
+		case 3:
+		case 4:
+		case 5:
+		case 6:
+		case 7:
+		case 8:
+		case 9:
+		{
+			return ALIGNMENT_TYPE_WHITE;
+			break;
+		}
+
+		case 11:
+		case 12:
+		case 13:
+		case 14:
+		{
+			return ALIGNMENT_TYPE_DARK;
+			break;
+		}
+	}
+#else
 	switch (GetAlignmentGrade())
 	{
 		case 0:
@@ -599,6 +671,7 @@ int CInstanceBase::GetAlignmentType()
 			break;
 		}
 	}
+#endif
 
 	return ALIGNMENT_TYPE_NORMAL;
 }
@@ -823,15 +896,23 @@ bool CInstanceBase::Create(const SCreateData& c_rkCreateData)
 	__Create_SetName(c_rkCreateData);
 
 #if defined(WJ_SHOW_MOB_INFO) && defined(ENABLE_SHOW_MOBLEVEL)
-	if (IsEnemy() && CPythonSystem::Instance().IsShowMobLevel())
+//	if (IsEnemy() && CPythonSystem::Instance().IsShowMobLevel())
+	if ((IsEnemy() || IsStone()) && CPythonSystem::Instance().IsShowMobLevel()) //12.07.2026 refactor
 		m_dwLevel = CPythonNonPlayer::Instance().GetMonsterLevel(GetRace());
 	else
 		m_dwLevel = c_rkCreateData.m_dwLevel;
 #else
 	m_dwLevel = c_rkCreateData.m_dwLevel;
 #endif
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+	if (IsPC() && __IsMainInstance() && !CPythonSystem::Instance().IsShowCharacterLevel())
+		m_dwLevel = 0;
+#endif
 
 	m_dwGuildID = c_rkCreateData.m_dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	m_isGuildLeader = c_rkCreateData.m_isGuildLeader;
+#endif
 	m_dwEmpireID = c_rkCreateData.m_dwEmpireID;
 
 	SetVirtualNumber(c_rkCreateData.m_dwRace);
@@ -843,11 +924,26 @@ bool CInstanceBase::Create(const SCreateData& c_rkCreateData)
 	SetMoveSpeed(c_rkCreateData.m_dwMovSpd);
 	SetAttackSpeed(c_rkCreateData.m_dwAtkSpd);
 
+#ifdef FIX_MOUNT_SPECULAR_ALFA
+	if (!IsWearingDress())
+	{
+		if (IsPC())
+		{
+			m_GraphicThingInstance.SetAlphaValue(0.0f);
+			m_GraphicThingInstance.BlendAlphaValue(1.0f, 0.05f);
+		}
+		else
+		{
+			m_GraphicThingInstance.SetAlphaValue(0.0f);
+			m_GraphicThingInstance.BlendAlphaValue(1.0f, 0.5f);
+		}
+#else
 	if (!IsWearingDress())
 	{
 		m_GraphicThingInstance.SetAlphaValue(0.0f);
 		m_GraphicThingInstance.BlendAlphaValue(1.0f, 0.5f);
 	}
+#endif
 
 	if (!IsGuildWall())
 	{
@@ -913,6 +1009,7 @@ bool CInstanceBase::Create(const SCreateData& c_rkCreateData)
 #endif
 
 	return true;
+	}
 }
 
 void CInstanceBase::__Create_SetName(const SCreateData& c_rkCreateData)
@@ -1122,9 +1219,16 @@ void CInstanceBase::OnMoving()
 	m_GraphicThingInstance.__OnMoving();
 }
 
+#ifdef ENABLE_GUILD_ICON_LEADER
+void CInstanceBase::ChangeGuild(DWORD dwGuildID, bool isGuildLeader)
+#else
 void CInstanceBase::ChangeGuild(DWORD dwGuildID)
+#endif
 {
 	m_dwGuildID=dwGuildID;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	m_isGuildLeader=isGuildLeader;
+#endif
 
 	DetachTextTail();
 	AttachTextTail();
@@ -1152,7 +1256,7 @@ bool CInstanceBase::CanMove()
 	return m_GraphicThingInstance.CanMove();
 }
 
-bool CInstanceBase::CanUseSkill()
+bool CInstanceBase::CanUseSkill(DWORD dwSkillIndex)
 {
 	if (IsPoly())
 		return false;
@@ -1160,11 +1264,13 @@ bool CInstanceBase::CanUseSkill()
 	if (IsWearingDress())
 		return false;
 
+
 	if (IsHoldingPickAxe())
 		return false;
 
 	if (!m_kHorse.CanUseSkill())
 		return false;
+
 
 	if (!m_GraphicThingInstance.CanUseSkill())
 		return false;
@@ -1903,6 +2009,25 @@ void CInstanceBase::Update()
 	StateProcess();
 	m_GraphicThingInstance.PhysicsProcess();
 	m_GraphicThingInstance.RotationProcess();
+
+#ifdef FIX_SHAMAN_SKILL
+	if (IsUsingSkill())
+	{
+		if (m_dwSkillTargetVID)
+		{
+			CInstanceBase* pTargetInstance =
+				CPythonCharacterManager::Instance().GetInstancePtr(m_dwSkillTargetVID);
+
+			if (pTargetInstance)
+				NEW_LookAtDestInstance(*pTargetInstance);
+		}
+	}
+	else
+	{
+		ClearSkillTarget();
+	}
+#endif
+
 	m_GraphicThingInstance.ComboProcess();
 	m_GraphicThingInstance.AccumulationMovement();
 
@@ -1919,11 +2044,14 @@ void CInstanceBase::Update()
 			NEW_SetPixelPosition(kPPosCur);
 		}
 
+#ifndef DYNAMIC_TREE
 		// SetMaterialColor
 		{
 			DWORD dwMtrlColor=__GetShadowMapColor(kPPosCur.x, kPPosCur.y);
 			m_GraphicThingInstance.SetMaterialColor(dwMtrlColor);
 		}
+#endif
+
 	}
 
 	m_GraphicThingInstance.UpdateAdvancingPointInstance();
@@ -1931,18 +2059,74 @@ void CInstanceBase::Update()
 	AttackProcess();
 	MovementProcess();
 
-	m_GraphicThingInstance.MotionProcess(IsPC());
-	if (IsMountingHorse())
+#ifdef ENABLE_ANIMATION_LOD
+	bool bProcessMotion = true;
+	const DWORD dwAnimationLODFrame = CPythonCharacterManager::GetFrameCounter();
+
+	if (!__IsMainInstance())
 	{
-		m_kHorse.m_pkActor->HORSE_MotionProcess(FALSE);
+		CInstanceBase* pkInstMain = CPythonCharacterManager::Instance().GetMainInstancePtr();
+		if (pkInstMain)
+		{
+			float fDistance = m_fCachedDistanceFromMain;
+
+			if (fDistance > ANIMATION_LOD_DISTANCE_MID)
+			{
+				if ((dwAnimationLODFrame % ANIMATION_LOD_SKIP_FRAMES_FAR) != (GetVirtualID() % ANIMATION_LOD_SKIP_FRAMES_FAR))
+					bProcessMotion = false;
+			}
+			else if (fDistance > ANIMATION_LOD_DISTANCE_HIGH)
+			{
+				if ((dwAnimationLODFrame % ANIMATION_LOD_SKIP_FRAMES_MID) != (GetVirtualID() % ANIMATION_LOD_SKIP_FRAMES_MID))
+					bProcessMotion = false;
+			}
+		}
+	}
+
+	if (bProcessMotion)
+#endif
+	{
+		m_GraphicThingInstance.MotionProcess(IsPC());
+
+#ifdef ENABLE_EMOTION_HIDE_WEAPON
+		if (m_GraphicThingInstance.GetCurrentMotionIndex() < CRaceMotionData::NAME_CLAP || m_GraphicThingInstance.GetCurrentMotionIndex() == CRaceMotionData::NAME_DIG)
+		{
+			if (m_GraphicThingInstance.GetPartItemID(CRaceData::PART_WEAPON) != m_awPart[CRaceData::PART_WEAPON])
+			{
+				m_GraphicThingInstance.AttachWeapon(m_awPart[CRaceData::PART_WEAPON]);
+				CItemData* pItemData{};
+				if (CItemManager::Instance().GetItemDataPointer(m_awPart[CRaceData::PART_WEAPON], &pItemData))
+					__GetRefinedEffect(pItemData);
+			}
+		}
+		else if (m_GraphicThingInstance.GetPartItemID(CRaceData::PART_WEAPON))
+		{
+			m_GraphicThingInstance.AttachWeapon(0);
+			__ClearWeaponRefineEffect();
+		}
+#endif
+
+		if (IsMountingHorse())
+		{
+			m_kHorse.m_pkActor->HORSE_MotionProcess(FALSE);
+		}
 	}
 
 	__ComboProcess();
 
+#ifdef natek_fix40
+	while (ProcessDamage());
+#else
 	ProcessDamage();
+#endif
+
+#ifdef ENABLE_STONE_SCALE
+	if (IsStone())
+		RefreshStoneScale();
+#endif
 }
 
-void CInstanceBase::Transform()
+void CInstanceBase::Transform(bool bUpdateLODLevel)
 {
 	if (__IsSyncing())
 	{
@@ -1962,7 +2146,7 @@ void CInstanceBase::Transform()
 		}
 	}
 
-	m_GraphicThingInstance.INSTANCEBASE_Transform();
+	m_GraphicThingInstance.INSTANCEBASE_Transform(bUpdateLODLevel);
 }
 
 void CInstanceBase::Deform()
@@ -2043,7 +2227,11 @@ void CInstanceBase::RenderToShadowMap()
 
 	CInstanceBase* pkInstMain=__GetMainInstancePtr();
 
+#ifdef DYNAMIC_SHADOW
+	const float SHADOW_APPLY_DISTANCE = 2500.0f * SHADOW_DISTANCE_MULTIPLIER;
+#else
 	const float SHADOW_APPLY_DISTANCE = 2500.0f;
+#endif
 
 	float fDistance=NEW_GetDistanceFromDestInstance(*pkInstMain);
 	if (fDistance>=SHADOW_APPLY_DISTANCE)
@@ -2075,7 +2263,13 @@ void CInstanceBase::SetInstanceType(int iInstanceType)
 	m_GraphicThingInstance.SetActorType(iInstanceType);
 }
 
+
+#ifdef ENABLE_ALIGN_RENEWAL
+void CInstanceBase::SetAlignment(int sAlignment)
+#else
 void CInstanceBase::SetAlignment(short sAlignment)
+#endif
+
 {
 	m_sAlignment = sAlignment;
 	RefreshTextTailTitle();
@@ -2214,6 +2408,17 @@ DWORD CInstanceBase::GetDuelMode()
 
 bool CInstanceBase::IsAttackableInstance(CInstanceBase& rkInstVictim)
 {
+
+#ifdef natek_fix49
+	if (IsPC() && rkInstVictim.IsPC())
+	{
+		if (PK_MODE_PROTECT == GetPKMode() || PK_MODE_PROTECT == rkInstVictim.GetPKMode())
+		{
+			return false;
+		}
+	}
+#endif
+
 	if (__IsMainInstance())
 	{
 		CPythonPlayer& rkPlayer=CPythonPlayer::Instance();
@@ -2236,6 +2441,10 @@ bool CInstanceBase::IsAttackableInstance(CInstanceBase& rkInstVictim)
 
 		if (rkInstVictim.IsPC())
 		{
+#ifdef ENABLE_ULTIMATE_REGEN
+			if (CPythonPlayer::Instance().CheckBossSafeRange())
+				return false;
+#endif
 			if (GetDuelMode())
 			{
 				switch(GetDuelMode())
@@ -2375,6 +2584,10 @@ bool CInstanceBase::CanViewTargetHP(CInstanceBase& rkInstVictim)
 		return true;
 	if (rkInstVictim.IsEnemy())
 		return true;
+#ifdef ENABLE_TARGET_HP_SYSTEM
+	if (rkInstVictim.IsPC())
+		return true;
+#endif
 
 	return false;
 }
@@ -2403,6 +2616,26 @@ BOOL CInstanceBase::IsStone()
 {
 	return m_GraphicThingInstance.IsStone();
 }
+
+#ifdef ENABLE_STONE_SCALE
+void CInstanceBase::RefreshStoneScale()
+{
+	const float fScale = fMINMAX(1.0f, 1.0f + CPythonSystem::Instance().GetStoneScale(), 2.0f);
+	const D3DXVECTOR3& c_rCurrentScale = m_GraphicThingInstance.GetScale();
+
+	if (fabsf(c_rCurrentScale.x - fScale) < 0.001f &&
+		fabsf(c_rCurrentScale.y - fScale) < 0.001f &&
+		fabsf(c_rCurrentScale.z - fScale) < 0.001f)
+		return;
+
+#ifdef ENABLE_ACCE_COSTUME_SYSTEM
+	m_GraphicThingInstance.SetScaleWorld(fScale, fScale, fScale);
+#else
+	m_GraphicThingInstance.SetScale(fScale, fScale, fScale);
+#endif
+	m_GraphicThingInstance.RefreshActorInstance();
+}
+#endif
 
 BOOL CInstanceBase::IsGuildWall()
 {
@@ -2437,6 +2670,40 @@ BOOL CInstanceBase::IsResource()
 
 	return FALSE;
 }
+
+#ifdef ENABLE_CZAS_RUDY
+void CInstanceBase::SetOreMiningRemainSeconds(DWORD dwRemainSec)
+{
+	if (!IsResource())
+		return;
+
+	m_dwOreMiningRemainSec = dwRemainSec;
+	m_dwOreMiningSyncTimeMSec = dwRemainSec ? CTimer::Instance().GetCurrentMillisecond() : 0;
+}
+
+void CInstanceBase::ClearOreMiningRemainSeconds()
+{
+	m_dwOreMiningRemainSec = 0;
+	m_dwOreMiningSyncTimeMSec = 0;
+}
+
+DWORD CInstanceBase::GetOreMiningRemainSeconds() const
+{
+	if (!const_cast<CInstanceBase*>(this)->IsResource())
+		return 0;
+
+	if (m_dwOreMiningRemainSec == 0 || m_dwOreMiningSyncTimeMSec == 0)
+		return 0;
+
+	const DWORD dwNow = CTimer::Instance().GetCurrentMillisecond();
+	const DWORD dwElapsedSec = dwNow > m_dwOreMiningSyncTimeMSec ? (dwNow - m_dwOreMiningSyncTimeMSec) / 1000 : 0;
+
+	if (dwElapsedSec >= m_dwOreMiningRemainSec)
+		return 0;
+
+	return m_dwOreMiningRemainSec - dwElapsedSec;
+}
+#endif
 
 BOOL CInstanceBase::IsWarp()
 {
@@ -2856,12 +3123,7 @@ UINT CInstanceBase::__GetRefinedEffect(CItemData* pItem)
 		case CItemData::WEAPON_BOW:
 			m_swordRefineEffectRight = EFFECT_REFINED+EFFECT_BOW_REFINED7+refine-7;
 			break;
-#ifdef ENABLE_WOLFMAN_CHARACTER
-		case CItemData::WEAPON_CLAW:
-			m_swordRefineEffectRight = EFFECT_REFINED + EFFECT_CLAW_REFINED7 + refine - 7;
-			m_swordRefineEffectLeft = EFFECT_REFINED + EFFECT_CLAW_REFINED7_LEFT + refine - 7;
-			break;
-#endif
+
 		default:
 			m_swordRefineEffectRight = EFFECT_REFINED+EFFECT_SWORD_REFINED7+refine-7;
 		}
@@ -2879,9 +3141,7 @@ UINT CInstanceBase::__GetRefinedEffect(CItemData* pItem)
 
 			if (
 				(12010 <= vnum && vnum <= 12049)
-				#ifdef ENABLE_WOLFMAN_CHARACTER
-				|| (21080 <= vnum && vnum <= 21089)
-				#endif
+
 			)
 			{
 				__AttachEffect(EFFECT_REFINED+EFFECT_BODYARMOR_SPECIAL);
@@ -2927,12 +3187,7 @@ UINT CInstanceBase::__GetRefinedEffect(CItemData* pItem)
 				case CItemData::WEAPON_BOW:
 					m_swordRefineEffectRight = EFFECT_REFINED+EFFECT_BOW_REFINED9;
 					break;
-				#ifdef ENABLE_WOLFMAN_CHARACTER
-				case CItemData::WEAPON_CLAW:
-					m_swordRefineEffectRight = EFFECT_REFINED + EFFECT_SMALLSWORD_REFINED9;
-					m_swordRefineEffectLeft = EFFECT_REFINED + EFFECT_SMALLSWORD_REFINED9_LEFT;
-					break;
-				#endif
+
 				default:
 					m_swordRefineEffectRight = EFFECT_REFINED+EFFECT_SWORD_REFINED9;
 			}
@@ -2996,7 +3251,11 @@ bool CInstanceBase::SetWeapon(DWORD eWeapon)
 
 void CInstanceBase::ChangeWeapon(DWORD eWeapon)
 {
-	if (eWeapon == m_GraphicThingInstance.GetPartItemID(CRaceData::PART_WEAPON))
+	if (eWeapon == m_GraphicThingInstance.GetPartItemID(CRaceData::PART_WEAPON)
+		#ifdef ENABLE_EMOTION_HIDE_WEAPON
+		&& m_awPart[CRaceData::PART_WEAPON] == eWeapon
+		#endif
+	)
 		return;
 
 	if (SetWeapon(eWeapon))
@@ -3149,11 +3408,7 @@ void CInstanceBase::RefreshState(DWORD dwMotIndex, bool isLoop)
 			case CItemData::WEAPON_BOW:
 				SetMotionMode(CRaceMotionData::MODE_HORSE_BOW); // Only Shaman
 				break;
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			case CItemData::WEAPON_CLAW:
-				SetMotionMode(CRaceMotionData::MODE_HORSE_CLAW); // Only Wolfman
-				break;
-#endif
+
 			default:
 				SetMotionMode(CRaceMotionData::MODE_HORSE);
 				break;
@@ -3186,11 +3441,7 @@ void CInstanceBase::RefreshState(DWORD dwMotIndex, bool isLoop)
 			case CItemData::WEAPON_BELL:
 				SetMotionMode(CRaceMotionData::MODE_BELL); // Only Shaman
 				break;
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			case CItemData::WEAPON_CLAW:
-				SetMotionMode(CRaceMotionData::MODE_CLAW); // Only Wolfman
-				break;
-#endif
+
 #ifdef ENABLE_QUIVER_SYSTEM
 			case CItemData::WEAPON_QUIVER:
 #endif
@@ -3274,6 +3525,9 @@ void CInstanceBase::__Initialize()
 
 	m_dwLevel = 0;
 	m_dwGuildID = 0;
+#ifdef ENABLE_GUILD_ICON_LEADER
+	m_isGuildLeader = false;
+#endif
 	m_dwEmpireID = 0;
 
 	m_eType = 0;
@@ -3289,10 +3543,21 @@ void CInstanceBase::__Initialize()
 	m_GraphicThingInstance.Initialize();
 
 	m_dwAdvActorVID=0;
+
+#ifdef FIX_SHAMAN_SKILL
+	m_dwSkillTargetVID = 0;
+#endif
+
 	m_dwLastDmgActorVID=0;
+	m_fCachedDistanceFromMain = 0.0f;
+	m_dwCachedDistanceFrame = 0;
 
 	m_nAverageNetworkGap=0;
 	m_dwNextUpdateHeightTime=0;
+#ifdef ENABLE_CZAS_RUDY
+	m_dwOreMiningRemainSec = 0;
+	m_dwOreMiningSyncTimeMSec = 0;
+#endif
 
 	// Moving by keyboard
 	m_iRotatingDirection = DEGREE_DIRECTION_SAME;
@@ -3403,4 +3668,26 @@ float CInstanceBase::GetBaseHeight()
 	return fRaceHeight;
 }
 #endif
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+
+#ifdef FIX_SHAMAN_SKILL
+void CInstanceBase::SetSkillTarget(DWORD dwVID)
+{
+m_dwSkillTargetVID = dwVID;
+}
+
+void CInstanceBase::ClearSkillTarget()
+{
+m_dwSkillTargetVID = 0;
+}
+#endif
+
+#ifdef __SAVE_BLOCK_ATTR__
+BOOL CInstanceBase::IsInBlock()
+{
+	const TPixelPosition& c_rkPPosCur = m_GraphicThingInstance.NEW_GetCurPixelPositionRef();
+	CPythonBackground& background = CPythonBackground::Instance();
+	if (background.isAttrOn(c_rkPPosCur.x, c_rkPPosCur.y, CTerrainImpl::ATTRIBUTE_BLOCK) || background.isAttrOn(c_rkPPosCur.x, c_rkPPosCur.y, (1 << 7)) || background.isAttrOn(c_rkPPosCur.x, c_rkPPosCur.y, CTerrainImpl::ATTRIBUTE_WATER))
+		return TRUE;
+	return FALSE;
+}
+#endif

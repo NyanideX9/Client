@@ -33,6 +33,7 @@ class CCamera
 		CCamera();
 		virtual ~CCamera();
 
+		static void SetCameraMinDistance(float fMin);
 		static void SetCameraMaxDistance(float fMax);
 
 		void Lock();

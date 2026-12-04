@@ -5,6 +5,7 @@
 #include "../eterLib/GrpSubImage.h"
 #include "../eterGrnLib/Thing.h"
 #include "GameLibDefines.h"
+#include "GameType.h"
 
 class CItemData
 {
@@ -140,9 +141,7 @@ class CItemData
 			WEAPON_FAN,			//5
 			WEAPON_ARROW,		//6
 			WEAPON_MOUNT_SPEAR,	//7
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			WEAPON_CLAW = 8,	//8
-#endif
+
 #ifdef ENABLE_QUIVER_SYSTEM
 			WEAPON_QUIVER = 9,	//9
 #endif
@@ -178,9 +177,7 @@ class CItemData
 #ifdef ENABLE_PENDANT_SYSTEM
 			ARMOR_PENDANT,	//7
 #endif
-#ifdef ENABLE_GLOVE_SYSTEM
-			ARMOR_GLOVE,	//8
-#endif
+
 			ARMOR_NUM_TYPES
 		};
 
@@ -237,6 +234,11 @@ class CItemData
 			USE_CHANGE_COSTUME_ATTR,			// 31
 			USE_RESET_COSTUME_ATTR,				// 32
 #endif
+
+#ifdef LOTERIA_MOJA
+			USE_FORTUNE_CARD,
+#endif
+
 		};
 
 		enum EDragonSoulSubType
@@ -292,9 +294,7 @@ class CItemData
 			ITEM_ANTIFLAG_STACK         = (1 << 15),
 			ITEM_ANTIFLAG_MYSHOP        = (1 << 16),
 			ITEM_ANTIFLAG_SAFEBOX		= (1 << 17),
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			ITEM_ANTIFLAG_WOLFMAN		= (1 << 18),
-#endif
+
 			ITEM_ANTIFLAG_CHANGELOOK	= (1 << 21),
 			ITEM_ANTIFLAG_REINFORCE		= (1 << 22),
 			ITEM_ANTIFLAG_ENCHANT		= (1 << 23),
@@ -366,9 +366,7 @@ class CItemData
 #ifdef ENABLE_PENDANT_SYSTEM
 			WEAR_PENDANT,		// 25
 #endif
-#ifdef ENABLE_GLOVE_SYSTEM
-			WEAR_GLOVE,			// 26
-#endif
+
 
 			WEAR_MAX_NUM = 32,
 		};
@@ -390,9 +388,7 @@ class CItemData
 #ifdef ENABLE_PENDANT_SYSTEM
 			WEARABLE_PENDANT	= (1 << 12),
 #endif
-#ifdef ENABLE_GLOVE_SYSTEM
-			WEARABLE_GLOVE		= (1 << 13),
-#endif
+
 		};
 
 		enum EApplyTypes
@@ -492,13 +488,7 @@ class CItemData
 			APPLY_ANTI_CRITICAL_PCT,
 			APPLY_ANTI_PENETRATE_PCT,
 
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			APPLY_BLEEDING_REDUCE			= 92,	//92
-			APPLY_BLEEDING_PCT				= 93,	//93
-			APPLY_ATT_BONUS_TO_WOLFMAN		= 94,	//94
-			APPLY_RESIST_WOLFMAN			= 95,	//95
-			APPLY_RESIST_CLAW				= 96,	//96
-#endif
+
 
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 			APPLY_ACCEDRAIN_RATE			= 97,	//97
@@ -524,9 +514,7 @@ class CItemData
 			APPLY_ATTBONUS_BELL				= 111,
 			APPLY_ATTBONUS_FAN				= 112,
 			APPLY_ATTBONUS_BOW				= 113,
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			APPLY_ATTBONUS_CLAW				= 114,
-#endif
+
 
 			APPLY_RESIST_HUMAN				= 115,
 			APPLY_RESIST_MOUNT_FALL			= 116,
@@ -781,8 +769,16 @@ class CItemData
 		BOOL IsWearableFlag(DWORD dwFlag) const;
 		BOOL HasNextGrade() const;
 		DWORD GetWearFlags() const;
+
+#ifdef FULL_YANG
+		GoldType GetIBuyItemPrice() const;
+		GoldType GetISellItemPrice() const;
+#else
 		DWORD GetIBuyItemPrice() const;
 		DWORD GetISellItemPrice() const;
+#endif
+
+
 		BOOL GetLimit(BYTE byIndex, TItemLimit * pItemLimit) const;
 		BOOL GetApply(BYTE byIndex, TItemApply * pItemApply) const;
 		long GetValue(BYTE byIndex) const;

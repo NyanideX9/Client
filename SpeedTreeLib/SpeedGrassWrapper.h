@@ -53,11 +53,14 @@ virtual	float							Height(float fX, float fY, float* pNormal) const;
 		void							InitGraphics(void);
 
 		CMapOutdoor *					m_pMapOutdoor;
-
+	#ifdef DIRECTX9
+		LPDIRECT3DTEXTURE9				m_lpD3DTexure8;
+	#else
 		LPDIRECT3DTEXTURE8				m_lpD3DTexure8;
+	#endif
 
 		CGraphicImageInstance			m_GrassImageInstance;
 };
 
 #endif // USE_SPEEDGRASS
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

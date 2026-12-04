@@ -124,8 +124,32 @@ static const char g_achSimpleVertexProgram[] =
 ///////////////////////////////////////////////////////////////////////
 //	LoadBranchShader
 
+#ifdef DIRECTX9
+static LPDIRECT3DVERTEXDECLARATION9 LoadBranchShader(LPDIRECT3DDEVICE9 pDx)
+#else
 static DWORD LoadBranchShader(LPDIRECT3DDEVICE8 pDx)
+#endif
 {
+#ifdef DIRECTX9
+    // branch shader declaration
+    D3DVERTEXELEMENT9 pBranchShaderDecl[] =
+    {
+        { 0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 }
+        , { 0, 12, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR, 0 }
+        , { 0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 }
+        , { 0, 24, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 1 }
+        , D3DDECL_END()
+    };
+
+    // assemble shader
+    LPDIRECT3DVERTEXDECLARATION9 dwShader = NULL;
+    if (pDx->CreateVertexDeclaration(pBranchShaderDecl, &dwShader) != D3D_OK)
+    {
+        char szError[1024];
+        sprintf_s(szError, "Failed to create branch vertex shader.");
+        MessageBox(NULL, szError, "Vertex Shader Error", MB_ICONSTOP);
+    }
+#else
 	#ifndef WRAPPER_USE_GPU_WIND
 		return D3DFVF_SPEEDTREE_BRANCH_VERTEX;
 	#endif
@@ -172,6 +196,7 @@ static DWORD LoadBranchShader(LPDIRECT3DDEVICE8 pDx)
 
 	if (pCode)
     	pCode->Release();
+#endif
 
 	return dwShader;
 }
@@ -218,6 +243,18 @@ struct SFVFLeafVertex
 static const char g_achLeafVertexProgram[] =
 {
 		"vs.1.1\n"											// identity shader version
+#ifdef DIRECTX9
+        "dcl_position v0\n"
+	#ifdef WRAPPER_USE_STATIC_LIGHTING
+	    "dcl_color v5\n"
+	#else
+	    "dcl_normal v3\n"
+	#endif
+	    "dcl_texcoord0 v7\n"
+	#ifdef WRAPPER_USE_GPU_LEAF_PLACEMENT
+	    "dcl_texcoord2 v9\n"
+	#endif
+#endif
 
 		"mov		oT0.xy,	v7\n"							// always pass texcoord0 through
 
@@ -267,8 +304,51 @@ static const char g_achLeafVertexProgram[] =
 ///////////////////////////////////////////////////////////////////////
 //	LoadLeafShader
 
+#ifdef DIRECTX9
+static void LoadLeafShader(LPDIRECT3DDEVICE9 pDx, LPDIRECT3DVERTEXDECLARATION9& pVertexDecl, LPDIRECT3DVERTEXSHADER9& pVertexShader)
+#else
 static DWORD LoadLeafShader(LPDIRECT3DDEVICE8 pDx)
+#endif
 {
+#ifdef DIRECTX9
+    SAFE_RELEASE(pVertexDecl);
+    SAFE_RELEASE(pVertexShader);
+
+	const D3DVERTEXELEMENT9 leafVertexDecl[] = {
+			{ 0,  0, D3DDECLTYPE_FLOAT3,  D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION,     0 },
+#ifdef WRAPPER_USE_DYNAMIC_LIGHTING
+			{ 0, 12, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_NORMAL,        0 },
+			{ 0, 24, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD,      0 },
+	#if defined WRAPPER_USE_GPU_WIND || defined WRAPPER_USE_GPU_LEAF_PLACEMENT
+			{ 0, 32, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD,      2 },
+	#endif
+#else
+			{ 0, 12, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR,       0 },
+			{ 0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD,      0 },
+	#if defined WRAPPER_USE_GPU_WIND || defined WRAPPER_USE_GPU_LEAF_PLACEMENT
+			{ 0, 24, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD,      2 },
+	#endif
+#endif
+			D3DDECL_END()
+	};
+
+    LPD3DXBUFFER pCode = nullptr, pError = nullptr;
+    if (D3DXAssembleShader(g_achLeafVertexProgram, sizeof(g_achLeafVertexProgram) - 1, nullptr, nullptr, 0, &pCode, &pError) == D3D_OK) {
+        if (pDx->CreateVertexShader((DWORD*)pCode->GetBufferPointer(), &pVertexShader) != D3D_OK) {
+            TraceError("Failed to create leaf vertex shader.");
+        }
+    }
+    else {
+        TraceError("Failed to assemble leaf vertex shader. The error reported is [ %s ].", pError->GetBufferPointer());
+    }
+
+    if (FAILED(pDx->CreateVertexDeclaration(leafVertexDecl, &pVertexDecl))) {
+        TraceError("Failed to create leaf vertex declaration");
+    }
+
+    SAFE_RELEASE(pCode);
+    SAFE_RELEASE(pError);
+#else
 	DWORD dwShader = D3DFVF_SPEEDTREE_LEAF_VERTEX;
 
 	#if defined WRAPPER_USE_GPU_LEAF_PLACEMENT || defined WRAPPER_USE_GPU_WIND
@@ -311,7 +391,7 @@ static DWORD LoadLeafShader(LPDIRECT3DDEVICE8 pDx)
 		dwShader = D3DFVF_SPEEDTREE_LEAF_VERTEX;
 
 	#endif
-
 	return dwShader;
+#endif
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

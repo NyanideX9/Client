@@ -339,6 +339,10 @@ void CGraphicObjectInstance::Initialize()
 	D3DXMatrixIdentity(&m_worldMatrix);
 	D3DXMatrixIdentity(&m_mRotation);
 
+#ifdef ENABLE_FIX_MEMORY_LEAKS
+	ClearCollision();
+#endif
+
 #ifdef ENABLE_ACCE_COSTUME_SYSTEM
 	m_v3ScaleAcce.x = m_v3ScaleAcce.y = m_v3ScaleAcce.z = 0.0f;
 	D3DXMatrixIdentity(&m_matAbsoluteTrans);

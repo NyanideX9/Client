@@ -89,6 +89,14 @@ class CGraphicThingInstance : public CGraphicObjectInstance
 		void		BlendRenderWithOneTexture();
 		void		BlendRenderWithTwoTexture();
 
+#ifdef ENABLE_GPU_SKINNING
+		void		RenderSkinnedMeshesOnly();
+		void		RenderRigidMeshesOnly();
+		void		BlendRenderSkinnedMeshesOnly();
+		void		BlendRenderRigidMeshesOnly();
+#endif
+
+
 		DWORD		GetLODControllerCount() const;
 		CGrannyLODController * GetLODControllerPointer(DWORD dwModelIndex) const;
 		CGrannyLODController * GetLODControllerPointer(DWORD dwModelIndex);
@@ -160,5 +168,6 @@ class CGraphicThingInstance : public CGraphicObjectInstance
 		static CDynamicPool<CGraphicThingInstance>		ms_kPool;
 
 		bool	HaveBlendThing();
+		bool	IsHeightObject();
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

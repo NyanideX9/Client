@@ -6,9 +6,9 @@
 #include "StdAfx.h"
 
 #include <vector>
-#include "../eterBase/Filename.h"
-#include "../eterBase/MappedFile.h"
-#include "../eterPack/EterPackManager.h"
+#include "../EterBase/Filename.h"
+#include "../EterBase/MappedFile.h"
+#include "../EterPack/EterPackManager.h"
 
 #include "SpeedTreeForest.h"
 #include "SpeedTreeConfig.h"
@@ -310,4 +310,4 @@ void CSpeedTreeForest::SetFog(float fFogNear, float fFogFar)
 	m_afFog[2] = c_fFogLinearScale;
 	m_afFog[3] = 0.0f;
 }
-//martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec
+//martysama0134's 2e58d0b8baeb072acdf3afc4a5d1999f

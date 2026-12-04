@@ -260,7 +260,7 @@ void CCamera::Update()
 	if (fabs(m_v3AngularVelocity.z) < 1.0f)
 		m_v3AngularVelocity.z = 0.0f;
 
-	const float CAMERA_MOVABLE_DISTANCE = CAMERA_MAX_DISTANCE - CAMERA_MIN_DISTANCE;
+	const float CAMERA_MOVABLE_DISTANCE = fMAX(1.0f, CAMERA_MAX_DISTANCE - CAMERA_MIN_DISTANCE);
 	const float CAMERA_TARGET_DELTA = CAMERA_TARGET_FACE - CAMERA_TARGET_STANDARD;
 	float fCameraCurMovableDistance=CAMERA_MAX_DISTANCE - GetDistance();
 	float fNewTargetHeight = CAMERA_TARGET_STANDARD + CAMERA_TARGET_DELTA * fCameraCurMovableDistance / CAMERA_MOVABLE_DISTANCE;

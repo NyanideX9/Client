@@ -6,7 +6,10 @@
 
 #include "Model.h"
 #include "Motion.h"
-
+#ifdef ENABLE_GPU_SKINNING
+#include <unordered_map>
+#include <vector>
+#endif
 class CGrannyModelInstance : public CGraphicCollisionObject
 {
 	public:
@@ -22,6 +25,17 @@ class CGrannyModelInstance : public CGraphicCollisionObject
 		static void Delete(CGrannyModelInstance* pkInst);
 
 		static CDynamicPool<CGrannyModelInstance>		ms_kPool;
+
+
+#ifdef ENABLE_GPU_SKINNING
+		static void SetUseGPUSkinning(bool bUse);
+		static bool IsUsingGPUSkinning();
+		bool CanUseGPUSkinning();
+		static void ResetGPUSkinningStats();
+		static void GetGPUSkinningStats(DWORD* pGPURender, DWORD* pCPURender, DWORD* pGPUBlend, DWORD* pCPUBlend, DWORD* pSkinned, DWORD* pRigid, DWORD* pBones, DWORD* pNonSkinned = NULL, DWORD* pNoMatrices = NULL);
+		static void PrintGPUSkinningStats();
+#endif
+
 
 	public:
 		struct FCreateDeviceObjects
@@ -60,7 +74,16 @@ class CGrannyModelInstance : public CGraphicCollisionObject
 		void	BlendRenderWithOneTexture();
 		void	BlendRenderWithTwoTexture();
 		void	RenderWithoutTexture();
-
+#ifdef ENABLE_GPU_SKINNING
+		void	RenderWithOneTexture_GPU();
+		void	BlendRenderWithOneTexture_GPU();
+		void	RenderWithoutTexture_GPU();
+		// Split rendering for batch optimization
+		void	RenderSkinnedMeshesOnly();
+		void	RenderRigidMeshesOnly();
+		void	BlendRenderSkinnedMeshesOnly();
+		void	BlendRenderRigidMeshesOnly();
+#endif
 		// Model
 		CGrannyModel* GetModel();
 		void	SetMaterialImagePointer(const char* c_szImageName, CGraphicImage* pImage);
@@ -109,13 +132,16 @@ class CGrannyModelInstance : public CGraphicCollisionObject
 	protected:
 		void	__Initialize();
 
+
 		void	__DestroyModelInstance();
 		void	__DestroyMeshMatrices();
 		void	__DestroyDynamicVertexBuffer();
 
+
 		void	__CreateModelInstance();
 		void	__CreateMeshMatrices();
 		void	__CreateDynamicVertexBuffer();
+
 
 		// WORK
 		void	__DestroyWorldPose();
@@ -138,6 +164,7 @@ class CGrannyModelInstance : public CGraphicCollisionObject
 		IDirect3DVertexBuffer8* __GetDeformableD3DVertexBufferPtr();
 		CGraphicVertexBuffer&	__GetDeformableVertexBufferRef();
 
+
 		granny_world_pose* __GetWorldPosePtr() const;
 		// END_OF_WORK
 
@@ -146,9 +173,14 @@ class CGrannyModelInstance : public CGraphicCollisionObject
 		void	UpdateWorldMatrices(const D3DXMATRIX * c_pWorldMatrix);
 		void	DeformPNTVertices(void * pvDest);
 
+
 		void	RenderMeshNodeListWithOneTexture(CGrannyMesh::EType eMeshType, CGrannyMaterial::EType eMtrlType);
 		void	RenderMeshNodeListWithTwoTexture(CGrannyMesh::EType eMeshType, CGrannyMaterial::EType eMtrlType);
 		void	RenderMeshNodeListWithoutTexture(CGrannyMesh::EType eMeshType, CGrannyMaterial::EType eMtrlType);
+#ifdef ENABLE_GPU_SKINNING
+		void	RenderMeshNodeListWithShader(CGrannyMesh::EType eMeshType, CGrannyMaterial::EType eMtrlType);
+		void	RenderMeshNodeListWithShaderNoTexture(CGrannyMesh::EType eMeshType, CGrannyMaterial::EType eMtrlType);
+#endif
 
 	protected:
 		// Static Data
@@ -162,6 +194,12 @@ class CGrannyModelInstance : public CGraphicCollisionObject
 
 		// Meshes' Transform Data
 		D3DXMATRIX *					m_meshMatrices;
+
+#ifdef ENABLE_GPU_SKINNING
+		// GPU Skinning: Pre-computed bone matrices per mesh (like Reference)
+		D3DXMATRIX						m_matWorldTransform;
+		std::unordered_map<int, std::vector<D3DXMATRIX>> m_meshToMatrices;
+#endif
 
 		// Attaching Data
 		const CGrannyModelInstance *	mc_pParentInstance;
@@ -183,6 +221,7 @@ class CGrannyModelInstance : public CGraphicCollisionObject
 		CGraphicVertexBuffer*			m_pkSharedDeformableVertexBuffer;
 		CGraphicVertexBuffer			m_kLocalDeformableVertexBuffer;
 		bool							m_isDeformableVertexBuffer;
+
 		// END_OF_WORK
 
 		// TEST
@@ -191,6 +230,11 @@ class CGrannyModelInstance : public CGraphicCollisionObject
 #ifdef _TEST
 		D3DXMATRIX TEST_matWorld;
 #endif
+
+#ifdef ENABLE_GPU_SKINNING
+		static bool ms_bUseGPUSkinning;
+#endif
+
 	public:
 		bool							HaveBlendThing() { return m_pModel->HaveBlendThing(); }
 };

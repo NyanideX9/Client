@@ -1,6 +1,10 @@
 #include "StdAfx.h"
 #include "PythonNetworkStream.h"
 #include "Packet.h"
+#include "LoginFlowProfiler.h"
+#ifdef TELEMETRIA_TELEPORT
+#include "../EterBase/TeleportTiming.h"
+#endif
 
 extern DWORD g_adwEncryptKey[4];
 extern DWORD g_adwDecryptKey[4];
@@ -8,8 +12,19 @@ extern DWORD g_adwDecryptKey[4];
 // Select Character ---------------------------------------------------------------------------
 void CPythonNetworkStream::SetSelectPhase()
 {
+	#ifdef TELEMETRIA_TELEPORT
+	TeleportTiming::Mark("phase_select");
+	#endif
+
+	LOGIN_FLOW_MARK("SET_SELECT_PHASE_BEGIN");
+	const bool bIsChangingFromGamePhase = ("Game" == m_strPhase);
+
 	if ("Select" != m_strPhase)
 		m_phaseLeaveFunc.Run();
+
+#ifdef ENABLE_STATYSTYKI
+	m_mapSpecialFlag.clear();
+#endif
 
 	Tracen("");
 	Tracen("## Network - Select Phase ##");
@@ -32,10 +47,21 @@ void CPythonNetworkStream::SetSelectPhase()
 	else
 	{
 		if (IsSelectedEmpire())
+		{
+#ifdef ENABLE_LOGIN_FLOW_OPTIMIZATION
+			if (bIsChangingFromGamePhase)
+				PyCallClassMemberFunc(m_poHandler, "SetSelectCharacterPhase", Py_BuildValue("()"));
+			else
+				PyCallClassMemberFunc(m_poHandler, "PrepareSelectCharacterPhase", Py_BuildValue("()"));
+#else
 			PyCallClassMemberFunc(m_poHandler, "SetSelectCharacterPhase", Py_BuildValue("()"));
+#endif
+		}
 		else
 			PyCallClassMemberFunc(m_poHandler, "SetSelectEmpirePhase", Py_BuildValue("()"));
 	}
+
+	LOGIN_FLOW_MARK("SET_SELECT_PHASE_END");
 }
 
 void CPythonNetworkStream::SelectPhase()
@@ -166,6 +192,14 @@ bool CPythonNetworkStream::SendSelectCharacterPacket(BYTE Index)
 
 	SelectCharacterPacket.header = HEADER_CG_PLAYER_SELECT;
 	SelectCharacterPacket.player_index = Index;
+#ifdef ENABLE_SORT_HERO_TIME
+	SelectCharacterPacket.player_id = 0;
+
+	if (__DirectEnterMode_IsSet())
+		SelectCharacterPacket.player_id = m_kDirectEnterMode.m_dwPlayerID;
+	else if (Index < PLAYER_PER_ACCOUNT4)
+		SelectCharacterPacket.player_id = m_akSimplePlayerInfo[Index].dwID;
+#endif
 
 	if (!Send(sizeof(TPacketCGSelectCharacter), &SelectCharacterPacket))
 	{
@@ -173,7 +207,11 @@ bool CPythonNetworkStream::SendSelectCharacterPacket(BYTE Index)
 		return false;
 	}
 
-	return SendSequence();
+	if (!SendSequence())
+		return false;
+
+	__SendInternalBuffer();
+	return true;
 }
 
 bool CPythonNetworkStream::SendDestroyCharacterPacket(BYTE index, const char * szPrivateCode)

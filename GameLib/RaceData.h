@@ -37,9 +37,7 @@ class CRaceData
 			RACE_ASSASSIN_M,
 			RACE_SURA_W,
 			RACE_SHAMAN_M,
-#ifdef ENABLE_WOLFMAN_CHARACTER
-			RACE_WOLFMAN_M,
-#endif
+
 			RACE_MAX_NUM,
 		};
 
@@ -162,6 +160,10 @@ class CRaceData
 		BOOL GetAttachingBoneName(DWORD dwPartIndex, const char ** c_pszBoneName);
 		BOOL CreateMotionModeIterator(TMotionModeDataIterator & itor);
 		BOOL NextMotionModeIterator(TMotionModeDataIterator & itor);
+
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+		DWORD GetRace() const { return m_dwRaceIndex; };
+#endif
 
 		BOOL GetMotionKey(WORD wMotionModeIndex, WORD wMotionIndex, MOTION_KEY * pMotionKey);
 

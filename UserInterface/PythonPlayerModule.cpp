@@ -3,6 +3,7 @@
 #include "PythonApplication.h"
 #include "../GameLib/GameLibDefines.h"
 
+#ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
 extern const DWORD c_iSkillIndex_Tongsol	= 121;
 extern const DWORD c_iSkillIndex_Combo		= 122;
 extern const DWORD c_iSkillIndex_Fishing	= 123;
@@ -14,6 +15,7 @@ extern const DWORD c_iSkillIndex_Language3	= 128;
 extern const DWORD c_iSkillIndex_Polymorph	= 129;
 extern const DWORD c_iSkillIndex_Riding		= 130;
 extern const DWORD c_iSkillIndex_Summon		= 131;
+#endif
 
 enum
 {
@@ -40,9 +42,31 @@ enum
 	EMOTION_KISS		= 51,
 	EMOTION_FRENCH_KISS,
 	EMOTION_SLAP,
+#ifdef ENABLE_EXPRESSING_EMOTION
+	EMOTION_PUSHUP		= 60,
+	EMOTION_DANCE_7,
+	EMOTION_EXERCISE,
+	EMOTION_DOZE,
+	EMOTION_SELFIE,
+	EMOTION_CHARGING,
+	EMOTION_NOSAY,
+	EMOTION_WEATHER_1,
+	EMOTION_WEATHER_2,
+	EMOTION_WEATHER_3,
+	EMOTION_HUNGRY,
+	EMOTION_SIREN,
+	EMOTION_ALCOHOL,
+	EMOTION_CALL,
+	EMOTION_CELEBRATION,
+	EMOTION_LETTER,
+	EMOTION_BUSY,
+	EMOTION_WHIRL,
+#endif
 };
 
-std::map<int, CGraphicImage *> m_kMap_iEmotionIndex_pkIconImage;
+#ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+std::map<int, CGraphicImage*> m_kMap_iEmotionIndex_pkIconImage;
+#endif
 
 extern int TWOHANDED_WEWAPON_ATT_SPEED_DECREASE_VALUE;
 
@@ -272,6 +296,25 @@ PyObject * playerIsInSafeArea(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildValue("i", pMainInstance->IsInSafe());
 }
 
+
+#ifdef __SAVE_BLOCK_ATTR__
+PyObject* playerIsInBlockArea(PyObject* poSelf, PyObject* poArgs)
+{
+	CInstanceBase* pMainInstance = CPythonPlayer::Instance().NEW_GetMainActorPtr();
+	if (!pMainInstance)
+		return Py_BuildValue("i", FALSE);
+
+	return Py_BuildValue("i", pMainInstance->IsInBlock());
+}
+#endif
+
+
+#ifdef ENABLE_ULTIMATE_REGEN
+PyObject * playerLoadNewRegen(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("i", CPythonPlayer::Instance().LoadNewRegen() ? 1 : 0);
+}
+#endif
 PyObject * playerIsMountingHorse(PyObject* poSelf, PyObject* poArgs)
 {
 	CInstanceBase * pMainInstance = CPythonPlayer::Instance().NEW_GetMainActorPtr();
@@ -501,6 +544,13 @@ PyObject * playerSetPlayTime(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+PyObject * playerGetCurrentOfflineShopMoney(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("L", CPythonPlayer::Instance().GetCurrentOfflineShopMoney());
+}
+#endif
+
 PyObject * playerIsSkillCoolTime(PyObject* poSelf, PyObject* poArgs)
 {
 	int iSlotIndex;
@@ -593,10 +643,33 @@ PyObject * playerSetStatus(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef FULL_YANG
+PyObject * playerGetElk(PyObject* poSelf, PyObject* poArgs)
+{
+	return PyLong_FromLongLong(CPythonPlayer::Instance().GetGold());
+}
+#else
 PyObject * playerGetElk(PyObject* poSelf, PyObject* poArgs)
 {
 	return Py_BuildValue("i", CPythonPlayer::Instance().GetStatus(POINT_GOLD));
 }
+#endif
+
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+PyObject * playerGetEnvanter(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("i", CPythonPlayer::Instance().GetStatus(POINT_BLACK));
+}
+PyObject * playerIsExInvenKey(PyObject* poSelf, PyObject* poArgs)
+{
+	int vnum;
+	if (!PyTuple_GetInteger(poArgs, 0,&vnum))
+		return Py_BuildException();
+	if (vnum == INVENTORY_OPEN_KEY_VNUM || vnum == INVENTORY_OPEN_KEY_VNUM2)
+		return Py_BuildValue("i", TRUE);
+	return Py_BuildValue("i", FALSE);
+}
+#endif
 
 #ifdef ENABLE_CHEQUE_SYSTEM
 PyObject* playerGetCheque(PyObject* poSelf, PyObject* poArgs)
@@ -692,6 +765,17 @@ PyObject * playerGetSkillLevel(PyObject* poSelf, PyObject* poArgs)
 
 	return Py_BuildValue("i", CPythonPlayer::Instance().GetSkillLevel(iSlotIndex));
 }
+
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+PyObject * playerGetSkillRemainBooks(PyObject* poSelf, PyObject* poArgs)
+{
+	int iSlotIndex;
+	if (!PyTuple_GetInteger(poArgs, 0, &iSlotIndex))
+		return Py_BuildException();
+
+	return Py_BuildValue("i", CPythonPlayer::Instance().GetSkillRemainBook(iSlotIndex));
+}
+#endif
 
 PyObject * playerGetSkillCurrentEfficientPercentage(PyObject* poSelf, PyObject* poArgs)
 {
@@ -880,14 +964,11 @@ PyObject * playerSetItemCount(PyObject* poSelf, PyObject* poArgs)
 			if (!PyTuple_GetInteger(poArgs, 0, &iSlotIndex))
 				return Py_BuildException();
 
-			BYTE bCount;
-			if (!PyTuple_GetInteger(poArgs, 1, &bCount))
+			int iCount;
+			if (!PyTuple_GetInteger(poArgs, 1, &iCount) || iCount <= 0 || iCount > 65535)
 				return Py_BuildException();
 
-			if (0 == bCount)
-				return Py_BuildException();
-
-			CPythonPlayer::Instance().SetItemCount(TItemPos (INVENTORY, iSlotIndex), bCount);
+			CPythonPlayer::Instance().SetItemCount(TItemPos (INVENTORY, iSlotIndex), static_cast<WORD>(iCount));
 			return Py_BuildNone();
 		}
 	case 3:
@@ -899,11 +980,11 @@ PyObject * playerSetItemCount(PyObject* poSelf, PyObject* poArgs)
 			if (!PyTuple_GetInteger(poArgs, 1, &Cell.cell))
 				return Py_BuildException();
 
-			BYTE bCount;
-			if (!PyTuple_GetInteger(poArgs, 2, &bCount))
+			int iCount;
+			if (!PyTuple_GetInteger(poArgs, 2, &iCount) || iCount < 0 || iCount > 65535)
 				return Py_BuildException();
 
-			CPythonPlayer::Instance().SetItemCount(Cell, bCount);
+			CPythonPlayer::Instance().SetItemCount(Cell, static_cast<WORD>(iCount));
 
 			return Py_BuildNone();
 		}
@@ -1076,16 +1157,39 @@ PyObject * playerGetISellItemPrice(PyObject * poSelf, PyObject * poArgs)
 	if (!CItemManager::Instance().GetItemDataPointer(CPythonPlayer::Instance().GetItemIndex(Cell), &pItemData))
 		return Py_BuildValue("i", 0);
 
+#ifdef FULL_YANG
+	GoldType iPrice;
+#else
 	int iPrice;
+#endif
+#ifdef FULL_YANG
+	const GoldType dwItemCount = CPythonPlayer::Instance().GetItemCount(Cell);
+	const GoldType dwSellPrice = pItemData->GetISellItemPrice();
+#else
+	const DWORD dwItemCount = CPythonPlayer::Instance().GetItemCount(Cell);
+	const DWORD dwSellPrice = pItemData->GetISellItemPrice();
+#endif
+
 	if (pItemData->IsFlag(CItemData::ITEM_FLAG_COUNT_PER_1GOLD))
-		iPrice = CPythonPlayer::Instance().GetItemCount(Cell) / pItemData->GetISellItemPrice();
+	{
+		if (dwSellPrice == 0)
+			iPrice = dwItemCount;
+		else
+			iPrice = dwItemCount / dwSellPrice;
+	}
 	else
-		iPrice = pItemData->GetISellItemPrice() * CPythonPlayer::Instance().GetItemCount(Cell);
+		iPrice = dwSellPrice * dwItemCount;
 
 #ifndef ENABLE_NO_SELL_PRICE_DIVIDED_BY_5
 	iPrice /= 5;
 #endif
+
+
+#ifdef FULL_YANG
+	return PyLong_FromLongLong(iPrice);
+#else
 	return Py_BuildValue("i", iPrice);
+#endif
 }
 
 PyObject * playerGetQuickPage(PyObject* poSelf, PyObject* poArgs)
@@ -1875,6 +1979,21 @@ PyObject * playerExitParty(PyObject* poSelf, PyObject* poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef natek_fix84
+PyObject* playerPartyMemberVIDToPID(PyObject* poSelf, PyObject* poArgs)
+{
+	DWORD dwVID;
+	if (!PyTuple_GetUnsignedLong(poArgs, 0, &dwVID))
+		return Py_BadArgument();
+
+	DWORD dwPID;
+	if (CPythonPlayer::Instance().PartyMemberVIDToPID(dwVID, &dwPID))
+		return Py_BuildValue("i", dwPID);
+
+	return Py_BuildValue("i", 0);
+}
+#endif
+
 PyObject * playerGetPKMode(PyObject* poSelf, PyObject* poArgs)
 {
 	return Py_BuildValue("i", CPythonPlayer::Instance().GetPKMode());
@@ -2194,9 +2313,16 @@ void initPlayer()
 		{ "IsCantFightInstance",		playerIsCantFightInstance,			METH_VARARGS },
 		{ "GetCharacterDistance",		playerGetCharacterDistance,			METH_VARARGS },
 		{ "IsInSafeArea",				playerIsInSafeArea,					METH_VARARGS },
+#ifdef ENABLE_ULTIMATE_REGEN
+		{ "LoadNewRegen",				playerLoadNewRegen,				METH_VARARGS },
+#endif
 		{ "IsMountingHorse",			playerIsMountingHorse,				METH_VARARGS },
 		{ "IsObserverMode",				playerIsObserverMode,				METH_VARARGS },
 		{ "ActEmotion",					playerActEmotion,					METH_VARARGS },
+
+#ifdef __SAVE_BLOCK_ATTR__
+		{ "IsInBlockArea",				playerIsInBlockArea,					METH_VARARGS },
+#endif
 
 		{ "ShowPlayer",					playerShowPlayer,					METH_VARARGS },
 		{ "HidePlayer",					playerHidePlayer,					METH_VARARGS },
@@ -2219,6 +2345,9 @@ void initPlayer()
 		{ "GetSkillSlotIndex",					playerGetSkillSlotIndex,					METH_VARARGS },
 		{ "GetSkillGrade",						playerGetSkillGrade,						METH_VARARGS },
 		{ "GetSkillLevel",						playerGetSkillLevel,						METH_VARARGS },
+#ifdef ENABLE_SKILL_DESCRIPTION_RENEWAL
+		{ "GetRemainingBooks",					playerGetSkillRemainBooks,				METH_VARARGS },
+#endif
 		{ "GetSkillCurrentEfficientPercentage",	playerGetSkillCurrentEfficientPercentage,	METH_VARARGS },
 		{ "GetSkillNextEfficientPercentage",	playerGetSkillNextEfficientPercentage,		METH_VARARGS },
 		{ "ClickSkillSlot",						playerClickSkillSlot,						METH_VARARGS },
@@ -2246,6 +2375,11 @@ void initPlayer()
 		{ "GetPlayTime",				playerGetPlayTime,					METH_VARARGS },
 		{ "SetPlayTime",				playerSetPlayTime,					METH_VARARGS },
 
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+		{ "GetCurrentOfflineShopMoney",	playerGetCurrentOfflineShopMoney,	METH_VARARGS },
+#endif
+
+
 		{ "IsSkillCoolTime",			playerIsSkillCoolTime,				METH_VARARGS },
 		{ "GetSkillCoolTime",			playerGetSkillCoolTime,				METH_VARARGS },
 		{ "IsSkillActive",				playerIsSkillActive,				METH_VARARGS },
@@ -2256,6 +2390,12 @@ void initPlayer()
 		{ "SetStatus",					playerSetStatus,					METH_VARARGS },
 		{ "GetElk",						playerGetElk,						METH_VARARGS },
 		{ "GetMoney",					playerGetElk,						METH_VARARGS },
+
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+		{ "GetExtendInvenStage",		playerGetEnvanter,						METH_VARARGS },
+		{ "IsExtendInvenKey",			playerIsExInvenKey,						METH_VARARGS },
+#endif
+
 #ifdef ENABLE_CHEQUE_SYSTEM
 		{ "GetCheque",					playerGetCheque,					METH_VARARGS },
 #endif
@@ -2313,6 +2453,10 @@ void initPlayer()
 		{ "GetPartyMemberAffects",		playerGetPartyMemberAffects,		METH_VARARGS },
 		{ "RemovePartyMember",			playerRemovePartyMember,			METH_VARARGS },
 		{ "ExitParty",					playerExitParty,					METH_VARARGS },
+
+#ifdef natek_fix84
+		{"PartyMemberVIDToPID", 		playerPartyMemberVIDToPID, 			METH_VARARGS},
+#endif
 
 		// PK Mode
 		{ "GetPKMode",					playerGetPKMode,					METH_VARARGS },
@@ -2416,13 +2560,16 @@ void initPlayer()
 	PyModule_AddIntConstant(poModule, "MAIN_RACE_ASSASSIN_M", MAIN_RACE_ASSASSIN_M);
 	PyModule_AddIntConstant(poModule, "MAIN_RACE_SURA_W", MAIN_RACE_SURA_W);
 	PyModule_AddIntConstant(poModule, "MAIN_RACE_SHAMAN_M", MAIN_RACE_SHAMAN_M);
-#ifdef ENABLE_WOLFMAN_CHARACTER
-	PyModule_AddIntConstant(poModule, "MAIN_RACE_WOLFMAN_M", MAIN_RACE_WOLFMAN_M);
-#endif
+
 	PyModule_AddIntConstant(poModule, "MAIN_RACE_MAX_NUM",MAIN_RACE_MAX_NUM);
 
 	PyModule_AddIntConstant(poModule, "ENERGY",		POINT_ENERGY);
 	PyModule_AddIntConstant(poModule, "ENERGY_END_TIME",		POINT_ENERGY_END_TIME);
+
+
+#ifdef ENABLE_OFFLINE_SHOP_SYSTEM
+	PyModule_AddIntConstant(poModule, "SLOT_TYPE_OFFLINE_SHOP", SLOT_TYPE_OFFLINE_SHOP);
+#endif
 
 #ifdef ENABLE_CHEQUE_SYSTEM
 	PyModule_AddIntConstant(poModule, "CHEQUE", POINT_CHEQUE);
@@ -2441,6 +2588,7 @@ void initPlayer()
 	PyModule_AddIntConstant(poModule, "INVENTORY_PAGE_SIZE",	c_Inventory_Page_Size);
 	PyModule_AddIntConstant(poModule, "INVENTORY_PAGE_COUNT",	c_Inventory_Page_Count);
 	PyModule_AddIntConstant(poModule, "INVENTORY_SLOT_COUNT",	c_Inventory_Count);
+
 	PyModule_AddIntConstant(poModule, "EQUIPMENT_SLOT_START",	c_Equipment_Start);
 	PyModule_AddIntConstant(poModule, "EQUIPMENT_PAGE_COUNT",	c_Equipment_Count);
 
@@ -2482,6 +2630,12 @@ void initPlayer()
 	PyModule_AddIntConstant(poModule, "MALL",								MALL);
 	PyModule_AddIntConstant(poModule, "DRAGON_SOUL_INVENTORY",				DRAGON_SOUL_INVENTORY);
 	PyModule_AddIntConstant(poModule, "GROUND",								GROUND);
+
+#ifdef ENABLE_SWITCHBOT
+	PyModule_AddIntConstant(poModule, "SWITCHBOT",							SWITCHBOT);
+	PyModule_AddIntConstant(poModule, "SLOT_TYPE_SWITCHBOT",				SLOT_TYPE_SWITCHBOT);
+#endif
+
 
 	PyModule_AddIntConstant(poModule, "ITEM_MONEY",					-1);
 #ifdef ENABLE_CHEQUE_SYSTEM
@@ -2590,6 +2744,26 @@ void initPlayer()
 	PyModule_AddIntConstant(poModule, "EMOTION_KISS",			EMOTION_KISS);
 	PyModule_AddIntConstant(poModule, "EMOTION_FRENCH_KISS",	EMOTION_FRENCH_KISS);
 	PyModule_AddIntConstant(poModule, "EMOTION_SLAP",			EMOTION_SLAP);
+#ifdef ENABLE_EXPRESSING_EMOTION
+	PyModule_AddIntConstant(poModule, "EMOTION_PUSHUP",			EMOTION_PUSHUP);
+	PyModule_AddIntConstant(poModule, "EMOTION_DANCE_7",		EMOTION_DANCE_7);
+	PyModule_AddIntConstant(poModule, "EMOTION_EXERCISE",		EMOTION_EXERCISE);
+	PyModule_AddIntConstant(poModule, "EMOTION_DOZE",			EMOTION_DOZE);
+	PyModule_AddIntConstant(poModule, "EMOTION_SELFIE",			EMOTION_SELFIE);
+	PyModule_AddIntConstant(poModule, "EMOTION_CHARGING",		EMOTION_CHARGING);
+	PyModule_AddIntConstant(poModule, "EMOTION_NOSAY",			EMOTION_NOSAY);
+	PyModule_AddIntConstant(poModule, "EMOTION_WEATHER_1",		EMOTION_WEATHER_1);
+	PyModule_AddIntConstant(poModule, "EMOTION_WEATHER_2",		EMOTION_WEATHER_2);
+	PyModule_AddIntConstant(poModule, "EMOTION_WEATHER_3",		EMOTION_WEATHER_3);
+	PyModule_AddIntConstant(poModule, "EMOTION_HUNGRY",			EMOTION_HUNGRY);
+	PyModule_AddIntConstant(poModule, "EMOTION_SIREN",			EMOTION_SIREN);
+	PyModule_AddIntConstant(poModule, "EMOTION_ALCOHOL",		EMOTION_ALCOHOL);
+	PyModule_AddIntConstant(poModule, "EMOTION_CALL",			EMOTION_CALL);
+	PyModule_AddIntConstant(poModule, "EMOTION_CELEBRATION",	EMOTION_CELEBRATION);
+	PyModule_AddIntConstant(poModule, "EMOTION_LETTER",			EMOTION_LETTER);
+	PyModule_AddIntConstant(poModule, "EMOTION_BUSY",			EMOTION_BUSY);
+	PyModule_AddIntConstant(poModule, "EMOTION_WHIRL",			EMOTION_WHIRL);
+#endif
 
 	PyModule_AddIntConstant(poModule, "AUTO_POTION_TYPE_HP",	CPythonPlayer::AUTO_POTION_TYPE_HP);
 	PyModule_AddIntConstant(poModule, "AUTO_POTION_TYPE_SP",	CPythonPlayer::AUTO_POTION_TYPE_SP);
@@ -2605,5 +2779,28 @@ void initPlayer()
 	PyModule_AddIntConstant(poModule, "DS_SUB_HEADER_DO_UPGRADE",	DS_SUB_HEADER_DO_UPGRADE);
 	PyModule_AddIntConstant(poModule, "DS_SUB_HEADER_DO_IMPROVEMENT",	DS_SUB_HEADER_DO_IMPROVEMENT);
 	PyModule_AddIntConstant(poModule, "DS_SUB_HEADER_DO_REFINE",	DS_SUB_HEADER_DO_REFINE);
+#if defined(WEEKLY_RANK_NEW_BYLUZER)
+	PyModule_AddIntConstant(poModule, "WEEKLY1",			POINT_WEEKLY1);
+	PyModule_AddIntConstant(poModule, "WEEKLY2",			POINT_WEEKLY2);
+	PyModule_AddIntConstant(poModule, "WEEKLY3",			POINT_WEEKLY3);
+	PyModule_AddIntConstant(poModule, "WEEKLY4",			POINT_WEEKLY4);
+	PyModule_AddIntConstant(poModule, "WEEKLY5",			POINT_WEEKLY5);
+	PyModule_AddIntConstant(poModule, "WEEKLY6",			POINT_WEEKLY6);
+	PyModule_AddIntConstant(poModule, "WEEKLY7",			POINT_WEEKLY7);
+	PyModule_AddIntConstant(poModule, "WEEKLY_SEASON",		POINT_WEEKLY_SEASON);
+#endif
+
+
+#if defined(ENABLE_SKILLBOOK_COMB_SYSTEM)
+	PyModule_AddIntConstant(poModule, "SKILLBOOK_COMB_SLOT_MAX", c_SkillBook_Comb_Size);
+#endif
+
+#ifdef ENABLE_EXTEND_INVEN_SYSTEM
+	PyModule_AddIntConstant(poModule, "INVENTORY_OPEN_PAGE_COUNT",	c_Inventory_Open_Page_Count);
+	PyModule_AddIntConstant(poModule, "INVENTORY_LOCKED_PAGE_COUNT",c_Inventory_Locked_Page_Count);
+	PyModule_AddIntConstant(poModule, "INVENTORY_NEED_KEY_START",c_Inventory_Need_Key_Start);
+	PyModule_AddIntConstant(poModule, "INVENTORY_NEED_KEY_INCREASE",c_Inventory_Need_Key_Increase);
+#endif		
+
 }
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

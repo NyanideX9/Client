@@ -132,6 +132,23 @@ PyObject * systemGetMusicVolume(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildValue("f", CPythonSystem::Instance().GetMusicVolume());
 }
 
+#ifdef ENABLE_BORDERLESS_WINDOW
+PyObject * systemGetBorderlessWindow(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetBorderlessWindow() ? 1 : 0);
+}
+
+PyObject * systemSetBorderlessWindow(PyObject * poSelf, PyObject * poArgs)
+{
+	bool bEnable;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bEnable))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetBorderlessWindow(bEnable);
+	return Py_BuildNone();
+}
+#endif
+
 PyObject * systemGetSoundVolume(PyObject * poSelf, PyObject * poArgs)
 {
 	return Py_BuildValue("i", CPythonSystem::Instance().GetSoundVolume());
@@ -211,6 +228,123 @@ PyObject * systemSetShowSalesTextFlag(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildNone();
 }
 
+#ifdef ENABLE_SKYBOX_CHANGE
+PyObject * systemGetSkyBoxPreset(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetSkyBoxPreset());
+}
+
+PyObject * systemSetSkyBoxPreset(PyObject * poSelf, PyObject * poArgs)
+{
+	int iPreset;
+	if (!PyTuple_GetInteger(poArgs, 0, &iPreset))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetSkyBoxPreset(MAX(0, iPreset));
+	return Py_BuildNone();
+}
+#endif
+
+#ifdef ENABLE_TEXTURE_CHANGER
+PyObject * systemGetTextureChangerPreset(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetTextureChangerPreset());
+}
+
+PyObject * systemSetTextureChangerPreset(PyObject * poSelf, PyObject * poArgs)
+{
+	int iPreset;
+	if (!PyTuple_GetInteger(poArgs, 0, &iPreset))
+		return Py_BadArgument();
+
+	CPythonSystem::Instance().SetTextureChangerPreset(iPreset);
+	return Py_BuildNone();
+}
+
+PyObject * systemGetTerrainTextureStyle(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetTerrainTextureStyle());
+}
+
+PyObject * systemSetTerrainTextureStyle(PyObject * poSelf, PyObject * poArgs)
+{
+	int iStyle;
+	if (!PyTuple_GetInteger(poArgs, 0, &iStyle))
+		return Py_BadArgument();
+
+	CPythonSystem::Instance().SetTerrainTextureStyle(iStyle);
+	return Py_BuildNone();
+}
+#endif
+
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+PyObject * systemGetMobDeathDissolve(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetMobDeathDissolve() ? 1 : 0);
+}
+
+PyObject * systemSetMobDeathDissolve(PyObject * poSelf, PyObject * poArgs)
+{
+	int iEnable;
+	if (!PyTuple_GetInteger(poArgs, 0, &iEnable))
+		return Py_BadArgument();
+
+	CPythonSystem::Instance().SetMobDeathDissolve(iEnable != 0);
+	return Py_BuildNone();
+}
+#endif
+
+#ifdef KULKI_EXPA_OFF_ON
+PyObject * systemGetExpBallEffect(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetExpBallEffect() ? 1 : 0);
+}
+
+PyObject * systemSetExpBallEffect(PyObject * poSelf, PyObject * poArgs)
+{
+	int iEnable;
+	if (!PyTuple_GetInteger(poArgs, 0, &iEnable))
+		return Py_BadArgument();
+
+	CPythonSystem::Instance().SetExpBallEffect(iEnable != 0);
+	return Py_BuildNone();
+}
+#endif
+
+#ifdef ENABLE_EQ_SEARCH
+PyObject * systemGetInventorySearch(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetInventorySearch() ? 1 : 0);
+}
+
+PyObject * systemSetInventorySearch(PyObject * poSelf, PyObject * poArgs)
+{
+	int iEnable;
+	if (!PyTuple_GetInteger(poArgs, 0, &iEnable))
+		return Py_BadArgument();
+
+	CPythonSystem::Instance().SetInventorySearch(iEnable != 0);
+	return Py_BuildNone();
+}
+#endif
+
+#ifdef ENABLE_TWEENY_LIBRARY
+PyObject * systemGetWindowAnimation(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetWindowAnimation() ? 1 : 0);
+}
+
+PyObject * systemSetWindowAnimation(PyObject * poSelf, PyObject * poArgs)
+{
+	int iFlag;
+	if (!PyTuple_GetInteger(poArgs, 0, &iFlag))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetWindowAnimation(iFlag != 0);
+	return Py_BuildNone();
+}
+#endif
+
 #ifdef WJ_SHOW_MOB_INFO
 #include "PythonCharacterManager.h"
 #include "PythonNonPlayer.h"
@@ -265,6 +399,23 @@ PyObject * systemSetShowMobLevel(PyObject * poSelf, PyObject * poArgs)
 #endif
 #endif
 
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+PyObject * systemIsShowCharacterLevel(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().IsShowCharacterLevel());
+}
+
+PyObject * systemSetShowCharacterLevel(PyObject * poSelf, PyObject * poArgs)
+{
+	int iFlag;
+	if (!PyTuple_GetInteger(poArgs, 0, &iFlag))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetShowCharacterLevelFlag(iFlag);
+	return Py_BuildNone();
+}
+#endif
+
 PyObject * systemIsAlwaysShowName(PyObject * poSelf, PyObject * poArgs)
 {
 	return Py_BuildValue("i", CPythonSystem::Instance().IsAlwaysShowName());
@@ -279,6 +430,23 @@ PyObject * systemIsShowSalesText(PyObject * poSelf, PyObject * poArgs)
 {
 	return Py_BuildValue("i", CPythonSystem::Instance().IsShowSalesText());
 }
+
+#if defined(ENABLE_OFFLINE_SHOP_SYSTEM) && defined(ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING)
+PyObject * systemGetOfflineShopProgressiveLoading(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetOfflineShopProgressiveLoading() ? 1 : 0);
+}
+
+PyObject * systemSetOfflineShopProgressiveLoading(PyObject * poSelf, PyObject * poArgs)
+{
+	int iFlag;
+	if (!PyTuple_GetInteger(poArgs, 0, &iFlag))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetOfflineShopProgressiveLoading(iFlag != 0);
+	return Py_BuildNone();
+}
+#endif
 
 PyObject * systemSetConfig(PyObject * poSelf, PyObject * poArgs)
 {
@@ -345,6 +513,7 @@ PyObject * systemSetConfig(PyObject * poSelf, PyObject * poArgs)
 	tmp.iDistance			= distance;
 
 	CPythonSystem::Instance().SetConfig(&tmp);
+	CPythonSystem::Instance().SetShadowLevel(MAX(0, shadow));
 	return Py_BuildNone();
 }
 
@@ -408,6 +577,38 @@ PyObject * systemGetFrequency(PyObject * poSelf, PyObject * poArgs)
 	return Py_BuildValue("i", frequency);
 }
 
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+PyObject * systemGetShadowTargetLevel(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetShadowTargetLevel());
+}
+
+PyObject * systemSetShadowTargetLevel(PyObject * poSelf, PyObject * poArgs)
+{
+	int level;
+	if (!PyTuple_GetInteger(poArgs, 0, &level))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetShadowTargetLevel(level);
+	return Py_BuildNone();
+}
+
+PyObject * systemGetShadowQualityLevel(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetShadowQualityLevel());
+}
+
+PyObject * systemSetShadowQualityLevel(PyObject * poSelf, PyObject * poArgs)
+{
+	int level;
+	if (!PyTuple_GetInteger(poArgs, 0, &level))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetShadowQualityLevel(level);
+	return Py_BuildNone();
+}
+#endif
+
 PyObject * systemGetShadowLevel(PyObject * poSelf, PyObject * poArgs)
 {
 	return Py_BuildValue("i", CPythonSystem::Instance().GetShadowLevel());
@@ -420,16 +621,157 @@ PyObject * systemSetShadowLevel(PyObject * poSelf, PyObject * poArgs)
 	if (!PyTuple_GetInteger(poArgs, 0, &level))
 		return Py_BuildException();
 
-	if (level > 0)
-		CPythonSystem::Instance().SetShadowLevel(level);
+	CPythonSystem::Instance().SetShadowLevel(MAX(0, level));
 
 	return Py_BuildNone();
 }
+
+#ifdef ENABLE_TEXT_SHADOW
+PyObject * systemGetTextShadowMode(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetTextShadowMode());
+}
+
+PyObject * systemSetTextShadowMode(PyObject * poSelf, PyObject * poArgs)
+{
+	int iFlag;
+
+	if (!PyTuple_GetInteger(poArgs, 0, &iFlag))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetTextShadowMode(iFlag);
+	return Py_BuildNone();
+}
+#endif
+
+#if defined(ENABLE_FOV_OPTION)
+PyObject * systemSetFOV(PyObject * poSelf, PyObject * poArgs)
+{
+	float fValue;
+	if (!PyTuple_GetFloat(poArgs, 0, &fValue))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetFOV(fValue);
+	return Py_BuildNone();
+}
+
+PyObject * systemGetFOV(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("f", CPythonSystem::Instance().GetFOV());
+}
+#endif
+
+#ifdef ENABLE_STONE_SCALE
+PyObject * systemSetStoneScale(PyObject * poSelf, PyObject * poArgs)
+{
+	float fValue;
+	if (!PyTuple_GetFloat(poArgs, 0, &fValue))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetStoneScale(fValue);
+	return Py_BuildNone();
+}
+
+PyObject * systemGetStoneScale(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("f", CPythonSystem::Instance().GetStoneScale());
+}
+#endif
+
+#ifdef ENABLE_FIRST_PERSON_CAMERA
+PyObject * systemSetFirstPersonCamera(PyObject * poSelf, PyObject * poArgs)
+{
+	bool bEnable;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bEnable))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetFirstPersonCamera(bEnable);
+	return Py_BuildNone();
+}
+
+PyObject * systemGetFirstPersonCamera(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetFirstPersonCamera() ? 1 : 0);
+}
+#endif
+
+#ifdef ENABLE_UI_BACKGROUND_BLUR
+PyObject * systemSetBackgroundBlur(PyObject * poSelf, PyObject * poArgs)
+{
+	bool bEnable;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bEnable))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetBackgroundBlur(bEnable);
+	return Py_BuildNone();
+}
+
+PyObject * systemGetBackgroundBlur(PyObject * poSelf, PyObject * poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetBackgroundBlur() ? 1 : 0);
+}
+#endif
+
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+PyObject* systemSetNightModeOption(PyObject* poSelf, PyObject* poArgs)
+{
+	bool bEnable;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bEnable))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetNightModeOption(bEnable);
+	return Py_BuildNone();
+}
+
+PyObject* systemGetNightModeOption(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetNightModeOption());
+}
+
+PyObject* systemSetSnowModeOption(PyObject* poSelf, PyObject* poArgs)
+{
+	bool bEnable;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bEnable))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetSnowModeOption(bEnable);
+	return Py_BuildNone();
+}
+
+PyObject* systemGetSnowModeOption(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetSnowModeOption());
+}
+
+PyObject* systemSetSnowTextureModeOption(PyObject* poSelf, PyObject* poArgs)
+{
+	bool bEnable;
+	if (!PyTuple_GetBoolean(poArgs, 0, &bEnable))
+		return Py_BuildException();
+
+	CPythonSystem::Instance().SetSnowTextureModeOption(bEnable);
+	return Py_BuildNone();
+}
+
+PyObject* systemGetSnowTextureModeOption(PyObject* poSelf, PyObject* poArgs)
+{
+	return Py_BuildValue("i", CPythonSystem::Instance().GetSnowTextureModeOption());
+}
+#endif
+
 
 void initsystemSetting()
 {
 	static PyMethodDef s_methods[] =
 	{
+	#ifdef ENABLE_BORDERLESS_WINDOW
+		{ "GetBorderlessWindow", systemGetBorderlessWindow, METH_VARARGS },
+		{ "SetBorderlessWindow", systemSetBorderlessWindow, METH_VARARGS },
+	#endif
+	#ifdef ENABLE_UI_BACKGROUND_BLUR
+		{ "SetBackgroundBlur", 			systemSetBackgroundBlur,			METH_VARARGS },
+		{ "GetBackgroundBlur", 			systemGetBackgroundBlur,			METH_VARARGS },
+	#endif
 		{ "GetWidth",					systemGetWidth,					METH_VARARGS },
 		{ "GetHeight",					systemGetHeight,				METH_VARARGS },
 
@@ -476,9 +818,49 @@ void initsystemSetting()
 
 		{ "SetShowSalesTextFlag",		systemSetShowSalesTextFlag,		METH_VARARGS },
 		{ "IsShowSalesText",			systemIsShowSalesText,			METH_VARARGS },
+#if defined(ENABLE_OFFLINE_SHOP_SYSTEM) && defined(ENABLE_OFFLINE_SHOP_PROGRESSIVE_LOADING)
+		{ "GetOfflineShopProgressiveLoading",	systemGetOfflineShopProgressiveLoading,	METH_VARARGS },
+		{ "SetOfflineShopProgressiveLoading",	systemSetOfflineShopProgressiveLoading,	METH_VARARGS },
+#endif
+#ifdef ENABLE_SKYBOX_CHANGE
+		{ "GetSkyBoxPreset",			systemGetSkyBoxPreset,			METH_VARARGS },
+		{ "SetSkyBoxPreset",			systemSetSkyBoxPreset,			METH_VARARGS },
+#endif
+#ifdef ENABLE_TEXTURE_CHANGER
+		{ "GetTextureChangerPreset",		systemGetTextureChangerPreset,		METH_VARARGS },
+		{ "SetTextureChangerPreset",		systemSetTextureChangerPreset,		METH_VARARGS },
+		{ "GetTerrainTextureStyle",		systemGetTerrainTextureStyle,		METH_VARARGS },
+		{ "SetTerrainTextureStyle",		systemSetTerrainTextureStyle,		METH_VARARGS },
+#endif
+#ifdef ENABLE_TWEENY_LIBRARY
+		{ "GetWindowAnimation",			systemGetWindowAnimation,		METH_VARARGS },
+		{ "SetWindowAnimation",			systemSetWindowAnimation,		METH_VARARGS },
+#endif
 
+#if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
+		{ "GetShadowTargetLevel",		systemGetShadowTargetLevel,		METH_VARARGS },
+		{ "SetShadowTargetLevel",		systemSetShadowTargetLevel,		METH_VARARGS },
+		{ "GetShadowQualityLevel",		systemGetShadowQualityLevel,	METH_VARARGS },
+		{ "SetShadowQualityLevel",		systemSetShadowQualityLevel,	METH_VARARGS },
+#endif
 		{ "GetShadowLevel",				systemGetShadowLevel,			METH_VARARGS },
 		{ "SetShadowLevel",				systemSetShadowLevel,			METH_VARARGS },
+#if defined(ENABLE_FOV_OPTION)
+		{ "GetFOV",						systemGetFOV,					METH_VARARGS },
+		{ "SetFOV",						systemSetFOV,					METH_VARARGS },
+#endif
+#ifdef ENABLE_STONE_SCALE
+		{ "GetStoneScale",				systemGetStoneScale,			METH_VARARGS },
+		{ "SetStoneScale",				systemSetStoneScale,			METH_VARARGS },
+#endif
+#ifdef ENABLE_FIRST_PERSON_CAMERA
+		{ "GetFirstPersonCamera",		systemGetFirstPersonCamera,	METH_VARARGS },
+		{ "SetFirstPersonCamera",		systemSetFirstPersonCamera,	METH_VARARGS },
+#endif
+#ifdef ENABLE_TEXT_SHADOW
+		{ "GetTextShadowMode",			systemGetTextShadowMode,		METH_VARARGS },
+		{ "SetTextShadowMode",			systemSetTextShadowMode,		METH_VARARGS },
+#endif
 
 #ifdef WJ_SHOW_MOB_INFO
 		{ "IsShowMobAIFlag",			systemIsShowMobAIFlag,			METH_VARARGS },
@@ -487,7 +869,32 @@ void initsystemSetting()
 		{ "IsShowMobLevel",				systemIsShowMobLevel,			METH_VARARGS },
 		{ "SetShowMobLevel",			systemSetShowMobLevel,			METH_VARARGS },
 #endif
+#ifdef ENABLE_HIDDEN_SHOW_LEVEL
+		{ "IsShowCharacterLevel",		systemIsShowCharacterLevel,		METH_VARARGS },
+		{ "SetShowCharacterLevel",		systemSetShowCharacterLevel,		METH_VARARGS },
+#endif
 
+#if defined(__BL_ENVIRONMENT_EFFECT_OPTION__)
+		{ "SetNightModeOption",			systemSetNightModeOption,		METH_VARARGS },
+		{ "GetNightModeOption",			systemGetNightModeOption,		METH_VARARGS },
+		{ "SetSnowModeOption",			systemSetSnowModeOption,		METH_VARARGS },
+		{ "GetSnowModeOption",			systemGetSnowModeOption,		METH_VARARGS },
+		{ "SetSnowTextureModeOption",	systemSetSnowTextureModeOption,	METH_VARARGS },
+		{ "GetSnowTextureModeOption",	systemGetSnowTextureModeOption,	METH_VARARGS },
+#endif
+
+#ifdef ENABLE_MOB_DEATH_DISSOLVE
+		{ "GetMobDeathDissolve", systemGetMobDeathDissolve, METH_VARARGS },
+		{ "SetMobDeathDissolve", systemSetMobDeathDissolve, METH_VARARGS },
+#endif
+#ifdef KULKI_EXPA_OFF_ON
+		{ "GetExpBallEffect", systemGetExpBallEffect, METH_VARARGS },
+		{ "SetExpBallEffect", systemSetExpBallEffect, METH_VARARGS },
+#endif
+#ifdef ENABLE_EQ_SEARCH
+		{ "GetInventorySearch", systemGetInventorySearch, METH_VARARGS },
+		{ "SetInventorySearch", systemSetInventorySearch, METH_VARARGS },
+#endif
 		{ NULL,							NULL,							NULL }
 	};
 

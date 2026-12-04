@@ -16,6 +16,22 @@
 #include <ThemidaSDK.h>
 #endif
 
+#if defined(LOAD_FROM_D_FIX)
+static bool __IsDenyYmirWorkPath(const char* c_szFileName)
+{
+	if (!c_szFileName || c_szFileName[0] == '\0' || c_szFileName[1] != ':')
+		return false;
+
+	if (strnicmp(c_szFileName, PATH_ABSOLUTE_YMIRWORK1, strlen(PATH_ABSOLUTE_YMIRWORK1)) == 0)
+		return true;
+
+	if (strnicmp(c_szFileName, PATH_ABSOLUTE_YMIRWORK2, strlen(PATH_ABSOLUTE_YMIRWORK2)) == 0)
+		return true;
+
+	return false;
+}
+#endif
+
 CEterPack* CEterPackManager::FindPack(const char* c_szPathName)
 {
 	std::string strFileName;
@@ -118,6 +134,61 @@ void CEterPackManager::LoadStaticCache(const char* c_szFileName)
 	m_kMap_dwNameKey_kCache.insert(boost::unordered_map<DWORD, SCache>::value_type(dwFileNameHash, kNewCache));
 }
 
+#ifdef ENABLE_FAST_WARP
+bool CEterPackManager::StoreTransientCache(const char* c_szFileName, BYTE* pData, DWORD dwSize)
+{
+	if (!c_szFileName || !pData || !dwSize)
+	{
+		delete [] pData;
+		return false;
+	}
+
+	std::string strFileName;
+	if (0 == ConvertFileName(c_szFileName, strFileName))
+	{
+		delete [] pData;
+		return false;
+	}
+
+	const DWORD dwFileNameHash = GetCRC32(strFileName.c_str(), strFileName.length());
+	EnterCriticalSection(&m_csFinder);
+
+	if (m_kMap_dwNameKey_kCache.find(dwFileNameHash) != m_kMap_dwNameKey_kCache.end())
+	{
+		LeaveCriticalSection(&m_csFinder);
+		delete [] pData;
+		return true;
+	}
+
+	SCache kNewCache;
+	kNewCache.m_dwBufSize = dwSize;
+	kNewCache.m_abBufData = pData;
+	m_kMap_dwNameKey_kCache.insert(boost::unordered_map<DWORD, SCache>::value_type(dwFileNameHash, kNewCache));
+	m_vecTransientCacheKeys.push_back(dwFileNameHash);
+
+	LeaveCriticalSection(&m_csFinder);
+	return true;
+}
+
+void CEterPackManager::ClearTransientCache()
+{
+	EnterCriticalSection(&m_csFinder);
+
+	for (std::vector<DWORD>::const_iterator it = m_vecTransientCacheKeys.begin(); it != m_vecTransientCacheKeys.end(); ++it)
+	{
+		boost::unordered_map<DWORD, SCache>::iterator cache = m_kMap_dwNameKey_kCache.find(*it);
+		if (cache == m_kMap_dwNameKey_kCache.end())
+			continue;
+
+		delete [] cache->second.m_abBufData;
+		m_kMap_dwNameKey_kCache.erase(cache);
+	}
+
+	m_vecTransientCacheKeys.clear();
+	LeaveCriticalSection(&m_csFinder);
+}
+#endif
+
 CEterPackManager::SCache* CEterPackManager::__FindCache(DWORD dwFileNameHash)
 {
 	boost::unordered_map<DWORD, SCache>::iterator f=m_kMap_dwNameKey_kCache.find(dwFileNameHash);
@@ -171,6 +242,13 @@ bool CEterPackManager::Get(CMappedFile & rMappedFile, const char * c_szFileName,
 		return true;
 	}
 
+#if defined(LOAD_FROM_D_FIX)
+	if (__IsDenyYmirWorkPath(c_szFileName))
+	{
+		return false;
+	}
+#endif
+
 	return GetFromFile(rMappedFile, c_szFileName, pData);
 }
 
@@ -207,6 +285,10 @@ bool CEterPackManager::GetFromPack(CMappedFile & rMappedFile, const char * c_szF
 		if (pkCache)
 		{
 			rMappedFile.Link(pkCache->m_dwBufSize, pkCache->m_abBufData);
+			#ifdef ENABLE_FAST_WARP
+			if (pData)
+				*pData = pkCache->m_abBufData;
+#endif
 			return true;
 		}
 
@@ -264,6 +346,11 @@ bool CEterPackManager::isExist(const char * c_szFileName)
 	{
 		if (isExistInPack(c_szFileName))
 			return true;
+
+#if defined(LOAD_FROM_D_FIX)
+		if (__IsDenyYmirWorkPath(c_szFileName))
+			return false;
+#endif
 
 		return _access(c_szFileName, 0) == 0 ? true : false;
 	}

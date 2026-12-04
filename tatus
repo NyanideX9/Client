@@ -1,0 +1,583 @@
+ .gitignore                                         |   39 [32m+[m
+ EffectLib/EffectElementBaseInstance.cpp            |    7 [32m+[m
+ EffectLib/EffectInstance.cpp                       |   81 [32m+[m[31m-[m
+ EffectLib/EffectInstance.h                         |   15 [32m+[m
+ EffectLib/EffectManager.cpp                        |  385 [32m++[m[31m-[m
+ EffectLib/EffectManager.h                          |   62 [32m+[m[31m-[m
+ EffectLib/EffectMesh.cpp                           |   78 [32m+[m
+ EffectLib/EffectMesh.h                             |   43 [32m+[m
+ EffectLib/EffectMeshInstance.cpp                   |  469 [32m+++[m[31m-[m
+ EffectLib/EffectMeshInstance.h                     |   41 [32m+[m
+ EffectLib/FrameController.cpp                      |  104 [32m+[m[31m-[m
+ EffectLib/ParticleProperty.cpp                     |   17 [32m+[m
+ EffectLib/ParticleProperty.h                       |    8 [32m+[m
+ EffectLib/ParticleSystemData.cpp                   |   24 [32m+[m
+ EffectLib/ParticleSystemInstance.cpp               |  165 [32m++[m
+ EffectLib/ParticleSystemInstance.h                 |   17 [32m+[m[31m-[m
+ EffectLib/SimpleLightData.h                        |    4 [32m+[m
+ EterBase/StepTimer.h                               |  209 [32m++[m
+ EterBase/TeleportTiming.h                          |  116 [32m+[m
+ EterBase/Timer.cpp                                 |   72 [32m+[m
+ EterBase/Timer.h                                   |    3 [32m+[m
+ EterBase/eterBase.vcxproj                          |    4 [32m+[m[31m-[m
+ EterGrnLib/Deform.cpp                              |  212 [32m++[m
+ EterGrnLib/Deform.h                                |    6 [32m+[m
+ EterGrnLib/LODController.cpp                       |   51 [32m+[m[31m-[m
+ EterGrnLib/LODController.h                         |   45 [32m+[m
+ EterGrnLib/Material.cpp                            |   11 [32m+[m[31m-[m
+ EterGrnLib/Material.h                              |   12 [32m+[m
+ EterGrnLib/Mesh.cpp                                |  214 [32m+[m[31m-[m
+ EterGrnLib/Mesh.h                                  |   12 [32m+[m[31m-[m
+ EterGrnLib/Model.cpp                               |  222 [32m+[m[31m-[m
+ EterGrnLib/Model.h                                 |   23 [32m+[m[31m-[m
+ EterGrnLib/ModelInstance.cpp                       |   10 [32m+[m
+ EterGrnLib/ModelInstance.h                         |   48 [32m+[m[31m-[m
+ EterGrnLib/ModelInstanceModel.cpp                  |   14 [32m+[m[31m-[m
+ EterGrnLib/ModelInstanceRender.cpp                 | 1876 [32m++++++++++++++[m[31m-[m
+ EterGrnLib/ModelInstanceUpdate.cpp                 |  145 [32m+[m[31m-[m
+ EterGrnLib/ModelShader.cpp                         | 1270 [32m++++++++++[m
+ EterGrnLib/ModelShader.h                           |  192 [32m++[m
+ EterGrnLib/StdAfx.h                                |   12 [32m+[m
+ EterGrnLib/Thing.cpp                               |   97 [32m+[m[31m-[m
+ EterGrnLib/Thing.h                                 |   25 [32m+[m
+ EterGrnLib/ThingInstance.cpp                       |   50 [32m+[m
+ EterGrnLib/ThingInstance.h                         |    9 [32m+[m
+ EterGrnLib/eterGrnLib.vcxproj                      |    9 [32m+[m[31m-[m
+ EterImageLib/DXTCImage.cpp                         |   21 [32m+[m[31m-[m
+ EterImageLib/DXTCImage.h                           |    2 [32m+[m
+ EterLib/AttributeInstance.cpp                      |    5 [32m+[m
+ EterLib/BlockTexture.cpp                           |   14 [32m+[m[31m-[m
+ EterLib/Camera.cpp                                 |   14 [32m+[m[31m-[m
+ EterLib/Camera.h                                   |    1 [32m+[m
+ EterLib/Decal.cpp                                  |    6 [32m+[m[31m-[m
+ EterLib/DibBar.cpp                                 |   10 [32m+[m[31m-[m
+ EterLib/FontManager.cpp                            |  217 [32m++[m
+ EterLib/FontManager.h                              |   37 [32m+[m
+ EterLib/GrpBase.cpp                                |   93 [32m+[m[31m-[m
+ EterLib/GrpBase.h                                  |   26 [32m+[m
+ EterLib/GrpColorInstance.cpp                       |    7 [32m+[m
+ EterLib/GrpDetector.cpp                            |   45 [32m+[m[31m-[m
+ EterLib/GrpDetector.h                              |    9 [32m+[m
+ EterLib/GrpDevice.cpp                              |  603 [32m++++[m[31m-[m
+ EterLib/GrpDevice.h                                |   17 [32m+[m[31m-[m
+ EterLib/GrpExpandedImageInstance.cpp               |    6 [32m+[m[31m-[m
+ EterLib/GrpFontTexture.cpp                         |  573 [32m++++[m[31m-[m
+ EterLib/GrpFontTexture.h                           |   76 [32m+[m[31m-[m
+ EterLib/GrpImage.cpp                               |    6 [32m+[m[31m-[m
+ EterLib/GrpImageInstance.cpp                       |    6 [32m+[m[31m-[m
+ EterLib/GrpImageTexture.cpp                        |  222 [32m+[m[31m-[m
+ EterLib/GrpImageTexture.h                          |    5 [32m+[m
+ EterLib/GrpIndexBuffer.cpp                         |   91 [32m+[m[31m-[m
+ EterLib/GrpLightManager.cpp                        |    7 [32m+[m
+ EterLib/GrpMarkInstance.cpp                        |   44 [32m+[m[31m-[m
+ EterLib/GrpObjectInstance.cpp                      |    4 [32m+[m
+ EterLib/GrpPixelShader.cpp                         |   33 [32m+[m[31m-[m
+ EterLib/GrpPixelShader.h                           |    4 [32m+[m
+ EterLib/GrpRatioInstance.cpp                       |    7 [32m+[m
+ EterLib/GrpScreen.cpp                              |  184 [32m+[m[31m-[m
+ EterLib/GrpScreen.h                                |    5 [32m+[m
+ EterLib/GrpShaderFX.cpp                            |  437 [32m++++[m
+ EterLib/GrpShaderFX.h                              |  387 [32m+++[m
+ EterLib/GrpShadowTexture.cpp                       |   88 [32m+[m[31m-[m
+ EterLib/GrpText.cpp                                |   54 [32m+[m[31m-[m
+ EterLib/GrpTextInstance.cpp                        |  396 [32m++[m[31m-[m
+ EterLib/GrpTextInstance.h                          |   15 [32m+[m
+ EterLib/GrpVertexBuffer.cpp                        |  134 [32m+[m[31m-[m
+ EterLib/GrpVertexBufferDynamic.cpp                 |    5 [32m+[m[31m-[m
+ EterLib/GrpVertexBufferStatic.cpp                  |    5 [32m+[m[31m-[m
+ EterLib/GrpVertexShader.cpp                        |   27 [32m+[m[31m-[m
+ EterLib/GrpVertexShader.h                          |    4 [32m+[m
+ EterLib/Input.cpp                                  |   44 [32m+[m[31m-[m
+ EterLib/Input.h                                    |    7 [32m+[m
+ EterLib/LensFlare.cpp                              |   17 [32m+[m[31m-[m
+ EterLib/MSWindow.cpp                               |   56 [32m+[m
+ EterLib/NetPacketHeaderMap.h                       |   15 [32m+[m
+ EterLib/NetStream.cpp                              |   58 [32m+[m
+ EterLib/Pool.h                                     |   46 [32m+[m
+ EterLib/Ray.h                                      |    4 [32m+[m
+ EterLib/Resource.cpp                               |   18 [32m+[m
+ EterLib/ResourceManager.cpp                        |  124 [32m+[m[31m-[m
+ EterLib/ResourceManager.h                          |   19 [32m+[m
+ EterLib/SkyBox.cpp                                 |   56 [32m+[m[31m-[m
+ EterLib/StateManager.cpp                           |  708 [32m+++++[m[31m-[m
+ EterLib/StateManager.h                             |  387 [32m++[m[31m-[m
+ EterLib/StdAfx.h                                   |   10 [32m+[m
+ EterLib/TextBar.cpp                                |  273 [32m++[m[31m-[m
+ EterLib/TextBar.h                                  |   45 [32m+[m[31m-[m
+ EterLib/TextFileLoader.cpp                         |  753 [32m+++++[m[31m-[m
+ EterLib/TextFileLoader.h                           |  261 [32m+[m[31m-[m
+ EterLib/Util.cpp                                   |   11 [32m+[m
+ EterLib/Util.h                                     |    6 [32m+[m
+ EterLib/eterlib.vcxproj                            |   12 [32m+[m[31m-[m
+ EterPack/EterPackManager.cpp                       |   87 [32m+[m
+ EterPack/EterPackManager.h                         |    7 [32m+[m
+ EterPythonLib/PythonBackgroundBlur.cpp             |  233 [32m++[m
+ EterPythonLib/PythonBackgroundBlur.h               |   36 [32m+[m
+ EterPythonLib/PythonGraphic.cpp                    |  196 [32m+[m[31m-[m
+ EterPythonLib/PythonGraphic.h                      |   16 [32m+[m[31m-[m
+ EterPythonLib/PythonGraphicTextModule.cpp          |    9 [32m+[m[31m-[m
+ EterPythonLib/PythonGridSlotWindow.cpp             |   17 [32m+[m[31m-[m
+ EterPythonLib/PythonSlotWindow.cpp                 |  171 [32m+[m[31m-[m
+ EterPythonLib/PythonSlotWindow.h                   |   27 [32m+[m
+ EterPythonLib/PythonWindow.cpp                     |  315 [32m++[m[31m-[m
+ EterPythonLib/PythonWindow.h                       |   64 [32m+[m[31m-[m
+ EterPythonLib/PythonWindowManager.cpp              |   60 [32m+[m
+ EterPythonLib/PythonWindowManager.h                |   12 [32m+[m
+ EterPythonLib/PythonWindowManagerModule.cpp        |  218 [32m++[m
+ EterPythonLib/eterPythonLib.vcxproj                |    8 [32m+[m[31m-[m
+ GameLib/ActorInstance.cpp                          |   83 [32m+[m[31m-[m
+ GameLib/ActorInstance.h                            |   55 [32m+[m[31m-[m
+ GameLib/ActorInstanceAttach.cpp                    |   63 [32m+[m[31m-[m
+ GameLib/ActorInstanceBattle.cpp                    |   78 [32m+[m[31m-[m
+ GameLib/ActorInstanceBlend.cpp                     |   25 [32m+[m
+ GameLib/ActorInstanceCollisionDetection.cpp        |   31 [32m+[m[31m-[m
+ GameLib/ActorInstanceData.cpp                      |  106 [32m+[m[31m-[m
+ GameLib/ActorInstanceFly.cpp                       |    7 [32m+[m
+ GameLib/ActorInstanceMotion.cpp                    |   40 [32m+[m[31m-[m
+ GameLib/ActorInstanceMotionEvent.cpp               |   78 [32m+[m[31m-[m
+ GameLib/ActorInstanceRender.cpp                    |  285 [32m++[m[31m-[m
+ GameLib/Area.cpp                                   |  401 [32m+++[m[31m-[m
+ GameLib/Area.h                                     |   41 [32m+[m
+ GameLib/AreaLoaderThread.cpp                       |    6 [32m+[m[31m-[m
+ GameLib/AreaTerrain.cpp                            |  203 [32m+[m[31m-[m
+ GameLib/AreaTerrain.h                              |    2 [32m+[m[31m-[m
+ GameLib/DungeonBlock.cpp                           |   13 [32m+[m
+ GameLib/FlyTrace.cpp                               |   25 [32m+[m[31m-[m
+ GameLib/FlyingInstance.cpp                         |   58 [32m+[m[31m-[m
+ GameLib/FlyingInstance.h                           |    7 [32m+[m
+ GameLib/FlyingObjectManager.h                      |   27 [32m+[m[31m-[m
+ GameLib/GameType.cpp                               |    4 [32m+[m
+ GameLib/GameType.h                                 |    8 [32m+[m[31m-[m
+ GameLib/GameUtil.cpp                               |    7 [32m+[m
+ GameLib/ItemData.cpp                               |   23 [32m+[m
+ GameLib/ItemData.h                                 |   46 [32m+[m[31m-[m
+ GameLib/ItemManager.cpp                            |    4 [32m+[m[31m-[m
+ GameLib/ItemManager.h                              |    6 [32m+[m[31m-[m
+ GameLib/MapManager.cpp                             |  142 [32m+[m[31m-[m
+ GameLib/MapManager.h                               |   33 [32m+[m
+ GameLib/MapOutdoor.cpp                             |   78 [32m+[m[31m-[m
+ GameLib/MapOutdoor.h                               |   42 [32m+[m[31m-[m
+ GameLib/MapOutdoorCharacterShadow.cpp              |  103 [32m+[m[31m-[m
+ GameLib/MapOutdoorLoad.cpp                         |  185 [32m+[m[31m-[m
+ GameLib/MapOutdoorRender.cpp                       |  167 [32m+[m[31m-[m
+ GameLib/MapOutdoorRenderHTP.cpp                    |  260 [32m+[m[31m-[m
+ GameLib/MapOutdoorRenderSTP.cpp                    |  528 [32m++[m[31m--[m
+ GameLib/MapOutdoorUpdate.cpp                       |   51 [32m+[m[31m-[m
+ GameLib/MapOutdoorWater.cpp                        |   65 [32m+[m[31m-[m
+ GameLib/RaceData.cpp                               |    7 [32m+[m[31m-[m
+ GameLib/RaceData.h                                 |    8 [32m+[m[31m-[m
+ GameLib/RaceManager.cpp                            |   13 [32m+[m[31m-[m
+ GameLib/RaceManager.h                              |   10 [32m+[m[31m-[m
+ GameLib/RaceMotionData.cpp                         |   32 [32m+[m[31m-[m
+ GameLib/RaceMotionData.h                           |   35 [32m+[m[31m-[m
+ GameLib/RaceMotionDataEvent.h                      |   34 [31m-[m
+ GameLib/SnowEnvironment.cpp                        |  388 [32m++[m[31m-[m
+ GameLib/TerrainDecal.cpp                           |   10 [32m+[m
+ GameLib/TerrainPatch.cpp                           |    9 [32m+[m[31m-[m
+ GameLib/WeaponTrace.cpp                            |   17 [32m+[m
+ MilesLib/SoundManager.cpp                          |   11 [32m+[m
+ PRTerrainLib/Terrain.cpp                           |    5 [32m+[m[31m-[m
+ PRTerrainLib/Terrain.h                             |    1 [31m-[m
+ PRTerrainLib/TextureSet.cpp                        |   38 [32m+[m
+ README.md                                          |    1 [31m-[m
+ ScriptLib/scriptLib.vcxproj                        |    6 [32m+[m[31m-[m
+ SpeedTreeLib/BoundaryShapeManager.cpp              |    4 [32m+[m[31m-[m
+ SpeedTreeLib/BoundaryShapeManager.h                |    2 [32m+[m[31m-[m
+ SpeedTreeLib/Constants.h                           |    2 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedGrassRT.cpp                      |    2 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedGrassRT.h                        |    2 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedGrassWrapper.cpp                 |    2 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedGrassWrapper.h                   |    7 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedTreeConfig.h                     |    6 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedTreeForest.cpp                   |    8 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedTreeForest.h                     |    2 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedTreeForestDirectX8.cpp           |  114 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedTreeForestDirectX8.h             |   20 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedTreeLib.vcxproj                  |    4 [32m+[m
+ SpeedTreeLib/SpeedTreeMaterial.h                   |   23 [32m+[m[31m-[m
+ SpeedTreeLib/SpeedTreeWrapper.cpp                  |  378 [32m++[m[31m-[m
+ SpeedTreeLib/SpeedTreeWrapper.h                    |   59 [32m+[m[31m-[m
+ SpeedTreeLib/StdAfx.cpp                            |    2 [32m+[m[31m-[m
+ SpeedTreeLib/StdAfx.h                              |    2 [32m+[m[31m-[m
+ SpeedTreeLib/VertexShaders.h                       |   84 [32m+[m[31m-[m
+ SphereLib/frustum.cpp                              |   45 [32m+[m
+ UserInterface/AbstractPlayer.h                     |   51 [32m+[m[31m-[m
+ UserInterface/AccountConnector.cpp                 |   15 [32m+[m
+ UserInterface/CTrash.cpp                           |  209 [32m++[m
+ UserInterface/CTrash.h                             |   22 [32m+[m
+ UserInterface/CameraProcedure.cpp                  |    2 [32m+[m[31m-[m
+ UserInterface/Discord.h                            |    5 [32m+[m[31m-[m
+ UserInterface/GameType.cpp                         |  161 [32m+[m[31m-[m
+ UserInterface/GameType.h                           |   90 [32m+[m[31m-[m
+ UserInterface/InstanceBase.cpp                     |  357 [32m++[m[31m-[m
+ UserInterface/InstanceBase.h                       |  128 [32m+[m[31m-[m
+ UserInterface/InstanceBaseBattle.cpp               |   23 [32m+[m
+ UserInterface/InstanceBaseEffect.cpp               |  134 [32m+[m[31m-[m
+ UserInterface/InstanceBaseMovement.cpp             |   28 [32m+[m[31m-[m
+ UserInterface/Locale.cpp                           |    4 [32m+[m[31m-[m
+ UserInterface/Locale_inc.h                         |  379 [32m++[m[31m-[m
+ UserInterface/LoginFlowProfiler.cpp                |  334 [32m+++[m
+ UserInterface/LoginFlowProfiler.h                  |   67 [32m+[m
+ UserInterface/NetworkActorManager.cpp              |  332 [32m+++[m
+ UserInterface/NetworkActorManager.h                |   61 [32m+[m[31m-[m
+ UserInterface/Packet.h                             | 1027 [32m+++++++[m[31m-[m
+ UserInterface/ProcessCRC.cpp                       |    7 [32m+[m
+ UserInterface/PythonApplication.cpp                |  788 [32m+++++[m[31m-[m
+ UserInterface/PythonApplication.h                  |  128 [32m+[m
+ UserInterface/PythonApplicationCamera.cpp          |  130 [32m+[m
+ UserInterface/PythonApplicationEvent.cpp           |   78 [32m+[m
+ UserInterface/PythonApplicationLogo.cpp            |   10 [32m+[m
+ UserInterface/PythonApplicationModule.cpp          | 1187 [32m++++++++[m[31m-[m
+ UserInterface/PythonApplicationProcedure.cpp       |   63 [32m+[m[31m-[m
+ UserInterface/PythonBackground.cpp                 |  679 [32m+++++[m[31m-[m
+ UserInterface/PythonBackground.h                   |   78 [32m+[m
+ UserInterface/PythonBackgroundModule.cpp           |  273 [32m++[m[31m-[m
+ UserInterface/PythonCharacterManager.cpp           |  528 [32m+++[m[31m-[m
+ UserInterface/PythonCharacterManager.h             |   72 [32m+[m
+ UserInterface/PythonCharacterManagerModule.cpp     |  124 [32m+[m[31m-[m
+ UserInterface/PythonCharacterModule.cpp            |   69 [32m+[m[31m-[m
+ UserInterface/PythonChat.cpp                       |  294 [32m++[m[31m-[m
+ UserInterface/PythonChat.h                         |   25 [32m+[m
+ UserInterface/PythonChatModule.cpp                 |   22 [32m+[m[31m-[m
+ UserInterface/PythonEventManager.cpp               |    9 [32m+[m[31m-[m
+ UserInterface/PythonExchange.cpp                   |   35 [32m+[m[31m-[m
+ UserInterface/PythonExchange.h                     |   28 [32m+[m[31m-[m
+ UserInterface/PythonExchangeModule.cpp             |   13 [32m+[m
+ UserInterface/PythonGraphicModule.cpp              | 1126 [32m+++++++++[m
+ UserInterface/PythonGuild.cpp                      |   20 [32m+[m[31m-[m
+ UserInterface/PythonGuild.h                        |    9 [32m+[m
+ UserInterface/PythonItem.cpp                       |   19 [32m+[m
+ UserInterface/PythonItemModule.cpp                 |  382 [32m+[m[31m--[m
+ UserInterface/PythonItemShop.cpp                   |  307 [32m+++[m
+ UserInterface/PythonItemShop.h                     |   31 [32m+[m
+ UserInterface/PythonMessenger.cpp                  |   49 [32m+[m
+ UserInterface/PythonMessenger.h                    |   10 [32m+[m
+ UserInterface/PythonMiniMap.cpp                    |  236 [32m+[m[31m-[m
+ UserInterface/PythonMiniMap.h                      |   12 [32m+[m
+ UserInterface/PythonNetworkStream.cpp              |  236 [32m+[m[31m-[m
+ UserInterface/PythonNetworkStream.h                |  330 [32m++[m[31m-[m
+ UserInterface/PythonNetworkStreamCommand.cpp       |   27 [32m+[m[31m-[m
+ UserInterface/PythonNetworkStreamModule.cpp        |  774 [32m+++++[m[31m-[m
+ UserInterface/PythonNetworkStreamPhaseGame.cpp     | 2537 [32m++++++++++++++++++[m[31m--[m
+ .../PythonNetworkStreamPhaseGameActor.cpp          |   37 [32m+[m
+ UserInterface/PythonNetworkStreamPhaseGameItem.cpp |  330 [32m++[m[31m-[m
+ .../PythonNetworkStreamPhaseHandShake.cpp          |   20 [32m+[m
+ UserInterface/PythonNetworkStreamPhaseLoading.cpp  |  192 [32m+[m[31m-[m
+ UserInterface/PythonNetworkStreamPhaseLogin.cpp    |   32 [32m+[m
+ UserInterface/PythonNetworkStreamPhaseSelect.cpp   |   40 [32m+[m[31m-[m
+ UserInterface/PythonNetworkStreamServerLottery.cpp |  185 [32m++[m
+ UserInterface/PythonNonPlayerModule.cpp            |    8 [32m+[m[31m-[m
+ UserInterface/PythonPlayer.cpp                     |  336 [32m++[m[31m-[m
+ UserInterface/PythonPlayer.h                       |  147 [32m+[m[31m-[m
+ UserInterface/PythonPlayerInput.cpp                |   41 [32m+[m[31m-[m
+ UserInterface/PythonPlayerInputKeyboard.cpp        |    9 [32m+[m
+ UserInterface/PythonPlayerModule.cpp               |  227 [32m+[m[31m-[m
+ UserInterface/PythonPlayerSettingsModule.cpp       | 1361 [32m+++++++++++[m
+ UserInterface/PythonPlayerSettingsModule.h         |  639 [32m+++++[m
+ UserInterface/PythonPlayerSettingsModuleLoading.h  |  104 [32m+[m
+ UserInterface/PythonPlayerSkill.cpp                |   77 [32m+[m[31m-[m
+ UserInterface/PythonQuest.cpp                      |   19 [32m+[m
+ UserInterface/PythonSafeBox.cpp                    |   18 [32m+[m[31m-[m
+ UserInterface/PythonSafeBox.h                      |   11 [32m+[m
+ UserInterface/PythonShop.cpp                       |  653 [32m++++[m[31m-[m
+ UserInterface/PythonShop.h                         |   90 [32m+[m
+ UserInterface/PythonSkill.cpp                      |   68 [32m+[m[31m-[m
+ UserInterface/PythonSkill.h                        |    7 [32m+[m[31m-[m
+ UserInterface/PythonSwitchbot.cpp                  |  490 [32m++++[m
+ UserInterface/PythonSwitchbot.h                    |   78 [32m+[m
+ UserInterface/PythonSystem.cpp                     |  692 [32m+++++[m[31m-[m
+ UserInterface/PythonSystem.h                       |  188 [32m+[m[31m-[m
+ UserInterface/PythonSystemModule.cpp               |  411 [32m+++[m[31m-[m
+ UserInterface/PythonTextTail.cpp                   |  574 [32m++++[m[31m-[m
+ UserInterface/PythonTextTail.h                     |   37 [32m+[m[31m-[m
+ UserInterface/StdAfx.h                             |   28 [32m+[m[31m-[m
+ UserInterface/UserInterface.cpp                    |   39 [32m+[m
+ UserInterface/UserInterface.vcxproj                |   22 [32m+[m[31m-[m
+ UserInterface/UserInterface.vcxproj.filters        |   14 [32m+[m[31m-[m
+ UserInterface/metin2client.exe                     |  Bin [31m0[m -> [32m5219840[m bytes
+ WorldEditor/DataCtrl/ActorInstanceAccessor.cpp     |  286 [32m+++[m
+ WorldEditor/DataCtrl/ActorInstanceAccessor.h       |   48 [32m+[m
+ WorldEditor/DataCtrl/EffectAccessor.cpp            | 1292 [32m++++++++++[m
+ WorldEditor/DataCtrl/EffectAccessor.h              |  218 [32m++[m
+ WorldEditor/DataCtrl/EffectData.h                  |   10 [32m+[m
+ WorldEditor/DataCtrl/MapAccessorArea.cpp           | 1452 [32m+++++++++++[m
+ WorldEditor/DataCtrl/MapAccessorArea.h             |   99 [32m+[m
+ WorldEditor/DataCtrl/MapAccessorOutdoor.cpp        | 2005 [32m++++++++++++++++[m
+ WorldEditor/DataCtrl/MapAccessorOutdoor.h          |  284 [32m+++[m
+ WorldEditor/DataCtrl/MapAccessorTerrain.cpp        | 1987 [32m+++++++++++++++[m
+ WorldEditor/DataCtrl/MapAccessorTerrain.h          |  132 [32m+[m
+ WorldEditor/DataCtrl/MapAccessorUndo.cpp           |  428 [32m++++[m
+ WorldEditor/DataCtrl/MapManagerAccessor.cpp        | 1841 [32m++++++++++++++[m
+ WorldEditor/DataCtrl/MapManagerAccessor.h          |  504 [32m++++[m
+ WorldEditor/DataCtrl/MapManagerEnvironment.cpp     |  525 [32m++++[m
+ WorldEditor/DataCtrl/MapManagerUndo.cpp            |   25 [32m+[m
+ WorldEditor/DataCtrl/MiniMapRenderHelper.cpp       |  209 [32m++[m
+ WorldEditor/DataCtrl/MiniMapRenderHelper.h         |   73 [32m+[m
+ WorldEditor/DataCtrl/ModelInstanceAccessor.cpp     |  294 [32m+++[m
+ WorldEditor/DataCtrl/ModelInstanceAccessor.h       |   44 [32m+[m
+ WorldEditor/DataCtrl/NonPlayerCharacterInfo.cpp    |  564 [32m+++++[m
+ WorldEditor/DataCtrl/NonPlayerCharacterInfo.h      |  156 [32m++[m
+ WorldEditor/DataCtrl/ObjectAnimationAccessor.cpp   |  453 [32m++++[m
+ WorldEditor/DataCtrl/ObjectAnimationAccessor.h     |   84 [32m+[m
+ WorldEditor/DataCtrl/ObjectData.cpp                |  276 [32m+++[m
+ WorldEditor/DataCtrl/ObjectData.h                  |  298 [32m+++[m
+ WorldEditor/DataCtrl/ObjectDataFile.cpp            |  287 [32m+++[m
+ WorldEditor/DataCtrl/ObjectDataLight.cpp           |  670 [32m++++++[m
+ WorldEditor/DataCtrl/ShadowRenderHelper.cpp        |  440 [32m++++[m
+ WorldEditor/DataCtrl/ShadowRenderHelper.h          |  111 [32m+[m
+ WorldEditor/DataCtrl/UndoBuffer.cpp                |  128 [32m+[m
+ WorldEditor/DataCtrl/UndoBuffer.h                  |   43 [32m+[m
+ WorldEditor/Dialog/ColorAnimationDlg.cpp           |  592 [32m+++++[m
+ WorldEditor/Dialog/ColorAnimationDlg.h             |   94 [32m+[m
+ WorldEditor/Dialog/DlgGoto.cpp                     |  103 [32m+[m
+ WorldEditor/Dialog/DlgGoto.h                       |   48 [32m+[m
+ WorldEditor/Dialog/DlgPerspective.cpp              |   90 [32m+[m
+ WorldEditor/Dialog/DlgPerspective.h                |   59 [32m+[m
+ WorldEditor/Dialog/EffectBoundingSphere.cpp        |  144 [32m++[m
+ WorldEditor/Dialog/EffectBoundingSphere.h          |   59 [32m+[m
+ .../Dialog/EffectParticleTimeEventGraph.cpp        |  399 [32m+++[m
+ WorldEditor/Dialog/EffectParticleTimeEventGraph.h  |  237 [32m++[m
+ WorldEditor/Dialog/EffectTimeBar.cpp               |  448 [32m++++[m
+ WorldEditor/Dialog/EffectTimeBar.h                 |   84 [32m+[m
+ WorldEditor/Dialog/EffectTimeBarGraph.cpp          |  184 [32m++[m
+ WorldEditor/Dialog/EffectTimeBarGraph.h            |   68 [32m+[m
+ WorldEditor/Dialog/EffectTranslationDialog.cpp     |   69 [32m+[m
+ WorldEditor/Dialog/EffectTranslationDialog.h       |   63 [32m+[m
+ WorldEditor/Dialog/FloatEditDialog.cpp             |  395 [32m+++[m
+ WorldEditor/Dialog/FloatEditDialog.h               |   60 [32m+[m
+ WorldEditor/Dialog/GraphCtrl.cpp                   |  502 [32m++++[m
+ WorldEditor/Dialog/GraphCtrl.h                     |  135 [32m++[m
+ WorldEditor/Dialog/InputNumber.cpp                 |   75 [32m+[m
+ WorldEditor/Dialog/InputNumber.h                   |   53 [32m+[m
+ .../Dialog/MapArrangeHeightProgressDialog.cpp      |   88 [32m+[m
+ .../Dialog/MapArrangeHeightProgressDialog.h        |   60 [32m+[m
+ WorldEditor/Dialog/MapObjectDirectory.cpp          |   73 [32m+[m
+ WorldEditor/Dialog/MapObjectDirectory.h            |   56 [32m+[m
+ WorldEditor/Dialog/MapObjectProperty.cpp           |  248 [32m++[m
+ WorldEditor/Dialog/MapObjectProperty.h             |   90 [32m+[m
+ .../Dialog/MapObjectPropertyPageAmbience.cpp       |  227 [32m++[m
+ WorldEditor/Dialog/MapObjectPropertyPageAmbience.h |   69 [32m+[m
+ WorldEditor/Dialog/MapObjectPropertyPageBase.cpp   |   37 [32m+[m
+ WorldEditor/Dialog/MapObjectPropertyPageBase.h     |   24 [32m+[m
+ .../Dialog/MapObjectPropertyPageBuilding.cpp       |  202 [32m++[m
+ WorldEditor/Dialog/MapObjectPropertyPageBuilding.h |   66 [32m+[m
+ .../Dialog/MapObjectPropertyPageDungeonBlock.cpp   |  167 [32m++[m
+ .../Dialog/MapObjectPropertyPageDungeonBlock.h     |   64 [32m+[m
+ WorldEditor/Dialog/MapObjectPropertyPageEffect.cpp |  174 [32m++[m
+ WorldEditor/Dialog/MapObjectPropertyPageEffect.h   |   63 [32m+[m
+ WorldEditor/Dialog/MapObjectPropertyPageTree.cpp   |  267 [32m++[m
+ WorldEditor/Dialog/MapObjectPropertyPageTree.h     |   74 [32m+[m
+ WorldEditor/Dialog/MapPortalDialog.cpp             |  216 [32m++[m
+ WorldEditor/Dialog/MapPortalDialog.h               |   69 [32m+[m
+ WorldEditor/Dialog/NewMapDlg.cpp                   |   95 [32m+[m
+ WorldEditor/Dialog/NewMapDlg.h                     |   47 [32m+[m
+ WorldEditor/Dialog/ObjectAnimationEvent.cpp        |  283 [32m+++[m
+ WorldEditor/Dialog/ObjectAnimationEvent.h          |   94 [32m+[m
+ WorldEditor/Dialog/ObjectAnimationEventAttack.cpp  |  174 [32m++[m
+ WorldEditor/Dialog/ObjectAnimationEventAttack.h    |   70 [32m+[m
+ WorldEditor/Dialog/ObjectAnimationEventBase.h      |   16 [32m+[m
+ .../Dialog/ObjectAnimationEventCharacterHide.cpp   |   72 [32m+[m
+ .../Dialog/ObjectAnimationEventCharacterHide.h     |   53 [32m+[m
+ .../Dialog/ObjectAnimationEventCharacterShow.cpp   |   71 [32m+[m
+ .../Dialog/ObjectAnimationEventCharacterShow.h     |   53 [32m+[m
+ WorldEditor/Dialog/ObjectAnimationEventEffect.cpp  |  175 [32m++[m
+ WorldEditor/Dialog/ObjectAnimationEventEffect.h    |   66 [32m+[m
+ .../Dialog/ObjectAnimationEventEffectToTarget.cpp  |  136 [32m++[m
+ .../Dialog/ObjectAnimationEventEffectToTarget.h    |   64 [32m+[m
+ WorldEditor/Dialog/ObjectAnimationEventFly.cpp     |  160 [32m++[m
+ WorldEditor/Dialog/ObjectAnimationEventFly.h       |   64 [32m+[m
+ .../Dialog/ObjectAnimationEventScreenFlashing.cpp  |   71 [32m+[m
+ .../Dialog/ObjectAnimationEventScreenFlashing.h    |   54 [32m+[m
+ .../Dialog/ObjectAnimationEventScreenWaving.cpp    |   86 [32m+[m
+ .../Dialog/ObjectAnimationEventScreenWaving.h      |   59 [32m+[m
+ WorldEditor/Dialog/ObjectAnimationEventSound.cpp   |   89 [32m+[m
+ WorldEditor/Dialog/ObjectAnimationEventSound.h     |   59 [32m+[m
+ WorldEditor/Dialog/ObjectAnimationEventWarp.cpp    |   71 [32m+[m
+ WorldEditor/Dialog/ObjectAnimationEventWarp.h      |   54 [32m+[m
+ WorldEditor/Dialog/changebasexydlg.cpp             |   84 [32m+[m
+ WorldEditor/Dialog/changebasexydlg.h               |   49 [32m+[m
+ WorldEditor/Dialog/dlginitbasetexture.cpp          |  157 [32m++[m
+ WorldEditor/Dialog/dlginitbasetexture.h            |   52 [32m+[m
+ WorldEditor/DockingBar/EffectCtrlBar.cpp           |  179 [32m++[m
+ WorldEditor/DockingBar/EffectCtrlBar.h             |   72 [32m+[m
+ WorldEditor/DockingBar/EffectLightPage.cpp         |  276 [32m+++[m
+ WorldEditor/DockingBar/EffectLightPage.h           |   64 [32m+[m
+ WorldEditor/DockingBar/EffectMeshPage.cpp          |  675 [32m++++++[m
+ WorldEditor/DockingBar/EffectMeshPage.h            |   94 [32m+[m
+ WorldEditor/DockingBar/EffectParticlePage.cpp      |  890 [32m+++++++[m
+ WorldEditor/DockingBar/EffectParticlePage.h        |  133 [32m+[m
+ .../DockingBar/EffectParticleTexturePreview.cpp    |   94 [32m+[m
+ WorldEditor/DockingBar/EffectTabPage.cpp           |  640 [32m+++++[m
+ WorldEditor/DockingBar/EffectTabPage.h             |  107 [32m+[m
+ WorldEditor/DockingBar/EffectTexturePage.cpp       |   87 [32m+[m
+ WorldEditor/DockingBar/EffectTexturePage.h         |   57 [32m+[m
+ WorldEditor/DockingBar/EffectUI.cpp                |  166 [32m++[m
+ WorldEditor/DockingBar/EffectUI.h                  |   88 [32m+[m
+ WorldEditor/DockingBar/FlyCtrlBar.cpp              |   78 [32m+[m
+ WorldEditor/DockingBar/FlyCtrlBar.h                |   44 [32m+[m
+ WorldEditor/DockingBar/FlyTabPage.cpp              |  853 [32m+++++++[m
+ WorldEditor/DockingBar/FlyTabPage.h                |   96 [32m+[m
+ WorldEditor/DockingBar/MapAttributePage.cpp        |  862 [32m+++++++[m
+ WorldEditor/DockingBar/MapAttributePage.h          |  122 [32m+[m
+ WorldEditor/DockingBar/MapCtrlBar.cpp              |  191 [32m++[m
+ WorldEditor/DockingBar/MapCtrlBar.h                |   69 [32m+[m
+ WorldEditor/DockingBar/MapEnvironmentPage.cpp      |  846 [32m+++++++[m
+ WorldEditor/DockingBar/MapEnvironmentPage.h        |  110 [32m+[m
+ WorldEditor/DockingBar/MapFilePage.cpp             |  505 [32m++++[m
+ WorldEditor/DockingBar/MapFilePage.h               |   85 [32m+[m
+ WorldEditor/DockingBar/MapObjectPage.cpp           |  607 [32m+++++[m
+ WorldEditor/DockingBar/MapObjectPage.h             |  103 [32m+[m
+ WorldEditor/DockingBar/MapTabPage.cpp              |  123 [32m+[m
+ WorldEditor/DockingBar/MapTabPage.h                |   69 [32m+[m
+ WorldEditor/DockingBar/MapTerrainPage.cpp          |  775 [32m++++++[m
+ WorldEditor/DockingBar/MapTerrainPage.h            |  121 [32m+[m
+ WorldEditor/DockingBar/MapTreeLoader.cpp           |  188 [32m++[m
+ WorldEditor/DockingBar/MapTreeLoader.h             |   22 [32m+[m
+ .../DockingBar/ObjectAnimationEventGraph.cpp       |  765 [32m++++++[m
+ WorldEditor/DockingBar/ObjectAnimationEventGraph.h |  167 [32m++[m
+ WorldEditor/DockingBar/ObjectAnimationPage.cpp     |  732 [32m++++++[m
+ WorldEditor/DockingBar/ObjectAnimationPage.h       |  116 [32m+[m
+ WorldEditor/DockingBar/ObjectCtrlBar.cpp           |  133 [32m+[m
+ WorldEditor/DockingBar/ObjectCtrlBar.h             |   62 [32m+[m
+ .../DockingBar/ObjectModelAttachEffectSubPage.cpp  |   99 [32m+[m
+ .../DockingBar/ObjectModelAttachObjectSubPage.cpp  |   99 [32m+[m
+ .../DockingBar/ObjectModelAttachObjectSubPage.h    |   51 [32m+[m
+ .../DockingBar/ObjectModelCollisionSubPage.cpp     |  360 [32m+++[m
+ .../DockingBar/ObjectModelCollisionSubPage.h       |   78 [32m+[m
+ WorldEditor/DockingBar/ObjectModelPage.cpp         |  574 [32m+++++[m
+ WorldEditor/DockingBar/ObjectModelPage.h           |   91 [32m+[m
+ .../DockingBar/ObjectModelTypeCharacterSubPage.cpp |  184 [32m++[m
+ .../DockingBar/ObjectModelTypeCharacterSubPage.h   |   54 [32m+[m
+ .../DockingBar/ObjectModelTypeEquipmentSubPage.cpp |  230 [32m++[m
+ .../DockingBar/ObjectModelTypeEquipmentSubPage.h   |   56 [32m+[m
+ WorldEditor/DockingBar/ObjectTabPage.cpp           |   93 [32m+[m
+ WorldEditor/DockingBar/ObjectTabPage.h             |   62 [32m+[m
+ WorldEditor/DockingBar/PageCtrl.cpp                |  244 [32m++[m
+ WorldEditor/DockingBar/PageCtrl.h                  |   68 [32m+[m
+ WorldEditor/DockingBar/SizeCBar.cpp                | 1224 [32m++++++++++[m
+ WorldEditor/DockingBar/SizeCBar.h                  |  207 [32m++[m
+ .../DockingBar/effectparticletexturepreview.h      |   51 [32m+[m
+ WorldEditor/DockingBar/mapterraintexlistctrl.cpp   |  104 [32m+[m
+ WorldEditor/DockingBar/mapterraintexlistctrl.h     |   49 [32m+[m
+ .../DockingBar/mapterraintexturepreview.cpp        |  114 [32m+[m
+ WorldEditor/DockingBar/mapterraintexturepreview.h  |   48 [32m+[m
+ .../DockingBar/objectmodelattacheffectsubpage.h    |   52 [32m+[m
+ WorldEditor/DockingBar/texturepropertydlg.cpp      |  432 [32m++++[m
+ WorldEditor/DockingBar/texturepropertydlg.h        |   97 [32m+[m
+ WorldEditor/MainFrm.cpp                            |  567 [32m+++++[m
+ WorldEditor/MainFrm.h                              |   89 [32m+[m
+ WorldEditor/Scene/PickingArrow.cpp                 |  152 [32m++[m
+ WorldEditor/Scene/PickingArrow.h                   |   40 [32m+[m
+ WorldEditor/Scene/SceneBase.cpp                    |  190 [32m++[m
+ WorldEditor/Scene/SceneBase.h                      |   76 [32m+[m
+ WorldEditor/Scene/SceneBaseLocalCamera.cpp         |  104 [32m+[m
+ WorldEditor/Scene/SceneEffect.cpp                  |  624 [32m+++++[m
+ WorldEditor/Scene/SceneEffect.h                    |  116 [32m+[m
+ WorldEditor/Scene/SceneEffectGizmo.cpp             |  209 [32m++[m
+ WorldEditor/Scene/SceneFly.cpp                     |  235 [32m++[m
+ WorldEditor/Scene/SceneFly.h                       |   53 [32m+[m
+ WorldEditor/Scene/SceneMap.cpp                     | 2067 [32m++++++++++++++++[m
+ WorldEditor/Scene/SceneMap.h                       |  251 [32m++[m
+ WorldEditor/Scene/SceneMapCursor.cpp               |  758 [32m++++++[m
+ WorldEditor/Scene/SceneMapCursor.h                 |  146 [32m++[m
+ WorldEditor/Scene/SceneObject.cpp                  |  736 [32m++++++[m
+ WorldEditor/Scene/SceneObject.h                    |  166 [32m++[m
+ WorldEditor/Scene/SceneObjectModelInstance.cpp     |  162 [32m++[m
+ WorldEditor/StdAfx.cpp                             |    1 [32m+[m
+ WorldEditor/StdAfx.h                               |   81 [32m+[m
+ WorldEditor/ToolBar/ToolBar256.cpp                 |  203 [32m++[m
+ WorldEditor/ToolBar/ToolBar256.h                   |   51 [32m+[m
+ WorldEditor/ToolBar/ToolBarFile.cpp                |  103 [32m+[m
+ WorldEditor/ToolBar/ToolBarFile.h                  |   55 [32m+[m
+ WorldEditor/Type.cpp                               |    2 [32m+[m
+ WorldEditor/Type.h                                 |   44 [32m+[m
+ WorldEditor/UI/FOHyperLink.cpp                     |  521 [32m++++[m
+ WorldEditor/UI/FOHyperLink.h                       |   86 [32m+[m
+ WorldEditor/UI/GTColorDialogDlg.cpp                |  527 [32m++++[m
+ WorldEditor/UI/GTColorDialogDlg.h                  |  127 [32m+[m
+ WorldEditor/UI/GTColorSelectorWnd.cpp              | 1055 [32m++++++++[m
+ WorldEditor/UI/GTColorSelectorWnd.h                |  220 [32m++[m
+ WorldEditor/UI/GTColorSliderWnd.cpp                |  937 [32m++++++++[m
+ WorldEditor/UI/GTColorSliderWnd.h                  |  230 [32m++[m
+ WorldEditor/UI/GTColorWellWnd.cpp                  |  275 [32m+++[m
+ WorldEditor/UI/GTColorWellWnd.h                    |  112 [32m+[m
+ WorldEditor/UI/GTDrawHelper.cpp                    |  652 [32m+++++[m
+ WorldEditor/UI/GTDrawHelper.h                      |  241 [32m++[m
+ WorldEditor/UI/SimpleUI.cpp                        |  202 [32m++[m
+ WorldEditor/UI/SimpleUI.h                          |  117 [32m+[m
+ WorldEditor/UI/XBrowseForFolder.cpp                |  320 [32m+++[m
+ WorldEditor/UI/XBrowseForFolder.h                  |   23 [32m+[m
+ WorldEditor/Util.cpp                               |  418 [32m++++[m
+ WorldEditor/Util.h                                 |  144 [32m++[m
+ WorldEditor/ViewportManager.cpp                    |  225 [32m++[m
+ WorldEditor/ViewportManager.h                      |   85 [32m+[m
+ WorldEditor/WorldEditor.cpp                        |  399 [32m+++[m
+ WorldEditor/WorldEditor.h                          |   92 [32m+[m
+ WorldEditor/WorldEditor.rc                         | 2072 [32m++++++++++++++++[m
+ WorldEditor/WorldEditor.vcxproj                    | 1409 [32m+++++++++++[m
+ WorldEditor/WorldEditor.vcxproj.filters            |  884 [32m+++++++[m
+ WorldEditor/WorldEditorCompat.cpp                  |   53 [32m+[m
+ WorldEditor/WorldEditorDoc.cpp                     |  185 [32m++[m
+ WorldEditor/WorldEditorDoc.h                       |  112 [32m+[m
+ WorldEditor/WorldEditorView.cpp                    |  659 [32m+++++[m
+ WorldEditor/WorldEditorView.h                      |  124 [32m+[m
+ WorldEditor/res/Object_Animation.bmp               |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/Object_Model.bmp                   |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/Toolbar.bmp                        |  Bin [31m0[m -> [32m1078[m bytes
+ WorldEditor/res/TreeItemImageList.bmp              |  Bin [31m0[m -> [32m5430[m bytes
+ WorldEditor/res/WorldEditor.ico                    |  Bin [31m0[m -> [32m1078[m bytes
+ WorldEditor/res/WorldEditor.rc2                    |   13 [32m+[m
+ WorldEditor/res/WorldEditorDoc.ico                 |  Bin [31m0[m -> [32m1078[m bytes
+ WorldEditor/res/ambience_distance.bmp              |  Bin [31m0[m -> [32m24194[m bytes
+ WorldEditor/res/bitmap1.bmp                        |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/bmp00001.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/bmp00002.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/bmp00003.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/bmp00004.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/bmp00005.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/bmp00006.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/bmp00007.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/cursor1.cur                        |  Bin [31m0[m -> [32m326[m bytes
+ WorldEditor/res/effect_light.bmp                   |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_m.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_maximize.bmp                |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_mesh.bmp                    |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_minimize.bmp                |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_p.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_particle.bmp                |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_play.bmp                    |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_play_loop.bmp               |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_stop.bmp                    |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_timebar_enable.bmp          |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_xyyzzx.bmp                  |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_xyz.bmp                     |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_z.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_zoom_in_horizon.bmp         |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/effect_zoom_out_horizon.bmp        |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/fly_effect.bmp                     |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/fly_object.bmp                     |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/fly_type_exp.bmp                   |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/fly_type_line.bmp                  |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/fly_type_multi_line.bmp            |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/fly_type_sine.bmp                  |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/mainframe_large.bmp                |  Bin [31m0[m -> [32m9142[m bytes
+ WorldEditor/res/mainframe_small.bmp                |  Bin [31m0[m -> [32m1078[m bytes
+ WorldEditor/res/map_attribute.bmp                  |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/map_edit.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/map_envi.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/map_environment.bmp                |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/map_file.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/map_object.bmp                     |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/map_terrain.bmp                    |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/map_terrain_brush_down.bmp         |  Bin [31m0[m -> [32m2606[m bytes
+ WorldEditor/res/map_terrain_brush_noise.bmp        |  Bin [31m0[m -> [32m2606[m bytes
+ WorldEditor/res/map_terrain_brush_plateau.bmp      |  Bin [31m0[m -> [32m2606[m bytes
+ WorldEditor/res/map_terrain_brush_shape_circle.bmp |  Bin [31m0[m -> [32m2606[m bytes
+ WorldEditor/res/map_terrain_brush_shape_square.bmp |  Bin [31m0[m -> [32m2606[m bytes
+ WorldEditor/res/map_terrain_brush_smooth.bmp       |  Bin [31m0[m -> [32m2606[m bytes
+ WorldEditor/res/map_terrain_brush_up.bmp           |  Bin [31m0[m -> [32m2606[m bytes
+ WorldEditor/res/object_a.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/object_m.bmp                       |  Bin [31m0[m -> [32m246[m bytes
+ WorldEditor/res/toolbar1.bmp                       |  Bin [31m0[m -> [32m1318[m bytes
+ WorldEditor/resource.h                             |  965 [32m++++++++[m
+ 582 files changed, 99753 insertions(+), 2401 deletions(-)

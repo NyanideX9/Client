@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup Condition="'$(VFS_ISOLATED_BUILD_ROOT)' != ''">
+    <OutDir>$(VFS_ISOLATED_BUILD_ROOT)\bin\$(MSBuildProjectName)\</OutDir>
+    <IntDir>$(VFS_ISOLATED_BUILD_ROOT)\obj\$(MSBuildProjectName)\$(Configuration)\$(Platform)\</IntDir>
+    <IntermediateOutputPath>$(IntDir)</IntermediateOutputPath>
+    <TargetDir>$(OutDir)</TargetDir>
+    <TargetPath>$(OutDir)$(TargetName)$(TargetExt)</TargetPath>
+    <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)..\Extern\freetype-2.13.3\include;$(MSBuildThisFileDirectory)..\Extern\freetype-2.13.3\devel;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+  </PropertyGroup>
+</Project>

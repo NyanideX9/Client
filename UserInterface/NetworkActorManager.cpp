@@ -11,6 +11,10 @@
 
 #include "AbstractPlayer.h"
 
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+#include "../EterLib/ResourceManager.h"
+#endif
+
 #ifdef ENABLE_OFFLINE_SHOP_SYSTEM
 namespace
 {
@@ -232,11 +236,19 @@ void CNetworkActorManager::__EnqueueOfflineShopActor(const SNetworkActorData& c_
 		return;
 
 	m_kPendingOfflineShopVIDSet.insert(c_rkNetActorData.m_dwVID);
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (CResourceManager::InstancePtr() && CResourceManager::Instance().IsPerformanceProfilingEnabled())
+		CResourceManager::Instance().SetOfflineShopPendingTasks(static_cast<DWORD>(m_kPendingOfflineShopVIDSet.size()));
+#endif
 }
 
 void CNetworkActorManager::__RemovePendingOfflineShopActor(DWORD dwVID)
 {
 	m_kPendingOfflineShopVIDSet.erase(dwVID);
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (CResourceManager::InstancePtr() && CResourceManager::Instance().IsPerformanceProfilingEnabled())
+		CResourceManager::Instance().SetOfflineShopPendingTasks(static_cast<DWORD>(m_kPendingOfflineShopVIDSet.size()));
+#endif
 }
 
 void CNetworkActorManager::__ClearPendingOfflineShopActors()
@@ -245,6 +257,10 @@ void CNetworkActorManager::__ClearPendingOfflineShopActors()
 	m_kPreparedOfflineShopRaceSet.clear();
 	m_iOfflineShopSpawnFrameCooldown = 0;
 	m_iOfflineShopBootstrapSpawnCount = 0;
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (CResourceManager::InstancePtr() && CResourceManager::Instance().IsPerformanceProfilingEnabled())
+		CResourceManager::Instance().SetOfflineShopPendingTasks(0);
+#endif
 }
 
 long long CNetworkActorManager::__GetDistanceSqToMainActor(const SNetworkActorData& c_rkNetActorData) const
@@ -299,6 +315,12 @@ bool CNetworkActorManager::__PickNearestPendingOfflineShopActor(DWORD* pdwVID)
 
 void CNetworkActorManager::__ProcessOfflineShopSpawnQueue()
 {
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	const bool bProfilingEnabled = CResourceManager::InstancePtr() && CResourceManager::Instance().IsPerformanceProfilingEnabled();
+	if (bProfilingEnabled)
+		CResourceManager::Instance().SetOfflineShopPendingTasks(static_cast<DWORD>(m_kPendingOfflineShopVIDSet.size()));
+#endif
+
 	if (!__IsOfflineShopProgressiveLoadingEnabled())
 	{
 		__ClearPendingOfflineShopActors();
@@ -352,11 +374,20 @@ void CNetworkActorManager::__ProcessOfflineShopSpawnQueue()
 		}
 
 		__RemovePendingOfflineShopActor(dwVID);
+		#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		unsigned __int64 ullShopTaskStart = 0;
+		if (bProfilingEnabled)
+			ullShopTaskStart = CResourceManager::GetPerformanceCounter();
+		#endif
 		if (!__AppendCharacterManagerActor(rkNetActorData))
 		{
 			CPythonNetworkStream::Instance().ClearPendingOfflineShopSign(dwVID);
 			m_kNetActorDict.erase(dwVID);
 		}
+		#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (bProfilingEnabled)
+			CResourceManager::Instance().RecordOfflineShopTask(CResourceManager::GetPerformanceTimeMicroseconds(ullShopTaskStart, CResourceManager::GetPerformanceCounter()));
+		#endif
 
 		++iSpawnCount;
 		if (bBootstrapMode)

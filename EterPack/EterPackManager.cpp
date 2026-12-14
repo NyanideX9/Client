@@ -32,6 +32,63 @@ static bool __IsDenyYmirWorkPath(const char* c_szFileName)
 }
 #endif
 
+#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+static unsigned long g_ulVfsGetFromFileAttempts = 0;
+static unsigned long g_ulVfsAccessProbes = 0;
+static unsigned long g_ulVfsMetadataProbes = 0;
+static unsigned long g_ulVfsDeniedLooseFallbacks = 0;
+static unsigned long g_ulVfsCacheHits = 0;
+static unsigned long g_ulVfsCacheBypasses = 0;
+
+extern "C" void VfsResetFilesystemProbeCounters()
+{
+	g_ulVfsGetFromFileAttempts = 0;
+	g_ulVfsAccessProbes = 0;
+	g_ulVfsMetadataProbes = 0;
+	g_ulVfsDeniedLooseFallbacks = 0;
+	g_ulVfsCacheHits = 0;
+	g_ulVfsCacheBypasses = 0;
+}
+
+extern "C" void VfsGetFilesystemProbeCounters(unsigned long* pulGetFromFile, unsigned long* pulAccess,
+	unsigned long* pulMetadata, unsigned long* pulDenied, unsigned long* pulCacheHits,
+	unsigned long* pulCacheBypasses)
+{
+	if (pulGetFromFile) *pulGetFromFile = g_ulVfsGetFromFileAttempts;
+	if (pulAccess) *pulAccess = g_ulVfsAccessProbes;
+	if (pulMetadata) *pulMetadata = g_ulVfsMetadataProbes;
+	if (pulDenied) *pulDenied = g_ulVfsDeniedLooseFallbacks;
+	if (pulCacheHits) *pulCacheHits = g_ulVfsCacheHits;
+	if (pulCacheBypasses) *pulCacheBypasses = g_ulVfsCacheBypasses;
+}
+#endif
+
+#if defined(ENABLE_VFS_RUNTIME)
+static CEterPackManager::TVfsSelectedReadCallback g_pVfsSelectedReadCallback = NULL;
+static CEterPackManager::TVfsSelectedReadCompleteCallback g_pVfsSelectedReadCompleteCallback = NULL;
+static void* g_pVfsSelectedReadContext = NULL;
+static thread_local bool g_bVfsSelectedReadError = false;
+static thread_local bool g_bInsideVfsSelectedReadCallback = false;
+static volatile LONG64 g_llVfsFinderLockWaitTicks = 0;
+static volatile LONG64 g_llVfsFinderLockHoldTicks = 0;
+
+extern "C" void VfsGetFinderLockTicks(LONG64* pWaitTicks, LONG64* pHoldTicks)
+{
+	if (pWaitTicks) *pWaitTicks = InterlockedCompareExchange64(&g_llVfsFinderLockWaitTicks, 0, 0);
+	if (pHoldTicks) *pHoldTicks = InterlockedCompareExchange64(&g_llVfsFinderLockHoldTicks, 0, 0);
+}
+
+void CEterPackManager::SetVfsSelectedReadCallback(TVfsSelectedReadCallback pCallback,
+	TVfsSelectedReadCompleteCallback pCompleteCallback, void* pContext)
+{
+	EnterCriticalSection(&m_csFinder);
+	g_pVfsSelectedReadCallback = pCallback;
+	g_pVfsSelectedReadCompleteCallback = pCompleteCallback;
+	g_pVfsSelectedReadContext = pContext;
+	LeaveCriticalSection(&m_csFinder);
+}
+#endif
+
 CEterPack* CEterPackManager::FindPack(const char* c_szPathName)
 {
 	std::string strFileName;
@@ -237,14 +294,24 @@ bool CEterPackManager::Get(CMappedFile & rMappedFile, const char * c_szFileName,
 		return GetFromPack(rMappedFile, c_szFileName, pData);
 	}
 
+#if defined(ENABLE_VFS_RUNTIME)
+	g_bVfsSelectedReadError = false;
+#endif
 	if (GetFromPack(rMappedFile, c_szFileName, pData))
 	{
 		return true;
 	}
+	#if defined(ENABLE_VFS_RUNTIME)
+	if (g_bVfsSelectedReadError)
+		return false;
+	#endif
 
 #if defined(LOAD_FROM_D_FIX)
 	if (__IsDenyYmirWorkPath(c_szFileName))
 	{
+		#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+		++g_ulVfsDeniedLooseFallbacks;
+		#endif
 		return false;
 	}
 #endif
@@ -254,36 +321,309 @@ bool CEterPackManager::Get(CMappedFile & rMappedFile, const char * c_szFileName,
 
 struct FinderLock
 {
-	FinderLock(CRITICAL_SECTION& cs) : p_cs(&cs)
+	FinderLock(CRITICAL_SECTION& cs, bool trackVfs = false) : p_cs(&cs), b_trackVfs(trackVfs)
 	{
+		#if defined(ENABLE_VFS_RUNTIME)
+		if (b_trackVfs) QueryPerformanceCounter(&qpcBefore);
+		#endif
 		EnterCriticalSection(p_cs);
+		#if defined(ENABLE_VFS_RUNTIME)
+		if (b_trackVfs)
+		{
+			QueryPerformanceCounter(&qpcEntered);
+			InterlockedExchangeAdd64(&g_llVfsFinderLockWaitTicks, qpcEntered.QuadPart - qpcBefore.QuadPart);
+		}
+		#endif
 	}
 
 	~FinderLock()
 	{
+		#if defined(ENABLE_VFS_RUNTIME)
+		if (b_trackVfs)
+		{
+			LARGE_INTEGER now;
+			QueryPerformanceCounter(&now);
+			InterlockedExchangeAdd64(&g_llVfsFinderLockHoldTicks, now.QuadPart - qpcEntered.QuadPart);
+		}
+		#endif
 		LeaveCriticalSection(p_cs);
 	}
 
 	CRITICAL_SECTION* p_cs;
+	bool b_trackVfs;
+	#if defined(ENABLE_VFS_RUNTIME)
+	LARGE_INTEGER qpcBefore;
+	LARGE_INTEGER qpcEntered;
+	#endif
 };
+
+CEterPackManager::EMetadataResolveStatus CEterPackManager::__ResolvePackMetadata(const std::string& c_rstNormalizedFileName, SResourceMetadata * pMetadata)
+{
+	if (c_rstNormalizedFileName.empty())
+		return METADATA_RESOLVE_NOT_FOUND;
+
+	TEterPackIndex * pIndex = NULL;
+	CEterPack * pPack = NULL;
+
+	if (c_rstNormalizedFileName.find('/') == std::string::npos)
+	{
+		const DWORD dwFileNameHash = GetCRC32(c_rstNormalizedFileName.c_str(), c_rstNormalizedFileName.length());
+		TDataPositionMap& rkIndexMap = m_RootPack.GetIndexMap();
+		TDataPositionMap::iterator it = rkIndexMap.find(dwFileNameHash);
+
+		if (it == rkIndexMap.end())
+			return METADATA_RESOLVE_NOT_FOUND;
+
+		pIndex = it->second;
+		pPack = &m_RootPack;
+
+		// CEterPack::Get() resolves root entries by CRC only.
+		if (!pIndex || strcmp(pIndex->filename, c_rstNormalizedFileName.c_str()) != 0)
+			return METADATA_RESOLVE_AMBIGUOUS;
+	}
+	else
+	{
+		const DWORD dwFileNameHash = GetCRC32(c_rstNormalizedFileName.c_str(), c_rstNormalizedFileName.length());
+		SCache * pCache = __FindCache(dwFileNameHash);
+
+		// GetFromPack() serves this cache before consulting the file dictionary,
+		// but the cache key has no source path or pack provenance.
+		if (pCache)
+			return METADATA_RESOLVE_UNSUPPORTED;
+
+		CEterFileDict::Item * pFileItem = m_FileDict.GetItem(dwFileNameHash, c_rstNormalizedFileName.c_str());
+		if (!pFileItem || !pFileItem->pkPack || !pFileItem->pkInfo)
+			return METADATA_RESOLVE_NOT_FOUND;
+
+		pIndex = pFileItem->pkInfo;
+		pPack = pFileItem->pkPack;
+	}
+
+	if (!pIndex || !pPack)
+		return METADATA_RESOLVE_UNSUPPORTED;
+
+	pMetadata->eSourceType = METADATA_SOURCE_PACK;
+	pMetadata->lIndexId = static_cast<LONG>(pIndex->id);
+	pMetadata->lReservedDataSize = static_cast<LONG>(pIndex->real_data_size);
+	pMetadata->lStoredDataSize = static_cast<LONG>(pIndex->data_size);
+	pMetadata->lDataPosition = static_cast<LONG>(pIndex->data_position);
+	pMetadata->dwIndexFilenameCRC = pIndex->filename_crc;
+	pMetadata->byCompressionType = static_cast<BYTE>(pIndex->compressed_type);
+
+	const char * c_szPackName = pPack->GetDBName();
+	if (!c_szPackName)
+		return METADATA_RESOLVE_UNSUPPORTED;
+	const char * c_szPackNameEnd = static_cast<const char *>(memchr(c_szPackName, '\0', sizeof(pMetadata->szPackName)));
+	if (!c_szPackNameEnd)
+		return METADATA_RESOLVE_UNSUPPORTED;
+	memcpy(pMetadata->szPackName, c_szPackName, c_szPackNameEnd - c_szPackName + 1);
+
+#ifdef CHECKSUM_CHECK_MD5
+	pMetadata->eChecksumType = METADATA_CHECKSUM_STORED_MD5;
+	memcpy(pMetadata->abStoredDataMD5, pIndex->MD5Digest, sizeof(pMetadata->abStoredDataMD5));
+#else
+	pMetadata->eChecksumType = METADATA_CHECKSUM_STORED_CRC32;
+	pMetadata->dwStoredDataCRC32 = pIndex->data_crc;
+#endif
+
+	// Pack checksums cover stored bytes. Get2 verifies them for SECURITY,
+	// PANAMA and ZSTD entries; COMPRESS/NONE/HYBRIDCRYPT are not verified here.
+	pMetadata->bChecksumVerifiedByGet =
+		(pIndex->compressed_type == COMPRESSED_TYPE_SECURITY ||
+		 pIndex->compressed_type == COMPRESSED_TYPE_PANAMA ||
+		 pIndex->compressed_type == COMPRESSED_TYPE_ZSTD);
+
+	return METADATA_RESOLVE_FOUND;
+}
+
+CEterPackManager::EMetadataResolveStatus CEterPackManager::ResolveResourceMetadata(const char * c_szFileName, SResourceMetadata * pMetadata)
+{
+	if (!pMetadata)
+		return METADATA_RESOLVE_UNSUPPORTED;
+
+	memset(pMetadata, 0, sizeof(*pMetadata));
+	pMetadata->eStatus = METADATA_RESOLVE_UNSUPPORTED;
+
+	if (!c_szFileName || !c_szFileName[0])
+		return pMetadata->eStatus;
+	const int iSearchMode = m_iSearchMode;
+
+	std::string strNormalizedFileName;
+	ConvertFileName(c_szFileName, strNormalizedFileName);
+	if (strNormalizedFileName.empty() || strNormalizedFileName.length() > MAX_PATH)
+		return pMetadata->eStatus;
+
+	memcpy(pMetadata->szNormalizedPath, strNormalizedFileName.c_str(), strNormalizedFileName.length() + 1);
+
+	WIN32_FILE_ATTRIBUTE_DATA fileInfo;
+	bool bProbeLooseMetadata = true;
+#if defined(LOAD_FROM_D_FIX)
+	if (iSearchMode == SEARCH_PACK_FIRST && __IsDenyYmirWorkPath(c_szFileName))
+		bProbeLooseMetadata = false;
+#endif
+	bool bLooseFileExists = false;
+	if (bProbeLooseMetadata)
+	{
+		#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+		++g_ulVfsMetadataProbes;
+		#endif
+		bLooseFileExists = GetFileAttributesExA(c_szFileName, GetFileExInfoStandard, &fileInfo) &&
+			(fileInfo.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+	}
+	if (bLooseFileExists)
+	{
+		pMetadata->dwLooseSizeLow = fileInfo.nFileSizeLow;
+		pMetadata->dwLooseSizeHigh = fileInfo.nFileSizeHigh;
+		pMetadata->ftLooseLastWrite = fileInfo.ftLastWriteTime;
+	}
+
+	EMetadataResolveStatus ePackStatus;
+	{
+		FinderLock lock(m_csFinder);
+		ePackStatus = __ResolvePackMetadata(strNormalizedFileName, pMetadata);
+	}
+
+	bool bLooseFileAllowed = true;
+#if defined(LOAD_FROM_D_FIX)
+	if (iSearchMode == SEARCH_PACK_FIRST && __IsDenyYmirWorkPath(c_szFileName))
+		bLooseFileAllowed = false;
+#endif
+
+	if (iSearchMode == SEARCH_FILE_FIRST)
+	{
+		if (bLooseFileExists)
+		{
+			pMetadata->eSourceType = METADATA_SOURCE_LOOSE_FILE;
+			if (ePackStatus != METADATA_RESOLVE_NOT_FOUND)
+			{
+				pMetadata->bFallbackSourcePossible = true;
+				pMetadata->bIsUnambiguous = false;
+				ePackStatus = METADATA_RESOLVE_AMBIGUOUS;
+			}
+			else
+			{
+				pMetadata->eSourceType = METADATA_SOURCE_LOOSE_FILE;
+				ePackStatus = METADATA_RESOLVE_FOUND;
+				pMetadata->bIsUnambiguous = true;
+			}
+		}
+		else if (ePackStatus == METADATA_RESOLVE_FOUND)
+		{
+			pMetadata->bIsUnambiguous = true;
+		}
+	}
+	else
+	{
+		if (ePackStatus == METADATA_RESOLVE_FOUND)
+		{
+			if (bLooseFileExists && bLooseFileAllowed)
+			{
+				pMetadata->bFallbackSourcePossible = true;
+				pMetadata->bIsUnambiguous = false;
+				ePackStatus = METADATA_RESOLVE_AMBIGUOUS;
+			}
+			else
+			{
+				pMetadata->bIsUnambiguous = true;
+			}
+		}
+		else if (ePackStatus == METADATA_RESOLVE_NOT_FOUND && bLooseFileExists && bLooseFileAllowed)
+		{
+			pMetadata->eSourceType = METADATA_SOURCE_LOOSE_FILE;
+			pMetadata->eChecksumType = METADATA_CHECKSUM_NONE;
+			ePackStatus = METADATA_RESOLVE_FOUND;
+			pMetadata->bIsUnambiguous = true;
+		}
+		else if (ePackStatus == METADATA_RESOLVE_NOT_FOUND)
+		{
+			ePackStatus = METADATA_RESOLVE_NOT_FOUND;
+		}
+	}
+
+	if (ePackStatus == METADATA_RESOLVE_FOUND && pMetadata->eSourceType == METADATA_SOURCE_LOOSE_FILE)
+		pMetadata->eChecksumType = METADATA_CHECKSUM_NONE;
+	if (ePackStatus == METADATA_RESOLVE_AMBIGUOUS)
+	{
+		pMetadata->eSourceType = METADATA_SOURCE_NONE;
+		pMetadata->bIsUnambiguous = false;
+	}
+
+	pMetadata->eStatus = ePackStatus;
+	return ePackStatus;
+}
 
 bool CEterPackManager::GetFromPack(CMappedFile & rMappedFile, const char * c_szFileName, LPCVOID * pData)
 {
-	FinderLock lock(m_csFinder);
+	FinderLock lock(m_csFinder, true);
 
 	static std::string strFileName;
 
 	if (0 == ConvertFileName(c_szFileName, strFileName))
 	{
-		return m_RootPack.Get(rMappedFile, strFileName.c_str(), pData);
+		#if defined(ENABLE_VFS_RUNTIME)
+		DWORD dwFileNameHash = GetCRC32(strFileName.c_str(), strFileName.length());
+		TDataPositionMap& rkIndexMap = m_RootPack.GetIndexMap();
+		TDataPositionMap::iterator itRootIndex = rkIndexMap.find(dwFileNameHash);
+		TEterPackIndex* pRootIndex = itRootIndex == rkIndexMap.end() ? NULL : itRootIndex->second;
+		if (pRootIndex && g_pVfsSelectedReadCallback && !g_bInsideVfsSelectedReadCallback)
+		{
+			int iVfsResult = VFS_SELECTED_READ_NOT_HANDLED;
+			g_bInsideVfsSelectedReadCallback = true;
+			try
+			{
+				iVfsResult = g_pVfsSelectedReadCallback(&m_RootPack,
+					GetPackGeneration(&m_RootPack), pRootIndex, strFileName.c_str(),
+					rMappedFile, pData, g_pVfsSelectedReadContext);
+			}
+			catch (...)
+			{
+				iVfsResult = VFS_SELECTED_READ_ERROR;
+			}
+			g_bInsideVfsSelectedReadCallback = false;
+			if (iVfsResult == VFS_SELECTED_READ_HANDLED)
+				return true;
+			if (iVfsResult == VFS_SELECTED_READ_ERROR)
+			{
+				g_bVfsSelectedReadError = true;
+				return false;
+			}
+		}
+		#endif
+		bool r = m_RootPack.Get(rMappedFile, strFileName.c_str(), pData);
+#if defined(ENABLE_VFS_RUNTIME)
+		if (g_pVfsSelectedReadCompleteCallback && !g_bInsideVfsSelectedReadCallback)
+		{
+			g_bInsideVfsSelectedReadCallback = true;
+			try
+			{
+				g_pVfsSelectedReadCompleteCallback(&m_RootPack,
+					GetPackGeneration(&m_RootPack), pRootIndex,
+					strFileName.c_str(), rMappedFile, pData ? *pData : NULL, r,
+					g_pVfsSelectedReadContext);
+			}
+			catch (...)
+			{
+				// Diagnostics must not change the result of the legacy read.
+			}
+			g_bInsideVfsSelectedReadCallback = false;
+		}
+#endif
+		return r;
 	}
 	else
 	{
 		DWORD dwFileNameHash = GetCRC32(strFileName.c_str(), strFileName.length());
 		SCache* pkCache = __FindCache(dwFileNameHash);
 
+		#if defined(ENABLE_VFS_RUNTIME)
+		if (pkCache)
+			++g_ulVfsCacheBypasses;
+		#else
 		if (pkCache)
 		{
+			#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+			++g_ulVfsCacheHits;
+			#endif
 			rMappedFile.Link(pkCache->m_dwBufSize, pkCache->m_abBufData);
 			#ifdef ENABLE_FAST_WARP
 			if (pData)
@@ -291,13 +631,57 @@ bool CEterPackManager::GetFromPack(CMappedFile & rMappedFile, const char * c_szF
 #endif
 			return true;
 		}
+		#endif
 
 		CEterFileDict::Item* pkFileItem = m_FileDict.GetItem(dwFileNameHash, strFileName.c_str());
 
 		if (pkFileItem)
 			if (pkFileItem->pkPack)
 			{
+				#if defined(ENABLE_VFS_RUNTIME)
+				if (g_pVfsSelectedReadCallback && !g_bInsideVfsSelectedReadCallback)
+				{
+					int iVfsResult = VFS_SELECTED_READ_NOT_HANDLED;
+					g_bInsideVfsSelectedReadCallback = true;
+					try
+					{
+						iVfsResult = g_pVfsSelectedReadCallback(pkFileItem->pkPack,
+							GetPackGeneration(pkFileItem->pkPack), pkFileItem->pkInfo,
+							strFileName.c_str(), rMappedFile, pData, g_pVfsSelectedReadContext);
+					}
+					catch (...)
+					{
+						iVfsResult = VFS_SELECTED_READ_ERROR;
+					}
+					g_bInsideVfsSelectedReadCallback = false;
+					if (iVfsResult == VFS_SELECTED_READ_HANDLED)
+						return true;
+					if (iVfsResult == VFS_SELECTED_READ_ERROR)
+					{
+						g_bVfsSelectedReadError = true;
+						return false;
+					}
+				}
+				#endif
 				bool r = pkFileItem->pkPack->Get2(rMappedFile, strFileName.c_str(), pkFileItem->pkInfo, pData);
+				#if defined(ENABLE_VFS_RUNTIME)
+				if (g_pVfsSelectedReadCompleteCallback && !g_bInsideVfsSelectedReadCallback)
+				{
+					g_bInsideVfsSelectedReadCallback = true;
+					try
+					{
+						g_pVfsSelectedReadCompleteCallback(pkFileItem->pkPack,
+							GetPackGeneration(pkFileItem->pkPack), pkFileItem->pkInfo,
+							strFileName.c_str(), rMappedFile, pData ? *pData : NULL, r,
+							g_pVfsSelectedReadContext);
+					}
+					catch (...)
+					{
+						// Diagnostics must not change the result of the legacy read.
+					}
+					g_bInsideVfsSelectedReadCallback = false;
+				}
+				#endif
 				//pkFileItem->pkPack->ClearDataMemoryMap();
 				return r;
 			}
@@ -316,6 +700,9 @@ void CEterPackManager::ArrangeMemoryMappedPack()
 
 bool CEterPackManager::GetFromFile(CMappedFile & rMappedFile, const char * c_szFileName, LPCVOID * pData)
 {
+	#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+	++g_ulVfsGetFromFileAttempts;
+	#endif
 	return rMappedFile.Create(c_szFileName, pData, 0, 0) ? true : false;
 }
 
@@ -349,9 +736,17 @@ bool CEterPackManager::isExist(const char * c_szFileName)
 
 #if defined(LOAD_FROM_D_FIX)
 		if (__IsDenyYmirWorkPath(c_szFileName))
+		{
+			#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+			++g_ulVfsDeniedLooseFallbacks;
+			#endif
 			return false;
+		}
 #endif
 
+		#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+		++g_ulVfsAccessProbes;
+		#endif
 		return _access(c_szFileName, 0) == 0 ? true : false;
 	}
 
@@ -362,6 +757,9 @@ bool CEterPackManager::isExist(const char * c_szFileName)
 	//	}
 	//}
 
+	#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+	++g_ulVfsAccessProbes;
+	#endif
 	if (_access(c_szFileName, 0) == 0)
 		return true;
 
@@ -373,7 +771,12 @@ void CEterPackManager::RegisterRootPack(const char * c_szName)
 	if (!m_RootPack.Create(m_FileDict, c_szName, ""))
 	{
 		TraceError("%s: Pack file does not exist", c_szName);
+		return;
 	}
+
+	#if defined(ENABLE_VFS_RUNTIME)
+	m_mapVfsPackGeneration[&m_RootPack] = ++m_dwVfsNextGeneration;
+	#endif
 }
 
 const char * CEterPackManager::GetRootPackFileName()
@@ -394,7 +797,9 @@ bool CEterPackManager::DecryptPackIV(DWORD dwPanamaKey)
 
 bool CEterPackManager::RegisterPackWhenPackMaking(const char * c_szName, const char * c_szDirectory, CEterPack* pPack)
 {
+	FinderLock lock(m_csFinder);
 	m_PackMap.insert(TEterPackMap::value_type(c_szName, pPack));
+	m_mapVfsPackGeneration[pPack] = ++m_dwVfsNextGeneration;
 	m_PackList.push_front(pPack);
 
 	m_DirPackMap.insert(TEterPackMap::value_type(c_szDirectory, pPack));
@@ -403,6 +808,7 @@ bool CEterPackManager::RegisterPackWhenPackMaking(const char * c_szName, const c
 
 bool CEterPackManager::RegisterPack(const char * c_szName, const char * c_szDirectory, const BYTE* c_pbIV)
 {
+	FinderLock lock(m_csFinder);
 	CEterPack * pEterPack = NULL;
 	{
 		TEterPackMap::iterator itor = m_PackMap.find(c_szName);
@@ -415,6 +821,7 @@ bool CEterPackManager::RegisterPack(const char * c_szName, const char * c_szDire
 			if (pEterPack->Create(m_FileDict, c_szName, c_szDirectory, bReadOnly, c_pbIV))
 			{
 				m_PackMap.insert(TEterPackMap::value_type(c_szName, pEterPack));
+				m_mapVfsPackGeneration[pEterPack] = ++m_dwVfsNextGeneration;
 			}
 			else
 			{
@@ -455,13 +862,42 @@ int CEterPackManager::GetSearchMode()
 	return m_iSearchMode;
 }
 
-CEterPackManager::CEterPackManager() : m_bTryRelativePath(false), m_iSearchMode(SEARCH_FILE_FIRST), m_isCacheMode(false)
+#if defined(ENABLE_VFS_RUNTIME)
+CEterPack* CEterPackManager::GetRegisteredPack(const char* c_szName)
+{
+	if (!c_szName)
+		return NULL;
+	FinderLock lock(m_csFinder);
+	if (m_RootPack.GetDBName() && strcmp(c_szName, m_RootPack.GetDBName()) == 0)
+		return &m_RootPack;
+	TEterPackMap::iterator it = m_PackMap.find(c_szName);
+	return it == m_PackMap.end() ? NULL : it->second;
+}
+
+DWORD CEterPackManager::GetPackGeneration(CEterPack* pPack)
+{
+	if (!pPack)
+		return 0;
+	FinderLock lock(m_csFinder);
+	boost::unordered_map<CEterPack*, DWORD>::iterator it = m_mapVfsPackGeneration.find(pPack);
+	return it == m_mapVfsPackGeneration.end() ? 0 : it->second;
+}
+#endif
+
+CEterPackManager::CEterPackManager() : m_bTryRelativePath(false), m_iSearchMode(SEARCH_FILE_FIRST), m_isCacheMode(false), m_dwVfsNextGeneration(0)
 {
 	InitializeCriticalSection(&m_csFinder);
 }
 
 CEterPackManager::~CEterPackManager()
 {
+	#if defined(ENABLE_VFS_RUNTIME)
+	EnterCriticalSection(&m_csFinder);
+	g_pVfsSelectedReadCallback = NULL;
+	g_pVfsSelectedReadCompleteCallback = NULL;
+	g_pVfsSelectedReadContext = NULL;
+	LeaveCriticalSection(&m_csFinder);
+	#endif
 	__ClearCacheMap();
 
 	TEterPackMap::iterator i = m_PackMap.begin();

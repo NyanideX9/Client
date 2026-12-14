@@ -1,5 +1,8 @@
 #include "StdAfx.h"
 #include "../PRTerrainLib/StdAfx.h"
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 #include "../eterLib/ResourceManager.h"
 #include "../eterlib/StateManager.h"
@@ -110,11 +113,24 @@ bool CTerrain::LoadShadowMap(const char * c_pszFileName)
 	CMappedFile file;
 	LPCVOID c_pvData;
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kPackGetScope(MapLoadingProfiler::METRIC_RAW_PACK_GET);
+		if (!CEterPackManager::Instance().Get(file, c_pszFileName, &c_pvData))
+		{
+			TraceError(" CTerrain::LoadShadowMap - %s OPEN ERROR", c_pszFileName);
+			return false;
+		}
+	}
+	MapLoadingProfiler::AddBytes(MapLoadingProfiler::METRIC_RAW_PACK_GET, file.Size());
+	MapLoadingProfiler::CScope kRawCopyScope(MapLoadingProfiler::METRIC_RAW_DATA_COPY_PARSE);
+#else
 	if (!CEterPackManager::Instance().Get(file, c_pszFileName, &c_pvData))
 	{
 		TraceError(" CTerrain::LoadShadowMap - %s OPEN ERROR", c_pszFileName);
 		return false;
 	}
+#endif
 
 	DWORD dwShadowMapSize = sizeof(WORD) * 256 * 256;
 

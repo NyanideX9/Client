@@ -9,8 +9,13 @@
 
 
 #define ENABLE_TEST_BENCHMARK										// Lokalny profiler renderu i zapisu telemetryki.
+#define ENABLE_RESOURCE_PERFORMANCE_PROFILING
+#define ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+//#define ENABLE_SPEEDTREE_PERSISTENT_CACHE
+//#define ENABLE_PROPERTY_EXTENSION_FILTER
+#define ENABLE_LOADING_SCREEN_PROFILING // Loading screen texture profiling.
 
-
+#define ENABLE_LZ4_PACK_COMPRESSION
 
 /****************************************
 * #define [SYSTEMY] ~~~~ (1)
@@ -188,8 +193,26 @@
 * #define [OPTYMALIZACYJNE] ~~~~ (2)
 ****************************************/
 #define ENABLE_PERFORMANCE_IMPROVEMENTS_NEW							// Optymalka ładowania zasobów (PlayerSettingsModule)
+#define ENABLE_RACE_RESOURCE_MANIFEST_PREWARMING					// Testowy prewarm manifestu GR2 dla VNUM 112.
+#define ENABLE_RESOURCE_STREAMING_STRESS_TEST					// Test diagnostyczny kolejki preloadingu GR2.
+#define ENABLE_PRECACHE_DEDUPLICATION							// Usuwanie duplikatow oczekujacych zadan preloadingu.
+#define ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING				// Reczne prewarmowanie zasobow mapy pilota.
+#if defined(ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING) && (!defined(ENABLE_PRECACHE_DEDUPLICATION) || !defined(ENABLE_PERFORMANCE_IMPROVEMENTS_NEW) || !defined(ENABLE_TEST_BENCHMARK))
+#error ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING requires PRECACHE_DEDUPLICATION, PERFORMANCE_IMPROVEMENTS_NEW, and TEST_BENCHMARK
+#endif
+// #define ENABLE_PREDICTIVE_LOGIN_PREWARMING
+#if defined(ENABLE_PREDICTIVE_LOGIN_PREWARMING) && (!defined(ENABLE_PRECACHE_DEDUPLICATION) || !defined(ENABLE_PERFORMANCE_IMPROVEMENTS_NEW))
+#error ENABLE_PREDICTIVE_LOGIN_PREWARMING requires PRECACHE_DEDUPLICATION and PERFORMANCE_IMPROVEMENTS_NEW
+#endif
+#define ENABLE_ADAPTIVE_PROGRESSIVE_LOADING					// Odraczanie jednego zadania preloadingu w obciazonej klatce Game.
+#if defined(ENABLE_ADAPTIVE_PROGRESSIVE_LOADING) && (!defined(ENABLE_PERFORMANCE_IMPROVEMENTS_NEW) || !defined(ENABLE_STEPTIMER_FPS))
+#error ENABLE_ADAPTIVE_PROGRESSIVE_LOADING requires ENABLE_PERFORMANCE_IMPROVEMENTS_NEW and ENABLE_STEPTIMER_FPS
+#endif
 #define ENABLE_LOGIN_FLOW_PROFILING								// Tymczasowy profiler logowania do ekranu wyboru postaci
 #define TELEMETRIA_TELEPORT									// Diagnostyka wejscia do gry i teleportow
+
+#define ENABLE_LOGIN_TCP_NODELAY								// LOGIN_BASELINE_T1: test A/B TCP_NODELAY na socketach klienta (domyiennie WYLACZONE)
+
 #define ENABLE_LOGIN_FLOW_OPTIMIZATION							// Szybsze przejście login -> wybór postaci
 #define LOADING_PERFORMANCE_IMPROVEMENTS							// Ulepszanie: Ładowanie informacji o graczach 
 #define LOAD_FROM_D_FIX												// Szybsze wczytywanie z folderów d/ymir:work
@@ -202,11 +225,13 @@
 #define ENABLE_OPTIMIZE_PERFORMANCE									// Szybsze generowanie terenu
 #define ENABLE_EFFECT_UPDATE_OPTIMIZATION							// Effect Frame Update Optimization
 #define ENABLE_GR2_STATE_CACHE										// Render Pipeline Optimization (GR2 State Cache)
+#define ENABLE_RESOURCE_DELETING_FAST_PATH							// Skip deleting-map scan before earliest deadline
 #define ENABLE_TERRAIN_GARBAGE_EARLY_EXIT							// sprawdzić
 #define ENABLE_AREA_OPTIMIZATION									// Wyciągnięte z martysama 5.9
 #define AREA_OBJECT_UNLOAD_HYSTERESIS_PERCENT 10.0f					// Unload objects 10% farther than the loading distance
 #define ENABLE_EFFECT_RENDER_OPTIMIZATION							// Effect render optimization
 #define ENABLE_FRUSTUM_CULLING										// Technika optymalizacji grafiki (obiekty)
+#define ENABLE_EARLY_CHARACTER_FRUSTUM_CULLING								// Odrzucenie niewidocznych postaci przed sortowaniem
 #define ENABLE_DEFORM_CULLING										// Optymalizacja modeli granny (cpu)
 #define ENABLE_CHAR_RENDER_LIMIT
 #define CHAR_RENDER_LIMIT_DEFAULT       0							// Max non-player characters rendered (0 = no limit)

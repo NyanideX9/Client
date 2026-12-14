@@ -6,6 +6,9 @@
 #ifdef TELEMETRIA_TELEPORT
 #include "../EterBase/TeleportTiming.h"
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 #include "AbstractPlayer.h"
 
@@ -252,6 +255,11 @@ void CPythonNetworkStream::SetLoadingPhase()
 	TeleportTiming::Mark("phase_loading");
 	#endif
 
+#ifdef ENABLE_LOGIN_FLOW_PROFILING
+	// LOGIN_BASELINE_T1: reset statystyk klatek na nowe wejscie do fazy Loading
+	__LoginNetResetLoadingStats();
+#endif
+
 	if ("Loading"!=m_strPhase)
 		m_phaseLeaveFunc.Run();
 
@@ -276,6 +284,10 @@ void CPythonNetworkStream::SetLoadingPhase()
 
 bool CPythonNetworkStream::RecvMainCharacter()
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kMainCharacterHandlerScope(MapLoadingProfiler::METRIC_MAIN_CHARACTER_HANDLER);
+	MapLoadingProfiler::Mark("mainchr_handler_begin");
+#endif
 	TPacketGCMainCharacter MainChrPacket;
 	if (!Recv(sizeof(TPacketGCMainCharacter), &MainChrPacket))
 		return false;
@@ -296,7 +308,16 @@ bool CPythonNetworkStream::RecvMainCharacter()
 #endif
 
 #ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kLoadDataScope(MapLoadingProfiler::METRIC_LOAD_DATA_CALLBACK);
+		MapLoadingProfiler::Mark("load_data_callback_begin");
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", MainChrPacket.lX, MainChrPacket.lY));
+		MapLoadingProfiler::Mark("load_data_return");
+	}
+#else
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", MainChrPacket.lX, MainChrPacket.lY));
+#endif
 #endif
 	//Tracef(" >> RecvMainCharacter\n");
 
@@ -304,16 +325,32 @@ bool CPythonNetworkStream::RecvMainCharacter()
 	CPythonBackground::Instance().SetViewDistanceSet(0, 25600.0f);
 	CPythonBackground::Instance().SelectViewDistanceNum(0);
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kLoadDataScope(MapLoadingProfiler::METRIC_LOAD_DATA_CALLBACK);
+		MapLoadingProfiler::Mark("load_data_callback_begin");
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", MainChrPacket.lX, MainChrPacket.lY));
+		MapLoadingProfiler::Mark("load_data_return");
+	}
+#else
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", MainChrPacket.lX, MainChrPacket.lY));
+#endif
 #endif
 
 	SendClientVersionPacket();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Mark("mainchr_handler_end");
+#endif
 	return true;
 }
 
 // SUPPORT_BGM
 bool CPythonNetworkStream::RecvMainCharacter2_EMPIRE()
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kMainCharacterHandlerScope(MapLoadingProfiler::METRIC_MAIN_CHARACTER_HANDLER);
+	MapLoadingProfiler::Mark("mainchr_handler_begin");
+#endif
 	TPacketGCMainCharacter2_EMPIRE mainChrPacket;
 	if (!Recv(sizeof(mainChrPacket), &mainChrPacket))
 		return false;
@@ -334,7 +371,16 @@ bool CPythonNetworkStream::RecvMainCharacter2_EMPIRE()
 #endif
 
 #ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kLoadDataScope(MapLoadingProfiler::METRIC_LOAD_DATA_CALLBACK);
+		MapLoadingProfiler::Mark("load_data_callback_begin");
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", MainChrPacket.lX, MainChrPacket.lY));
+		MapLoadingProfiler::Mark("load_data_return");
+	}
+#else
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", MainChrPacket.lX, MainChrPacket.lY));
+#endif
 #endif
 	//Tracef(" >> RecvMainCharacterNew : %d\n", m_dwMainActorEmpire);
 
@@ -342,15 +388,31 @@ bool CPythonNetworkStream::RecvMainCharacter2_EMPIRE()
 	CPythonBackground::Instance().SetViewDistanceSet(0, 25600.0f);
 	CPythonBackground::Instance().SelectViewDistanceNum(0);
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kLoadDataScope(MapLoadingProfiler::METRIC_LOAD_DATA_CALLBACK);
+		MapLoadingProfiler::Mark("load_data_callback_begin");
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+		MapLoadingProfiler::Mark("load_data_return");
+	}
+#else
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+#endif
 #endif
 
 	SendClientVersionPacket();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Mark("mainchr_handler_end");
+#endif
 	return true;
 }
 
 bool CPythonNetworkStream::RecvMainCharacter3_BGM()
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kMainCharacterHandlerScope(MapLoadingProfiler::METRIC_MAIN_CHARACTER_HANDLER);
+	MapLoadingProfiler::Mark("mainchr_handler_begin");
+#endif
 	TPacketGCMainCharacter3_BGM mainChrPacket;
 	if (!Recv(sizeof(mainChrPacket), &mainChrPacket))
 		return false;
@@ -373,7 +435,16 @@ bool CPythonNetworkStream::RecvMainCharacter3_BGM()
 	__SetFieldMusicFileName(mainChrPacket.szBGMName);
 
 #ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kLoadDataScope(MapLoadingProfiler::METRIC_LOAD_DATA_CALLBACK);
+		MapLoadingProfiler::Mark("load_data_callback_begin");
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+		MapLoadingProfiler::Mark("load_data_return");
+	}
+#else
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+#endif
 #endif
 	//Tracef(" >> RecvMainCharacterNew : %d\n", m_dwMainActorEmpire);
 
@@ -381,16 +452,32 @@ bool CPythonNetworkStream::RecvMainCharacter3_BGM()
 	CPythonBackground::Instance().SetViewDistanceSet(0, 25600.0f);
 	CPythonBackground::Instance().SelectViewDistanceNum(0);
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kLoadDataScope(MapLoadingProfiler::METRIC_LOAD_DATA_CALLBACK);
+		MapLoadingProfiler::Mark("load_data_callback_begin");
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+		MapLoadingProfiler::Mark("load_data_return");
+	}
+#else
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+#endif
 #endif
 
 
 	SendClientVersionPacket();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Mark("mainchr_handler_end");
+#endif
 	return true;
 }
 
 bool CPythonNetworkStream::RecvMainCharacter4_BGM_VOL()
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kMainCharacterHandlerScope(MapLoadingProfiler::METRIC_MAIN_CHARACTER_HANDLER);
+	MapLoadingProfiler::Mark("mainchr_handler_begin");
+#endif
 	TPacketGCMainCharacter4_BGM_VOL mainChrPacket;
 	if (!Recv(sizeof(mainChrPacket), &mainChrPacket))
 		return false;
@@ -413,7 +500,16 @@ bool CPythonNetworkStream::RecvMainCharacter4_BGM_VOL()
 	__SetFieldMusicFileInfo(mainChrPacket.szBGMName, mainChrPacket.fBGMVol);
 
 #ifndef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kLoadDataScope(MapLoadingProfiler::METRIC_LOAD_DATA_CALLBACK);
+		MapLoadingProfiler::Mark("load_data_callback_begin");
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+		MapLoadingProfiler::Mark("load_data_return");
+	}
+#else
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+#endif
 #endif
 	//Tracef(" >> RecvMainCharacterNew : %d\n", m_dwMainActorEmpire);
 
@@ -421,10 +517,22 @@ bool CPythonNetworkStream::RecvMainCharacter4_BGM_VOL()
 	CPythonBackground::Instance().SetViewDistanceSet(0, 25600.0f);
 	CPythonBackground::Instance().SelectViewDistanceNum(0);
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kLoadDataScope(MapLoadingProfiler::METRIC_LOAD_DATA_CALLBACK);
+		MapLoadingProfiler::Mark("load_data_callback_begin");
 	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+		MapLoadingProfiler::Mark("load_data_return");
+	}
+#else
+	PyCallClassMemberFunc(m_apoPhaseWnd[PHASE_WINDOW_LOAD], "LoadData", Py_BuildValue("(ii)", mainChrPacket.lX, mainChrPacket.lY));
+#endif
 #endif
 
 	SendClientVersionPacket();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Mark("mainchr_handler_end");
+#endif
 	return true;
 }
 

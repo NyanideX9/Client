@@ -3,6 +3,21 @@
 #include "GrpTexture.h"
 #include "../eterImageLib/DXTCImage.h"
 
+#ifdef ENABLE_LOADING_SCREEN_PROFILING
+class CLoadingScreenProfiler
+{
+public:
+	static bool IsLoadingScreenPath(const char* c_szFileName);
+	static unsigned __int64 GetCounter();
+	static unsigned __int64 GetElapsedMicroseconds(unsigned __int64 ullStart, unsigned __int64 ullEnd);
+	static void Record(const char* c_szEvent, const char* c_szFileName, unsigned int uInputBytes, unsigned int uWidth, unsigned int uHeight, unsigned int uFormat, unsigned int uMipCount, int iCacheHit, int iFallback, long lResult, unsigned __int64 ullElapsedMicroseconds, unsigned __int64 ullExtraMicroseconds = 0);
+	static void LoadBegin(const char* c_szFileName);
+	static void LoadEnd(const char* c_szFileName, bool bSucceeded);
+	static void ImageReady(const char* c_szFileName);
+	static void OnPresent();
+};
+#endif
+
 class CGraphicImageTexture : public CGraphicTexture
 {
 	public:

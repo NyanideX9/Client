@@ -12,6 +12,9 @@
 #include "Area.h"
 #include "PropertyManager.h"
 #include "Property.h"
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 #include <boost/algorithm/string.hpp>
 
@@ -99,6 +102,9 @@ void CArea::__UpdateAniThingList()
 #ifdef ENABLE_AREA_OPTIMIZATION
 bool CArea::__UpdateLoadedObjectInstances(D3DXVECTOR3& v3Player)
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kAreaInstanceScanScope(MapLoadingProfiler::METRIC_AREA_INSTANCE_SCAN);
+#endif
 	const float fMaxDist = GetMaxLoadingDistanceSqr();
 	if (m_bHasCompletedObjectInstanceUpdate &&
 		m_v3LastObjectInstanceUpdatePosition.x == v3Player.x &&
@@ -112,10 +118,21 @@ bool CArea::__UpdateLoadedObjectInstances(D3DXVECTOR3& v3Player)
 	bool bAnyModified = false;
 	bool bCompletedFullScan = true;
 	m_bHasCompletedObjectInstanceUpdate = false;
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	unsigned __int64 ullScanStart = 0;
+	unsigned __int64 ullObjectOperationStart = 0;
+	unsigned __int64 ullEntriesChecked = 0;
+	const bool bProfilingEnabled = CResourceManager::Instance().IsPerformanceProfilingEnabled();
+	if (bProfilingEnabled)
+		ullScanStart = CResourceManager::GetPerformanceCounter();
+#endif
 
 	DWORD i = 0;
 	for (auto it = m_ObjectInstanceVector.begin(); it != m_ObjectInstanceVector.end(); ++it, ++i)
 	{
+		#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		++ullEntriesChecked;
+		#endif
 		const TObjectData* c_pObjectData;
 
 		if (!GetObjectDataPointer(i, &c_pObjectData))
@@ -129,6 +146,13 @@ bool CArea::__UpdateLoadedObjectInstances(D3DXVECTOR3& v3Player)
 		{
 			if ((*it) == nullptr)
 			{
+				#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+				if (bProfilingEnabled)
+					ullObjectOperationStart = CResourceManager::GetPerformanceCounter();
+				#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+				MapLoadingProfiler::CAreaObjectScope kAreaObjectCreateScope(c_pObjectData->dwCRC);
+#endif
 				*it = ms_ObjectInstancePool.Alloc();
 				(*it)->Clear();
 
@@ -139,12 +163,20 @@ bool CArea::__UpdateLoadedObjectInstances(D3DXVECTOR3& v3Player)
 
 				Refresh(*it, false);
 				bDidModify = true;
+				#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+				if (bProfilingEnabled)
+					CResourceManager::Instance().RecordAreaObjectCreated(CResourceManager::GetPerformanceTimeMicroseconds(ullObjectOperationStart, CResourceManager::GetPerformanceCounter()));
+				#endif
 			}
 		}
 		else
 		{
 			if ((*it) != nullptr)
 			{
+				#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+				if (bProfilingEnabled)
+					ullObjectOperationStart = CResourceManager::GetPerformanceCounter();
+				#endif
 				if ((*it)->dwType == prt::PROPERTY_TYPE_BUILDING)
 					m_GraphicThingInstanceCRCMap.erase((*it)->pThingInstance);
 
@@ -153,6 +185,10 @@ bool CArea::__UpdateLoadedObjectInstances(D3DXVECTOR3& v3Player)
 				__Clear_DestroyObjectInstance(*it);
 				*it = nullptr;
 				bDidModify = true;
+				#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+				if (bProfilingEnabled)
+					CResourceManager::Instance().RecordAreaObjectDestroyed(CResourceManager::GetPerformanceTimeMicroseconds(ullObjectOperationStart, CResourceManager::GetPerformanceCounter()));
+				#endif
 			}
 		}
 
@@ -174,6 +210,11 @@ bool CArea::__UpdateLoadedObjectInstances(D3DXVECTOR3& v3Player)
 		m_fLastObjectInstanceUpdateDistanceSqr = fMaxDist;
 		m_bHasCompletedObjectInstanceUpdate = true;
 	}
+
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (bProfilingEnabled)
+		CResourceManager::Instance().RecordAreaObjectScan(CResourceManager::GetPerformanceTimeMicroseconds(ullScanStart, CResourceManager::GetPerformanceCounter()), ullEntriesChecked);
+#endif
 
 	return bAnyModified;
 }
@@ -231,9 +272,24 @@ float CArea::GetMaxLoadingDistanceSqr() const
 
 bool CArea::Update(D3DXVECTOR3& v3Player)
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kAreaInstanceUpdateScope(MapLoadingProfiler::METRIC_AREA_INSTANCE_UPDATE);
+#endif
 	const bool bAreaChanged = __UpdateLoadedObjectInstances(v3Player);
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kAreaAnimationUpdateScope(MapLoadingProfiler::METRIC_AREA_ANIMATION_UPDATE);
+#endif
 	__UpdateAniThingList();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	}
+	{
+		MapLoadingProfiler::CScope kAreaEffectUpdateScope(MapLoadingProfiler::METRIC_AREA_EFFECT_UPDATE);
+#endif
 	__UpdateEffectList(v3Player);
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	}
+#endif
 	return bAreaChanged;
 }
 #else
@@ -590,7 +646,14 @@ void CArea::Refresh(TObjectInstance* pObjectInstance, bool bRemove)
 				const float* pfPosition;
 				pfPosition = pObjectInstance->pTree->GetPosition();
 				pObjectInstance->pTree->UpdateBoundingSphere();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+				{
+					MapLoadingProfiler::CAreaStageScope kTreeCollisionScope(MapLoadingProfiler::AREA_STAGE_COLLISION_REFRESH);
+					pObjectInstance->pTree->UpdateCollisionData();
+				}
+#else
 				pObjectInstance->pTree->UpdateCollisionData();
+#endif
 			}
 		}
 	}
@@ -624,8 +687,16 @@ void CArea::Refresh(TObjectInstance* pObjectInstance, bool bRemove)
 			pObjectInstance->pThingInstance->DeformAll();
 			m_ThingCloneInstaceVector.emplace_back(pObjectInstance->pThingInstance);
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			{
+				MapLoadingProfiler::CAreaStageScope kBuildingBoundsScope(MapLoadingProfiler::AREA_STAGE_BUILDING_BOUNDS);
+				pObjectInstance->pThingInstance->BuildBoundingSphere();
+				pObjectInstance->pThingInstance->UpdateBoundingSphere();
+			}
+#else
 			pObjectInstance->pThingInstance->BuildBoundingSphere();
 			pObjectInstance->pThingInstance->UpdateBoundingSphere();
+#endif
 
 			if (pObjectInstance->pThingInstance->IsMotionThing())
 			{
@@ -640,9 +711,19 @@ void CArea::Refresh(TObjectInstance* pObjectInstance, bool bRemove)
 
 			if (pObjectInstance->pAttributeInstance)
 			{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+				{
+					MapLoadingProfiler::CAreaStageScope kCollisionScope(MapLoadingProfiler::AREA_STAGE_COLLISION_REFRESH);
+					pObjectInstance->pThingInstance->UpdateCollisionData(&pObjectInstance->pAttributeInstance->GetObjectPointer()->GetCollisionDataVector());
+					pObjectInstance->pAttributeInstance->RefreshObject(pObjectInstance->pThingInstance->GetTransform());
+				}
+				MapLoadingProfiler::CAreaStageScope kHeightScope(MapLoadingProfiler::AREA_STAGE_HEIGHT_REFRESH);
+				pObjectInstance->pThingInstance->UpdateHeightInstance(pObjectInstance->pAttributeInstance);
+#else
 				pObjectInstance->pThingInstance->UpdateCollisionData(&pObjectInstance->pAttributeInstance->GetObjectPointer()->GetCollisionDataVector());
 				pObjectInstance->pAttributeInstance->RefreshObject(pObjectInstance->pThingInstance->GetTransform());
 				pObjectInstance->pThingInstance->UpdateHeightInstance(pObjectInstance->pAttributeInstance);
+#endif
 			}
 		}
 	}
@@ -672,16 +753,34 @@ void CArea::Refresh(TObjectInstance* pObjectInstance, bool bRemove)
 		}
 		else
 		{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			{
+				MapLoadingProfiler::CAreaStageScope kDungeonRefreshScope(MapLoadingProfiler::AREA_STAGE_DUNGEON_REFRESH_UPDATE_DEFORM);
+				pObjectInstance->pDungeonBlock->Update();
+				pObjectInstance->pDungeonBlock->Deform();
+			}
+#else
 			pObjectInstance->pDungeonBlock->Update();
 			pObjectInstance->pDungeonBlock->Deform();
+#endif
 			pObjectInstance->pDungeonBlock->UpdateBoundingSphere();
 			m_DungeonBlockCloneInstanceVector.emplace_back(pObjectInstance->pDungeonBlock);
 
 			if (pObjectInstance->pAttributeInstance)
 			{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			{
+				MapLoadingProfiler::CAreaStageScope kCollisionScope(MapLoadingProfiler::AREA_STAGE_COLLISION_REFRESH);
 				pObjectInstance->pDungeonBlock->UpdateCollisionData(&pObjectInstance->pAttributeInstance->GetObjectPointer()->GetCollisionDataVector());
 				pObjectInstance->pAttributeInstance->RefreshObject(pObjectInstance->pDungeonBlock->GetTransform());
-				pObjectInstance->pDungeonBlock->UpdateHeightInstance(pObjectInstance->pAttributeInstance);
+			}
+			MapLoadingProfiler::CAreaStageScope kHeightScope(MapLoadingProfiler::AREA_STAGE_HEIGHT_REFRESH);
+			pObjectInstance->pDungeonBlock->UpdateHeightInstance(pObjectInstance->pAttributeInstance);
+#else
+			pObjectInstance->pDungeonBlock->UpdateCollisionData(&pObjectInstance->pAttributeInstance->GetObjectPointer()->GetCollisionDataVector());
+			pObjectInstance->pAttributeInstance->RefreshObject(pObjectInstance->pDungeonBlock->GetTransform());
+			pObjectInstance->pDungeonBlock->UpdateHeightInstance(pObjectInstance->pAttributeInstance);
+#endif
 			}
 		}
 	}
@@ -710,7 +809,14 @@ void CArea::Refresh()
 				const float * pfPosition;
 				pfPosition = pObjectInstance->pTree->GetPosition();
 				pObjectInstance->pTree->UpdateBoundingSphere();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+				{
+					MapLoadingProfiler::CAreaStageScope kTreeCollisionScope(MapLoadingProfiler::AREA_STAGE_COLLISION_REFRESH);
+					pObjectInstance->pTree->UpdateCollisionData();
+				}
+#else
 				pObjectInstance->pTree->UpdateCollisionData();
+#endif
 			}
 		}
 		else if (prt::PROPERTY_TYPE_BUILDING == pObjectInstance->dwType)
@@ -755,8 +861,16 @@ void CArea::Refresh()
 		}
 		else if (prt::PROPERTY_TYPE_DUNGEON_BLOCK == pObjectInstance->dwType)
 		{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			{
+				MapLoadingProfiler::CAreaStageScope kDungeonRefreshScope(MapLoadingProfiler::AREA_STAGE_DUNGEON_REFRESH_UPDATE_DEFORM);
+				pObjectInstance->pDungeonBlock->Update();
+				pObjectInstance->pDungeonBlock->Deform();
+			}
+#else
 			pObjectInstance->pDungeonBlock->Update();
 			pObjectInstance->pDungeonBlock->Deform();
+#endif
 			pObjectInstance->pDungeonBlock->UpdateBoundingSphere();
 			m_DungeonBlockCloneInstanceVector.push_back(pObjectInstance->pDungeonBlock);
 
@@ -827,22 +941,37 @@ void CArea::__SetObjectInstance(TObjectInstance * pObjectInstance, const TObject
 	switch (prt::GetPropertyType(c_szPropertyType))
 	{
 		case prt::PROPERTY_TYPE_TREE:
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			MapLoadingProfiler::SetCurrentAreaObjectType(MapLoadingProfiler::AREA_OBJECT_SPEEDTREE, c_pData->dwCRC);
+#endif
 			__SetObjectInstance_SetTree(pObjectInstance, c_pData, pProperty);
 			break;
 
 		case prt::PROPERTY_TYPE_BUILDING:
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			MapLoadingProfiler::SetCurrentAreaObjectType(MapLoadingProfiler::AREA_OBJECT_BUILDING, c_pData->dwCRC);
+#endif
 			__SetObjectInstance_SetBuilding(pObjectInstance, c_pData, pProperty);
 			break;
 
 		case prt::PROPERTY_TYPE_EFFECT:
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			MapLoadingProfiler::SetCurrentAreaObjectType(MapLoadingProfiler::AREA_OBJECT_EFFECT, c_pData->dwCRC);
+#endif
 			__SetObjectInstance_SetEffect(pObjectInstance, c_pData, pProperty);
 			break;
 
 		case prt::PROPERTY_TYPE_AMBIENCE:
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			MapLoadingProfiler::SetCurrentAreaObjectType(MapLoadingProfiler::AREA_OBJECT_AMBIENCE, c_pData->dwCRC);
+#endif
 			__SetObjectInstance_SetAmbience(pObjectInstance, c_pData, pProperty);
 			break;
 
 		case prt::PROPERTY_TYPE_DUNGEON_BLOCK:
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			MapLoadingProfiler::SetCurrentAreaObjectType(MapLoadingProfiler::AREA_OBJECT_DUNGEON_BLOCK, c_pData->dwCRC);
+#endif
 			__SetObjectInstance_SetDungeonBlock(pObjectInstance, c_pData, pProperty);
 			break;
 	}
@@ -854,6 +983,9 @@ void CArea::__SetObjectInstance_SetEffect(TObjectInstance * pObjectInstance, con
 	if (!prt::PropertyEffectStringToData(pProperty, &Data))
 		return;
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::SetCurrentAreaObjectResource(Data.strFileName.c_str());
+#endif
 	std::string strFileName;
 	StringPath(Data.strFileName.c_str(), strFileName); //@fixme030
 	DWORD dwCRC = GetCaseCRC32(strFileName.c_str(), strFileName.length());
@@ -862,16 +994,26 @@ void CArea::__SetObjectInstance_SetEffect(TObjectInstance * pObjectInstance, con
 	pObjectInstance->dwEffectID = dwCRC;
 	CEffectManager & rem = CEffectManager::Instance();
 	CEffectData * pData;
-	if (!rem.GetEffectData(pObjectInstance->dwEffectID,&pData))
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
 	{
-		if (!rem.RegisterEffect(Data.strFileName.c_str()))
+		MapLoadingProfiler::CAreaStageScope kEffectRegisterScope(MapLoadingProfiler::AREA_STAGE_EFFECT_REGISTER_LOAD);
+#endif
+		if (!rem.GetEffectData(pObjectInstance->dwEffectID,&pData))
 		{
-			pObjectInstance->dwEffectID = 0xffffffff;
-			TraceError("CArea::SetEffect effect register error %s\n",Data.strFileName.c_str());
-			return;
+			if (!rem.RegisterEffect(Data.strFileName.c_str()))
+			{
+				pObjectInstance->dwEffectID = 0xffffffff;
+				TraceError("CArea::SetEffect effect register error %s\n",Data.strFileName.c_str());
+				return;
+			}
 		}
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
 	}
+#endif
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CAreaStageScope kEffectInstanceScope(MapLoadingProfiler::AREA_STAGE_EFFECT_INSTANCE_CREATE);
+#endif
 	CEffectInstance * pEffectInstance{nullptr}; //@fixme030
 	rem.CreateUnsafeEffectInstance(pObjectInstance->dwEffectID, &pEffectInstance);
 	if (!pEffectInstance)
@@ -908,6 +1050,9 @@ void CArea::__SetObjectInstance_SetTree(TObjectInstance * pObjectInstance, const
 	const char * c_szTreeName;
 	if (!pProperty->GetString("TreeFile", &c_szTreeName))
 		return;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::SetCurrentAreaObjectResource(c_szTreeName);
+#endif
 
 	pObjectInstance->SetTree(
 		c_pData->Position.x,
@@ -932,8 +1077,19 @@ void CArea::__SetObjectInstance_SetBuilding(TObjectInstance * pObjectInstance, c
 		return;
 
 	CResourceManager& rkResMgr=CResourceManager::Instance();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::SetCurrentAreaObjectResource(Data.strFileName.c_str());
+#endif
 
-	CGraphicThing * pThing = (CGraphicThing *)rkResMgr.GetResourcePointer(Data.strFileName.c_str());
+	CGraphicThing * pThing;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CAreaStageScope kBuildingResourceGetScope(MapLoadingProfiler::AREA_STAGE_BUILDING_RESOURCE_GET);
+		pThing = (CGraphicThing *)rkResMgr.GetResourcePointer(Data.strFileName.c_str());
+	}
+#else
+	pThing = (CGraphicThing *)rkResMgr.GetResourcePointer(Data.strFileName.c_str());
+#endif
 	pThing->AddReference();
 
 	if (pThing->IsEmpty())
@@ -948,16 +1104,36 @@ void CArea::__SetObjectInstance_SetBuilding(TObjectInstance * pObjectInstance, c
 	int iMotionCount = pThing->GetMotionCount();
 
 	pObjectInstance->dwType = prt::PROPERTY_TYPE_BUILDING;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CAreaStageScope kBuildingInstanceScope(MapLoadingProfiler::AREA_STAGE_BUILDING_INSTANCE_INIT);
+		pObjectInstance->pThingInstance = CGraphicThingInstance::New();
+		pObjectInstance->pThingInstance->Initialize();
+		pObjectInstance->pThingInstance->ReserveModelThing(iModelCount);
+		pObjectInstance->pThingInstance->ReserveModelInstance(iModelCount);
+	}
+#else
 	pObjectInstance->pThingInstance = CGraphicThingInstance::New();
 	pObjectInstance->pThingInstance->Initialize();
 	pObjectInstance->pThingInstance->ReserveModelThing(iModelCount);
 	pObjectInstance->pThingInstance->ReserveModelInstance(iModelCount);
+#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CAreaStageScope kBuildingModelRegistrationScope(MapLoadingProfiler::AREA_STAGE_BUILDING_REGISTER_MODELS);
+		pObjectInstance->pThingInstance->RegisterModelThing(0, pThing);
+	}
+#else
 	pObjectInstance->pThingInstance->RegisterModelThing(0, pThing);
+#endif
 	for (int j = 0; j < PORTAL_ID_MAX_NUM; ++j)
 		if (0 != c_pData->abyPortalID[j])
 			pObjectInstance->pThingInstance->SetPortal(j, c_pData->abyPortalID[j]);
 
 	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CAreaStageScope kBuildingLODScope(MapLoadingProfiler::AREA_STAGE_BUILDING_LOD);
+#endif
 		std::string stSrcModelFileName=Data.strFileName;
 		std::string stLODModelFileName;
 
@@ -982,6 +1158,9 @@ void CArea::__SetObjectInstance_SetBuilding(TObjectInstance * pObjectInstance, c
 
 	if (iMotionCount)
 	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CAreaStageScope kBuildingMotionScope(MapLoadingProfiler::AREA_STAGE_BUILDING_REGISTER_MOTIONS);
+#endif
 		pObjectInstance->pThingInstance->RegisterMotionThing(0, pThing);
 	}
 
@@ -992,7 +1171,14 @@ void CArea::__SetObjectInstance_SetBuilding(TObjectInstance * pObjectInstance, c
 		c_pData->m_fRoll
 	);
 	pObjectInstance->isShadowFlag = Data.isShadowFlag;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CAreaStageScope kBuildingBoundsScope(MapLoadingProfiler::AREA_STAGE_BUILDING_BOUNDS);
+		pObjectInstance->pThingInstance->RegisterBoundingSphere();
+	}
+#else
 	pObjectInstance->pThingInstance->RegisterBoundingSphere();
+#endif
 	__LoadAttribute(pObjectInstance, Data.strAttributeDataFileName.c_str());
 	pThing->Release();
 }
@@ -1033,15 +1219,31 @@ void CArea::__SetObjectInstance_SetDungeonBlock(TObjectInstance * pObjectInstanc
 		return;
 
 	pObjectInstance->dwType = prt::PROPERTY_TYPE_DUNGEON_BLOCK;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::SetCurrentAreaObjectResource(Data.strFileName.c_str());
+	{
+		MapLoadingProfiler::CAreaStageScope kDungeonResourceScope(MapLoadingProfiler::AREA_STAGE_DUNGEON_RESOURCE_INIT);
+		pObjectInstance->pDungeonBlock = ms_DungeonBlockInstancePool.Alloc();
+		pObjectInstance->pDungeonBlock->Load(Data.strFileName.c_str());
+	}
+#else
 	pObjectInstance->pDungeonBlock = ms_DungeonBlockInstancePool.Alloc();
 	pObjectInstance->pDungeonBlock->Load(Data.strFileName.c_str());
+#endif
 	pObjectInstance->pDungeonBlock->SetPosition(c_pData->Position.x, c_pData->Position.y, c_pData->Position.z + c_pData->m_fHeightBias);
 	pObjectInstance->pDungeonBlock->SetRotation(
 		c_pData->m_fYaw,
 		c_pData->m_fPitch,
 		c_pData->m_fRoll
 	);
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CAreaStageScope kDungeonFirstUpdateScope(MapLoadingProfiler::AREA_STAGE_DUNGEON_FIRST_UPDATE_DEFORM);
+		pObjectInstance->pDungeonBlock->Update();
+	}
+#else
 	pObjectInstance->pDungeonBlock->Update();
+#endif
 	pObjectInstance->pDungeonBlock->BuildBoundingSphere();
 	pObjectInstance->pDungeonBlock->RegisterBoundingSphere();
 	for (int j = 0; j < PORTAL_ID_MAX_NUM; ++j)
@@ -1054,7 +1256,15 @@ void CArea::__LoadAttribute(TObjectInstance * pObjectInstance, const char * c_sz
 {
 	const bool bFileExist = CResourceManager::Instance().IsFileExist(c_szAttributeFileName);
 
-	CAttributeData * pAttributeData = (CAttributeData *) CResourceManager::Instance().GetResourcePointer(c_szAttributeFileName);
+	CAttributeData * pAttributeData;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CAreaStageScope kAttributeGetScope(MapLoadingProfiler::AREA_STAGE_ATTRIBUTE_GET_LOAD);
+		pAttributeData = (CAttributeData *) CResourceManager::Instance().GetResourcePointer(c_szAttributeFileName);
+	}
+#else
+	pAttributeData = (CAttributeData *) CResourceManager::Instance().GetResourcePointer(c_szAttributeFileName);
+#endif
 
 	CAttributeInstance * pAttrInstance = ms_AttributeInstancePool.Alloc();
 	pAttrInstance->Clear();

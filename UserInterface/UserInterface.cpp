@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "../EterPack/VfsRuntimeBackend.h"
 #include "PythonApplication.h"
 #include "ProcessScanner.h"
 #include "PythonExceptionSender.h"
@@ -21,12 +22,116 @@
 #include "../CWebBrowser/CWebBrowser.h"
 #include "../eterBase/CPostIt.h"
 
+#ifdef ENABLE_LZ4_PACK_COMPRESSION
+#pragma comment ( lib, "liblz4_static.lib")
+#endif
+#pragma comment ( lib, "libzstd_static.lib")
+
 #include "CheckLatestFiles.h"
 
 extern "C" {
 extern int _fltused;
 volatile int _AVOID_FLOATING_POINT_LIBRARY_BUG = _fltused;
 };
+
+#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+static HANDLE g_hClientStartupTrace = INVALID_HANDLE_VALUE;
+static char g_szClientStartupRunId[96] = "";
+
+static const char* ClientStartupTraceMode()
+{
+#if defined(VFS_RUNTIME_MODE_PILOT)
+	return "PILOT";
+#elif defined(VFS_RUNTIME_MODE_SHADOW)
+	return "SHADOW";
+#else
+	return "LEGACY";
+#endif
+}
+
+static void ClientStartupTrace(const char* c_szStage, const char* c_szEvent, const char* c_szFormat = NULL, ...)
+{
+	if (g_hClientStartupTrace == INVALID_HANDLE_VALUE)
+	{
+		char szModulePath[MAX_PATH] = "";
+		DWORD dwLength = GetModuleFileNameA(NULL, szModulePath, sizeof(szModulePath));
+		if (dwLength == 0 || dwLength >= sizeof(szModulePath))
+			return;
+
+		char* pLastSlash = strrchr(szModulePath, '\\');
+		if (!pLastSlash)
+			return;
+		pLastSlash[1] = '\0';
+
+		LARGE_INTEGER liCounter;
+		QueryPerformanceCounter(&liCounter);
+		_snprintf(g_szClientStartupRunId, sizeof(g_szClientStartupRunId) - 1,
+			"run_%lu_%I64u", GetCurrentProcessId(), liCounter.QuadPart);
+		g_szClientStartupRunId[sizeof(g_szClientStartupRunId) - 1] = '\0';
+
+		char szRuntimeDirectory[MAX_PATH] = "";
+		char szRunsDirectory[MAX_PATH] = "";
+		char szRunDirectory[MAX_PATH] = "";
+		char szTracePath[MAX_PATH] = "";
+		_snprintf(szRuntimeDirectory, sizeof(szRuntimeDirectory) - 1, "%svfs_runtime", szModulePath);
+		_snprintf(szRunsDirectory, sizeof(szRunsDirectory) - 1, "%s\\runs", szRuntimeDirectory);
+		_snprintf(szRunDirectory, sizeof(szRunDirectory) - 1, "%s\\%s", szRunsDirectory, g_szClientStartupRunId);
+		_snprintf(szTracePath, sizeof(szTracePath) - 1, "%s\\startup_trace.log", szRunDirectory);
+		szRuntimeDirectory[sizeof(szRuntimeDirectory) - 1] = '\0';
+		szRunsDirectory[sizeof(szRunsDirectory) - 1] = '\0';
+		szRunDirectory[sizeof(szRunDirectory) - 1] = '\0';
+		szTracePath[sizeof(szTracePath) - 1] = '\0';
+		CreateDirectoryA(szRuntimeDirectory, NULL);
+		CreateDirectoryA(szRunsDirectory, NULL);
+		CreateDirectoryA(szRunDirectory, NULL);
+		g_hClientStartupTrace = CreateFileA(szTracePath, FILE_APPEND_DATA,
+			FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (g_hClientStartupTrace == INVALID_HANDLE_VALUE)
+			return;
+	}
+
+	SYSTEMTIME stTime;
+	GetLocalTime(&stTime);
+	char szDetail[1536] = "";
+	if (c_szFormat)
+	{
+		va_list args;
+		va_start(args, c_szFormat);
+		_vsnprintf(szDetail, sizeof(szDetail) - 1, c_szFormat, args);
+		va_end(args);
+		szDetail[sizeof(szDetail) - 1] = '\0';
+	}
+
+	char szLine[2048];
+	int iLength = _snprintf(szLine, sizeof(szLine) - 1,
+		"%04u-%02u-%02u %02u:%02u:%02u.%03u pid=%lu tid=%lu run_id=%s mode=%s stage=%s event=%s detail=%s\r\n",
+		stTime.wYear, stTime.wMonth, stTime.wDay, stTime.wHour, stTime.wMinute,
+		stTime.wSecond, stTime.wMilliseconds, GetCurrentProcessId(), GetCurrentThreadId(),
+		g_szClientStartupRunId, ClientStartupTraceMode(),
+		c_szStage ? c_szStage : "unknown", c_szEvent ? c_szEvent : "unknown", szDetail);
+	if (iLength <= 0)
+		return;
+	if (iLength >= sizeof(szLine))
+		iLength = sizeof(szLine) - 1;
+
+	DWORD dwWritten = 0;
+	WriteFile(g_hClientStartupTrace, szLine, iLength, &dwWritten, NULL);
+	FlushFileBuffers(g_hClientStartupTrace);
+}
+
+extern "C" void ClientStartupTraceLogBox(const char* c_szMessage, const char* c_szCaption)
+{
+	ClientStartupTrace("LogBox", "message", "caption=%s text=%s",
+		c_szCaption ? c_szCaption : "LOG", c_szMessage ? c_szMessage : "");
+}
+
+extern "C" const char* ClientStartupTraceGetRunId()
+{
+	if (g_hClientStartupTrace == INVALID_HANDLE_VALUE)
+		ClientStartupTrace("VfsRuntimeBackend", "run_id_requested");
+	return g_szClientStartupRunId;
+}
+#endif
 
 #pragma comment(linker, "/NODEFAULTLIB:libci.lib")
 
@@ -61,6 +166,10 @@ volatile int _AVOID_FLOATING_POINT_LIBRARY_BUG = _fltused;
 #pragma comment( lib, "dmoguids.lib" )
 //#pragma comment( lib, "wsock32.lib" )
 #include <stdlib.h>
+#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+#include <stdarg.h>
+#include <stdio.h>
+#endif
 #include <cryptopp/cryptoppLibLink.h>
 bool __IS_TEST_SERVER_MODE__=false;
 
@@ -436,6 +545,9 @@ void ApplicationSetErrorString(const char* szErrorString)
 
 bool CheckPythonLibraryFilenames()
 {
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("CheckPythonLibraryFilenames", "enter");
+	#endif
 	for (int i = 0; *sc_apszPythonLibraryFilenames[i] != '\n'; ++i)
 	{
 		std::string stFilename = "lib\\";
@@ -443,12 +555,18 @@ bool CheckPythonLibraryFilenames()
 
 		if (_access(stFilename.c_str(), 0) != 0)
 		{
+			#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+			ClientStartupTrace("CheckPythonLibraryFilenames", "failed", "path=%s errno=%d", stFilename.c_str(), errno);
+			#endif
 			return false;
 		}
 
 		MoveFile(stFilename.c_str(), stFilename.c_str());
 	}
 
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("CheckPythonLibraryFilenames", "success");
+	#endif
 	return true;
 }
 
@@ -460,7 +578,13 @@ struct ApplicationStringTable
 
 void ApplicationStringTable_Initialize(HINSTANCE hInstance)
 {
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("ApplicationStringTable_Initialize", "enter");
+	#endif
 	gs_kAppStrTable.m_hInstance=hInstance;
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("ApplicationStringTable_Initialize", "success");
+	#endif
 }
 
 const std::string& ApplicationStringTable_GetString(DWORD dwID, LPCSTR szKey)
@@ -518,8 +642,16 @@ int Setup(LPSTR lpCmdLine); // Internal function forward
 
 bool PackInitialize(const char * c_pszFolder)
 {
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("PackInitialize", "enter", "folder=%s", c_pszFolder ? c_pszFolder : "");
+	#endif
 	if (_access(c_pszFolder, 0) != 0)
+	{
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("PackInitialize", "missing_folder_skipped");
+		#endif
 		return true;
+	}
 
 	std::string stFolder(c_pszFolder);
 	stFolder += "/";
@@ -532,6 +664,9 @@ bool PackInitialize(const char * c_pszFolder)
 
 	if (!file.Create(stFileName.c_str(), &pvData, 0, 0))
 	{
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("PackInitialize", "failed", "index=%s error=%lu", stFileName.c_str(), GetLastError());
+		#endif
 		LogBoxf("FATAL ERROR! File not exist: %s", stFileName.c_str());
 		TraceError("FATAL ERROR! File not exist: %s", stFileName.c_str());
 		return true;
@@ -546,6 +681,9 @@ bool PackInitialize(const char * c_pszFolder)
 
 	if (strPackType.compare("FILE") && strPackType.compare("PACK"))
 	{
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("PackInitialize", "failed", "reason=invalid_index_header");
+		#endif
 		TraceError("Pack/Index has invalid syntax. First line must be 'PACK' or 'FILE'");
 		return false;
 	}
@@ -584,6 +722,9 @@ bool PackInitialize(const char * c_pszFolder)
 	}
 
 	CEterPackManager::Instance().RegisterRootPack((stFolder + std::string("root")).c_str());
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("PackInitialize", "success", "pack_entries=%lu", TextLoader.GetLineCount());
+	#endif
 	return true;
 }
 
@@ -737,6 +878,9 @@ bool RunMainScript(CPythonLauncher& pyLauncher, const char* lpCmdLine)
 
 bool Main(HINSTANCE hInstance, LPSTR lpCmdLine)
 {
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("Main", "enter");
+	#endif
 #ifdef LOCALE_SERVICE_YMIR
 	extern bool g_isScreenShotKey;
 	g_isScreenShotKey = true;
@@ -764,10 +908,27 @@ bool Main(HINSTANCE hInstance, LPSTR lpCmdLine)
 		return false;
 	}
 
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("ilInit", "enter");
+	#endif
 	ilInit();
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("ilInit", "success");
+	ClientStartupTrace("Setup", "enter");
+	#endif
 
 	if (!Setup(lpCmdLine))
+	{
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("Setup", "failed");
+		ClientStartupTrace("Main", "return", "value=0 reason=Setup");
+		#endif
 		return false;
+	}
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("Setup", "success");
+	ClientStartupTrace("OpenLogFile", "enter");
+	#endif
 
 #ifdef _DEBUG
 	OpenConsoleWindow();
@@ -775,13 +936,28 @@ bool Main(HINSTANCE hInstance, LPSTR lpCmdLine)
 #else
 	OpenLogFile(false); // false == uses syserr.txt only
 #endif
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("OpenLogFile", "success");
+	#endif
 
 #ifdef ENABLE_FREETYPE_SWITCH
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("CFontManager::Initialize", "enter");
+	#endif
 	if (!CFontManager::Instance().Initialize())
 	{
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("CFontManager::Initialize", "failed");
+		#endif
 		LogBox("FreeType initialization failed");
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("Main", "return", "value=0 reason=font_init");
+		#endif
 		return false;
 	}
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("CFontManager::Initialize", "success");
+	#endif
 #endif
 
 	static CLZO				lzo;
@@ -793,9 +969,41 @@ bool Main(HINSTANCE hInstance, LPSTR lpCmdLine)
 
 	if (!PackInitialize("pack"))
 	{
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("PackInitialize", "failed");
+		#endif
 		LogBox("Pack Initialization failed. Check log.txt file..");
 		return false;
 	}
+
+#if defined(ENABLE_VFS_RUNTIME)
+	CVfsRuntimeBackend vfsRuntimeBackend;
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	vfsRuntimeBackend.SetRunId(ClientStartupTraceGetRunId());
+	#endif
+	if (!vfsRuntimeBackend.Initialize(CEterPackManager::Instance()))
+	{
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("VfsRuntimeBackend::Initialize", "failed", "error=%s", vfsRuntimeBackend.GetLastError());
+		#endif
+		TraceError("VFS runtime initialization failed: %s", vfsRuntimeBackend.GetLastError());
+#if defined(VFS_RUNTIME_MODE_SHADOW)
+		Tracef("VFS shadow initialization failed; continuing with legacy resource reads.\n");
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("VfsRuntimeBackend::Initialize", "failed_legacy_continues", "error=%s", vfsRuntimeBackend.GetLastError());
+		#endif
+#else
+		LogBoxf("VFS runtime initialization failed: %s", vfsRuntimeBackend.GetLastError());
+		return false;
+#endif
+	}
+	Tracef("VFS runtime effective mode: %s\n", vfsRuntimeBackend.GetEffectiveMode());
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("VfsRuntimeBackend::Initialize", "success", "effective_mode=%s", vfsRuntimeBackend.GetEffectiveMode());
+	#endif
+#elif defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("VfsRuntimeBackend::Initialize", "skipped", "reason=ENABLE_VFS_RUNTIME_off");
+#endif
 
 	if(LocaleService_LoadGlobal(hInstance))
 		SetDefaultCodePage(LocaleService_GetCodePage());
@@ -810,7 +1018,13 @@ bool Main(HINSTANCE hInstance, LPSTR lpCmdLine)
 #endif
 	CPythonApplication * app = new CPythonApplication;
 
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("CPythonApplication::Initialize", "enter");
+	#endif
 	app->Initialize(hInstance);
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("CPythonApplication::Initialize", "returned");
+	#endif
 
 	bool ret=false;
 	{
@@ -818,10 +1032,24 @@ bool Main(HINSTANCE hInstance, LPSTR lpCmdLine)
 		CPythonExceptionSender pyExceptionSender;
 		SetExceptionSender(&pyExceptionSender);
 
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("PythonLauncher::Create", "enter");
+		#endif
 		if (pyLauncher.Create())
 		{
+			#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+			ClientStartupTrace("PythonLauncher::Create", "success");
+			ClientStartupTrace("RunMainScript", "enter");
+			#endif
 			ret=RunMainScript(pyLauncher, lpCmdLine);
+			#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+			ClientStartupTrace("RunMainScript", "returned", "result=%d", ret);
+			#endif
 		}
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		else
+			ClientStartupTrace("PythonLauncher::Create", "failed");
+		#endif
 
 		//ProcessScanner_ReleaseQuitEvent();
 
@@ -833,10 +1061,20 @@ bool Main(HINSTANCE hInstance, LPSTR lpCmdLine)
 
 	app->Destroy();
 	delete app;
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("CPythonApplication::Destroy", "success");
+	#endif
+
+#if defined(ENABLE_VFS_RUNTIME)
+	vfsRuntimeBackend.Shutdown();
+#endif
 
 #ifdef ENABLE_FREETYPE_SWITCH
 	CFontManager::Instance().Destroy();
 #endif
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("Main", "return", "value=%d", ret);
+	#endif
 	return ret;
 }
 
@@ -899,15 +1137,33 @@ bool __IsLocaleVersion(LPSTR lpCmdLine)
 
 int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow)
 {
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	char szModulePath[MAX_PATH] = "";
+	char szCurrentDirectory[MAX_PATH] = "";
+	GetModuleFileNameA(NULL, szModulePath, sizeof(szModulePath));
+	GetCurrentDirectoryA(sizeof(szCurrentDirectory), szCurrentDirectory);
+	ClientStartupTrace("WinMain", "enter", "exe=%s cwd=%s command_line=%s",
+		szModulePath, szCurrentDirectory, lpCmdLine ? lpCmdLine : "");
+	#endif
 #ifdef _DEBUG
 	_CrtSetDbgFlag( _CRTDBG_ALLOC_MEM_DF | _CRTDBG_CHECK_CRT_DF | _CRTDBG_LEAK_CHECK_DF );
 	//_CrtSetBreakAlloc( 110247 );
 #endif
 
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("ApplicationStringTable_Initialize", "calling");
+	#endif
 	ApplicationStringTable_Initialize(hInstance);
 
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("LocaleService_LoadConfig", "enter", "path=locale.cfg");
+	#endif
 	LocaleService_LoadConfig("locale.cfg");
 	SetDefaultCodePage(LocaleService_GetCodePage());
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("LocaleService_LoadConfig", "returned", "locale=%s code_page=%u",
+		LocaleService_GetName(), LocaleService_GetCodePage());
+	#endif
 
 #if defined(CHECK_LATEST_DATA_FILES)
 	if (!CheckLatestFiles())
@@ -916,8 +1172,12 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 
 	bool bQuit = false;
 	bool bAuthKeyChecked = false;
+	bool bMainResult = false;
 	int nArgc = 0;
 	PCHAR* szArgv = CommandLineToArgv( lpCmdLine, &nArgc );
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("command-line checks", "enter", "argc=%d", nArgc);
+	#endif
 
 	for( int i=0; i < nArgc; i++ ) {
 		if(szArgv[i] == 0)
@@ -963,7 +1223,15 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 	}
 
 	if(bQuit)
+	{
+		#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+		ClientStartupTrace("command-line checks", "exit", "reason=recognized_utility_option");
+		#endif
 		goto Clean;
+	}
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("command-line checks", "passed");
+	#endif
 
 #if defined(NEEDED_COMMAND_ARGUMENT)
 	if (strstr(lpCmdLine, NEEDED_COMMAND_ARGUMENT) == 0) {
@@ -989,9 +1257,18 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 	}
 #endif
 
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("WebBrowser_Startup", "enter");
+	#endif
 	WebBrowser_Startup(hInstance);
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("WebBrowser_Startup", "returned");
+	#endif
 
 #ifndef ENABLE_PYLIB_CHECK
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("CheckPythonLibraryFilenames", "caller_enter");
+	#endif
 	if (!CheckPythonLibraryFilenames())
 	{
 		__ErrorPythonLibraryIsNotExist();
@@ -999,9 +1276,21 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 	}
 #endif
 
-	Main(hInstance, lpCmdLine);
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("Main", "calling");
+	#endif
+	bMainResult = Main(hInstance, lpCmdLine);
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("Main", "returned_to_WinMain", "result=%d", bMainResult);
+	#endif
 
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("WebBrowser_Cleanup", "enter");
+	#endif
 	WebBrowser_Cleanup();
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("WebBrowser_Cleanup", "returned");
+	#endif
 
 	::CoUninitialize();
 
@@ -1009,8 +1298,19 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 		MessageBox(NULL, gs_szErrorString, ApplicationStringTable_GetStringz(IDS_APP_NAME, "APP_NAME"), MB_ICONSTOP);
 
 Clean:
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("shutdown", "WinMain_cleanup", "main_result=%d", bMainResult);
+	#endif
 	SAFE_FREE_GLOBAL(szArgv);
 
+	#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTrace("WinMain", "return", "exit_code=0");
+	if (g_hClientStartupTrace != INVALID_HANDLE_VALUE)
+	{
+		CloseHandle(g_hClientStartupTrace);
+		g_hClientStartupTrace = INVALID_HANDLE_VALUE;
+	}
+	#endif
 	return 0;
 }
 

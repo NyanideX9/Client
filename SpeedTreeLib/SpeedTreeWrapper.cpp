@@ -47,6 +47,9 @@
 #include "SpeedTreeForestDirectX8.h"
 #include "SpeedTreeWrapper.h"
 #include "VertexShaders.h"
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 using namespace std;
 #ifdef DIRECTX9
@@ -114,6 +117,15 @@ bool CSpeedTreeWrapper::ms_bSelfShadowOn = true;
 //	CSpeedTreeWrapper::CSpeedTreeWrapper
 CSpeedTreeWrapper::CSpeedTreeWrapper() :
 m_pSpeedTree(new CSpeedTreeRT),
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+m_bProfilerBaseTracked(false),
+m_bProfilerInstanceTracked(false),
+m_ullProfilerCpuBytes(0),
+m_ullProfilerVertexBytes(0),
+m_ullProfilerIndexBytes(0),
+m_dwProfilerVertexBufferCount(0),
+m_dwProfilerIndexBufferCount(0),
+#endif
 m_bIsInstance(false),
 m_pInstanceOf(NULL),
 m_pGeometryCache(NULL),
@@ -412,8 +424,44 @@ CSpeedTreeForestDirectX8::Instance().UpdateSystem(ELTimer_GetMSec() / 1000.0f);
 ///////////////////////////////////////////////////////////////////////
 //	CSpeedTreeWrapper::~CSpeedTreeWrapper
 
+#if defined(ENABLE_MAP_LOADING_PERFORMANCE_PROFILING) || defined(ENABLE_SPEEDTREE_PERSISTENT_CACHE)
+void CSpeedTreeWrapper::GetProfilerMemoryEstimate(unsigned __int64& r_ullCpu, unsigned __int64& r_ullVertex, unsigned __int64& r_ullIndex, DWORD& r_dwVertexCount, DWORD& r_dwIndexCount) const
+{
+	r_ullCpu = sizeof(*this) + sizeof(CSpeedTreeRT);
+	r_ullVertex = 0;
+	r_ullIndex = 0;
+	r_dwVertexCount = 0;
+	r_dwIndexCount = 0;
+	if (m_pGeometryCache) r_ullCpu += sizeof(*m_pGeometryCache);
+	if (m_pTextureInfo) r_ullCpu += sizeof(*m_pTextureInfo);
+	if (m_pBranchIndexCounts) r_ullCpu += m_pSpeedTree->GetNumBranchLodLevels() * sizeof(unsigned short);
+	if (m_pFrondIndexCounts) r_ullCpu += m_pSpeedTree->GetNumFrondLodLevels() * sizeof(unsigned short);
+	if (m_pLeafVertexBuffer) r_ullCpu += m_usNumLeafLods * (sizeof(*m_pLeafVertexBuffer) + sizeof(bool));
+#ifdef DIRECTX9
+	D3DVERTEXBUFFER_DESC kVertexDesc;
+	D3DINDEXBUFFER_DESC kIndexDesc;
+	if (m_pBranchVertexBuffer && SUCCEEDED(m_pBranchVertexBuffer->GetDesc(&kVertexDesc))) { r_ullVertex += kVertexDesc.Size; ++r_dwVertexCount; }
+	if (m_pFrondVertexBuffer && SUCCEEDED(m_pFrondVertexBuffer->GetDesc(&kVertexDesc))) { r_ullVertex += kVertexDesc.Size; ++r_dwVertexCount; }
+	if (m_pBranchIndexBuffer && SUCCEEDED(m_pBranchIndexBuffer->GetDesc(&kIndexDesc))) { r_ullIndex += kIndexDesc.Size; ++r_dwIndexCount; }
+	if (m_pFrondIndexBuffer && SUCCEEDED(m_pFrondIndexBuffer->GetDesc(&kIndexDesc))) { r_ullIndex += kIndexDesc.Size; ++r_dwIndexCount; }
+	for (UINT i = 0; m_pLeafVertexBuffer && i < m_usNumLeafLods; ++i)
+	{
+		if (m_pLeafVertexBuffer[i] && SUCCEEDED(m_pLeafVertexBuffer[i]->GetDesc(&kVertexDesc)))
+		{
+			r_ullVertex += kVertexDesc.Size;
+			++r_dwVertexCount;
+		}
+	}
+#endif
+}
+#endif
+
 CSpeedTreeWrapper::~CSpeedTreeWrapper()
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	if(m_bProfilerInstanceTracked)MapLoadingProfiler::RecordSpeedTreeInstanceDestroyed();
+	if(m_bProfilerBaseTracked)MapLoadingProfiler::RecordSpeedTreeBaseDestroyed(m_ullProfilerCpuBytes,m_ullProfilerVertexBytes,m_ullProfilerIndexBytes,m_dwProfilerVertexBufferCount,m_dwProfilerIndexBufferCount);
+#endif
 	// if this is not an instance, clean up
 	if (!m_bIsInstance)
 	{
@@ -464,6 +512,10 @@ bool CSpeedTreeWrapper::LoadTree(const char * pszSptFile, const BYTE * c_pbBlock
 	m_pSpeedTree->SetTextureFlip(true);
 #endif
 
+	// SDK loading, Compute and geometry preparation; nested in whole LoadTree.
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CAreaStageScope kSdkGeometryScope(MapLoadingProfiler::AREA_STAGE_SPEEDTREE_SDK_GEOMETRY);
+#endif
 	// load the tree file
 	if (!m_pSpeedTree->LoadTree(c_pbBlock, uiBlockSize))
 	{
@@ -523,6 +575,10 @@ bool CSpeedTreeWrapper::LoadTree(const char * pszSptFile, const BYTE * c_pbBlock
 #else
 		CSpeedTreeRT::SetDropToBillboard(true);
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		kSdkGeometryScope.Finish();
+		MapLoadingProfiler::CAreaStageScope kMaterialTextureScope(MapLoadingProfiler::AREA_STAGE_SPEEDTREE_MATERIAL_TEXTURES);
+#endif
 
 		// query & set materials
 		m_cBranchMaterial.Set(m_pSpeedTree->GetBranchMaterial());
@@ -547,6 +603,10 @@ bool CSpeedTreeWrapper::LoadTree(const char * pszSptFile, const BYTE * c_pbBlock
 		if (m_pTextureInfo->m_pCompositeFilename)
 			LoadTexture((CFileNameHelper::GetPath(string(pszSptFile)) + CFileNameHelper::NoExtension(string(m_pTextureInfo->m_pCompositeFilename)) + ".dds").c_str(), m_CompositeImageInstance);
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		kMaterialTextureScope.Finish();
+		MapLoadingProfiler::CAreaStageScope kBufferSetupScope(MapLoadingProfiler::AREA_STAGE_SPEEDTREE_BUFFERS);
+#endif
 		// setup the index and vertex buffers
 		SetupBuffers();
 
@@ -1045,6 +1105,9 @@ CSpeedTreeWrapper * CSpeedTreeWrapper::MakeInstance()
 		memcpy(pInstance->m_afBoundingBox, m_afBoundingBox, 6 * sizeof(float));
 		pInstance->m_pInstanceOf = this;
 		m_vInstances.push_back(pInstance);
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		pInstance->m_bProfilerInstanceTracked=true;MapLoadingProfiler::RecordSpeedTreeInstanceCreated();
+#endif
     }
     else
 	{

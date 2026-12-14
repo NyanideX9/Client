@@ -1,5 +1,8 @@
 #include "StdAfx.h"
 #include "MapOutdoor.h"
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 #include "AreaTerrain.h"
 #include "AreaLoaderThread.h"
 #include "../eterLib/ResourceManager.h"
@@ -33,10 +36,18 @@ namespace
 
 bool CMapOutdoor::Load(float x, float y, float z)
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kOutdoorLoadScope(MapLoadingProfiler::METRIC_OUTDOOR_LOAD);
+#endif
 #ifdef ENABLE_FAST_WARP
 	const DWORD dwProfileStart = ELTimer_GetMSec();
 #endif
-	Destroy();
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CScope kOutdoorDestroyScope(MapLoadingProfiler::METRIC_OUTDOOR_DESTROY);
+#endif
+		Destroy();
+	}
 #ifdef ENABLE_FAST_WARP
 	const DWORD dwDestroyMS = ELTimer_GetMSec() - dwProfileStart;
 	DWORD dwProfileStage = ELTimer_GetMSec();
@@ -53,8 +64,13 @@ bool CMapOutdoor::Load(float x, float y, float z)
 
 	std::string strFileName = GetMapDataDirectory() + "\\Setting.txt";
 
-	if (!LoadSetting(strFileName.c_str()))
-		TraceError("CMapOutdoor::Load : LoadSetting(%s) Failed", strFileName.c_str());
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CScope kOutdoorSettingScope(MapLoadingProfiler::METRIC_OUTDOOR_SETTING);
+#endif
+		if (!LoadSetting(strFileName.c_str()))
+			TraceError("CMapOutdoor::Load : LoadSetting(%s) Failed", strFileName.c_str());
+	}
 #ifdef ENABLE_FAST_WARP
 	const DWORD dwSettingMS = ELTimer_GetMSec() - dwProfileStage;
 	dwProfileStage = ELTimer_GetMSec();
@@ -65,10 +81,15 @@ bool CMapOutdoor::Load(float x, float y, float z)
 		TraceError("CMapOutdoor::Load - LoadMonsterAreaInfo ERROR");
 #endif
 
-	CreateTerrainPatchProxyList();
-	BuildQuadTree();
-	LoadWaterTexture();
-	CreateCharacterShadowTexture();
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CScope kOutdoorSetupScope(MapLoadingProfiler::METRIC_OUTDOOR_DEVICE_SETUP);
+#endif
+		CreateTerrainPatchProxyList();
+		BuildQuadTree();
+		LoadWaterTexture();
+		CreateCharacterShadowTexture();
+	}
 #ifdef ENABLE_FAST_WARP
 	const DWORD dwInitializeMS = ELTimer_GetMSec() - dwProfileStage;
 	dwProfileStage = ELTimer_GetMSec();
@@ -78,7 +99,13 @@ bool CMapOutdoor::Load(float x, float y, float z)
 
 	CSpeedTreeForestDirectX8::Instance().SetRenderingDevice(ms_lpd3dDevice);
 
-	Update(x, y, z);
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CAreaPhaseScope kInitialMapAreaPhase(MapLoadingProfiler::AREA_PHASE_INITIAL_MAP_UPDATE);
+		MapLoadingProfiler::CScope kOutdoorInitialUpdateScope(MapLoadingProfiler::METRIC_OUTDOOR_INITIAL_UPDATE);
+#endif
+		Update(x, y, z);
+	}
 #ifdef ENABLE_FAST_WARP
 	const DWORD dwSectorMS = ELTimer_GetMSec() - dwProfileStage;
 #endif
@@ -198,6 +225,9 @@ bool CMapOutdoor::LoadArea(WORD wAreaCoordX, WORD wAreaCoordY, WORD wCellCoordX,
 {
 	if (isAreaLoaded(wAreaCoordX, wAreaCoordY))
 		return true;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kAreaSectorScope(MapLoadingProfiler::METRIC_AREA_SECTOR);
+#endif
 #ifdef _DEBUG
 	DWORD dwStartTime = ELTimer_GetMSec();
 #endif
@@ -240,6 +270,9 @@ bool CMapOutdoor::LoadTerrain(WORD wTerrainCoordX, WORD wTerrainCoordY, WORD wCe
 {
 	if (isTerrainLoaded(wTerrainCoordX, wTerrainCoordY))
 		return true;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kTerrainSectorScope(MapLoadingProfiler::METRIC_TERRAIN_SECTOR);
+#endif
 
 	//////////////////////////////////////////////////////////////////////////
 	DWORD dwStartTime = ELTimer_GetMSec();
@@ -323,14 +356,36 @@ bool CMapOutdoor::LoadTerrain(WORD wTerrainCoordX, WORD wTerrainCoordY, WORD wCe
 
 
 #ifndef DYNAMIC_TREE
-	pTerrain->LoadShadowTexture(szShadowTexName);
-	if (!pTerrain->LoadShadowMap(szShadowMapName))
-		TraceError(" CMapOutdoor::LoadTerrain(%d, %d) LoadShadowMap ERROR", wTerrainCoordX, wTerrainCoordY);
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CScope kShadowTextureScope(MapLoadingProfiler::METRIC_SHADOW_TEXTURE_LOAD);
+#endif
+		pTerrain->LoadShadowTexture(szShadowTexName);
+	}
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CScope kShadowMapScope(MapLoadingProfiler::METRIC_SHADOW_MAP_LOAD);
+#endif
+		if (!pTerrain->LoadShadowMap(szShadowMapName))
+			TraceError(" CMapOutdoor::LoadTerrain(%d, %d) LoadShadowMap ERROR", wTerrainCoordX, wTerrainCoordY);
+	}
 #endif
 
-	pTerrain->LoadMiniMapTexture(szMiniMapTexName);
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CScope kMiniMapScope(MapLoadingProfiler::METRIC_MINIMAP_TEXTURE_LOAD);
+#endif
+		pTerrain->LoadMiniMapTexture(szMiniMapTexName);
+	}
 	pTerrain->SetName(c_rstrAreaName.c_str());
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kPatchScope(MapLoadingProfiler::METRIC_TERRAIN_PATCH_CALC);
+		pTerrain->CalculateTerrainPatch();
+	}
+#else
 	pTerrain->CalculateTerrainPatch();
+#endif
 
 	pTerrain->SetReady();
 
@@ -451,7 +506,16 @@ bool CMapOutdoor::LoadSetting(const char * c_szFileName)
 		stTextureSetFileName = "textureset\\"+strTextureSet;
 #endif
 
- 	if (!m_TextureSet.Load(stTextureSetFileName.c_str(), m_fTerrainTexCoordBase))
+	bool bTextureSetLoaded;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kTextureSetScope(MapLoadingProfiler::METRIC_TEXTURE_SET_LOAD);
+		bTextureSetLoaded = m_TextureSet.Load(stTextureSetFileName.c_str(), m_fTerrainTexCoordBase);
+	}
+#else
+	bTextureSetLoaded = m_TextureSet.Load(stTextureSetFileName.c_str(), m_fTerrainTexCoordBase);
+#endif
+	if (!bTextureSetLoaded)
 	{
 #ifdef WORLD_EDITOR
 		LogBoxf("TextureSet not successfully applied to [%s].\nTexture not found [%s].", c_szFileName, stTextureSetFileName.c_str());

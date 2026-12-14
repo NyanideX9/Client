@@ -31,7 +31,25 @@ class CGraphicThing : public CResource
 		CGrannyMotion *			GetMotionPointer(int iMotion);
 		int						GetMotionCount() const;
 #if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
-		void					LoadNew(granny_file* file, bool cached);
+		bool					LoadNew(granny_file* file, bool cached);
+#endif
+
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		struct TPerformanceStats
+		{
+			unsigned __int64 ullLoadModelsCalls;
+			unsigned __int64 ullLoadModelsFailures;
+			unsigned __int64 ullLoadModelsTimeMicroseconds;
+			unsigned __int64 ullLoadModelsWorstMicroseconds;
+			unsigned __int64 ullLoadMotionsCalls;
+			unsigned __int64 ullLoadMotionsFailures;
+			unsigned __int64 ullLoadMotionsTimeMicroseconds;
+			unsigned __int64 ullLoadMotionsWorstMicroseconds;
+		};
+
+		static void SetPerformanceProfilingEnabled(bool bEnabled);
+		static void ResetPerformanceStats();
+		static const TPerformanceStats& GetPerformanceStats();
 #endif
 
 #ifdef natek_fix34

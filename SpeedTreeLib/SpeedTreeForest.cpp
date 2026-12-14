@@ -12,6 +12,9 @@
 
 #include "SpeedTreeForest.h"
 #include "SpeedTreeConfig.h"
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 #include <cfloat>
 
 using namespace std;
@@ -19,7 +22,12 @@ using namespace std;
 ///////////////////////////////////////////////////////////////////////
 //	CSpeedTreeForest constructor
 
-CSpeedTreeForest::CSpeedTreeForest() : m_fWindStrength(0.0f)
+CSpeedTreeForest::CSpeedTreeForest()
+#ifdef ENABLE_SPEEDTREE_PERSISTENT_CACHE
+: m_ullInactiveKnownBytes(0), m_fWindStrength(0.0f)
+#else
+: m_fWindStrength(0.0f)
+#endif
 {
 	CSpeedTreeRT::SetNumWindMatrices(c_nNumWindMatrices);
 
@@ -37,22 +45,121 @@ CSpeedTreeForest::~CSpeedTreeForest()
 
 void CSpeedTreeForest::Clear()
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	const bool bHasTrees = !m_pMainTreeMap.empty()
+#ifdef ENABLE_SPEEDTREE_PERSISTENT_CACHE
+		|| !m_listInactiveTrees.empty()
+#endif
+		;
+	const bool bProfileClear = MapLoadingProfiler::IsActive() && bHasTrees;
+	DWORD dwActiveBases = 0;
+	DWORD dwInactiveBases = 0;
+	if (bProfileClear)
+	{
+		const MapLoadingProfiler::SSpeedTreeLifetime& rkStats = MapLoadingProfiler::GetSpeedTreeLifetime();
+		MapLoadingProfiler::RecordSpeedTreeClearBegin(rkStats.dwBaseCurrent, rkStats.dwInstancesCurrent,
+			rkStats.ullCpuBytes, rkStats.ullVertexBufferBytes, rkStats.ullIndexBufferBytes, rkStats.dwVertexBufferCount, rkStats.dwIndexBufferCount);
+	}
+#endif
 	TTreeMap::iterator itor = m_pMainTreeMap.begin();
 	UINT uiCount;
-
 	while (itor != m_pMainTreeMap.end())
 	{
 		CSpeedTreeWrapper * pMainTree = (itor++)->second;
 		CSpeedTreeWrapper ** ppInstances = pMainTree->GetInstances(uiCount);
-
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		if (bProfileClear)
+		{
+			if (uiCount)
+				++dwActiveBases;
+			else
+				++dwInactiveBases;
+		}
+#endif
 		for (UINT i = 0; i < uiCount; ++i)
 			delete ppInstances[i];
-
 		delete pMainTree;
 	}
-
 	m_pMainTreeMap.clear();
+#ifdef ENABLE_SPEEDTREE_PERSISTENT_CACHE
+	m_mapBaseIdentity.clear();
+	for (TInactiveTreeList::iterator it = m_listInactiveTrees.begin(); it != m_listInactiveTrees.end(); ++it)
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		if (bProfileClear)
+			++dwInactiveBases;
+#endif
+		delete it->pTree;
+	}
+	m_listInactiveTrees.clear();
+	m_ullInactiveKnownBytes = 0;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::RecordSpeedTreePersistentCacheState(0, 0);
+#endif
+#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	if (bProfileClear)
+	{
+		MapLoadingProfiler::RecordSpeedTreeClearPopulation(dwActiveBases, dwInactiveBases);
+		MapLoadingProfiler::RecordSpeedTreeClearEnd(0);
+	}
+#endif
 }
+
+#ifdef ENABLE_SPEEDTREE_PERSISTENT_CACHE
+namespace
+{
+	const DWORD c_dwMaxInactiveSpeedTreeBases = 32;
+	const unsigned __int64 c_ullMaxInactiveSpeedTreeKnownBytes = 8ULL * 1024ULL * 1024ULL;
+
+	bool IsCacheableSpeedTreeMetadata(const CEterPackManager::SResourceMetadata& rMetadata)
+	{
+		return rMetadata.eStatus == CEterPackManager::METADATA_RESOLVE_FOUND &&
+			rMetadata.eSourceType == CEterPackManager::METADATA_SOURCE_PACK &&
+			rMetadata.bIsUnambiguous && !rMetadata.bFallbackSourcePossible &&
+			rMetadata.szNormalizedPath[0] != 0 && rMetadata.szPackName[0] != 0;
+	}
+
+	void CopySpeedTreeIdentity(CSpeedTreeForest::SBaseIdentity& rIdentity, DWORD dwCRC, DWORD dwSeed,
+		float fSize, float fSizeVariance, const CEterPackManager::SResourceMetadata& rMetadata)
+	{
+		rIdentity.dwCRC = dwCRC;
+		rIdentity.dwSeed = dwSeed;
+		rIdentity.fSize = fSize;
+		rIdentity.fSizeVariance = fSizeVariance;
+		strncpy_s(rIdentity.szPath, rMetadata.szNormalizedPath, _TRUNCATE);
+		strncpy_s(rIdentity.szPackName, rMetadata.szPackName, _TRUNCATE);
+		rIdentity.lIndexId = rMetadata.lIndexId;
+		rIdentity.lReservedDataSize = rMetadata.lReservedDataSize;
+		rIdentity.lStoredDataSize = rMetadata.lStoredDataSize;
+		rIdentity.lDataPosition = rMetadata.lDataPosition;
+		rIdentity.dwIndexFilenameCRC = rMetadata.dwIndexFilenameCRC;
+		rIdentity.dwStoredDataCRC32 = rMetadata.dwStoredDataCRC32;
+		memcpy(rIdentity.abStoredDataMD5, rMetadata.abStoredDataMD5, sizeof(rIdentity.abStoredDataMD5));
+		rIdentity.byCompressionType = rMetadata.byCompressionType;
+		rIdentity.byChecksumType = static_cast<BYTE>(rMetadata.eChecksumType);
+		rIdentity.iSearchMode = CEterPackManager::Instance().GetSearchMode();
+	}
+
+	bool SameSpeedTreeIdentityKey(const CSpeedTreeForest::SBaseIdentity& rLeft, const CSpeedTreeForest::SBaseIdentity& rRight)
+	{
+		return rLeft.dwCRC == rRight.dwCRC && rLeft.dwSeed == rRight.dwSeed &&
+			rLeft.fSize == rRight.fSize && rLeft.fSizeVariance == rRight.fSizeVariance &&
+			0 == strcmp(rLeft.szPath, rRight.szPath);
+	}
+
+	bool SameSpeedTreeMetadata(const CSpeedTreeForest::SBaseIdentity& rLeft, const CSpeedTreeForest::SBaseIdentity& rRight)
+	{
+		return 0 == strcmp(rLeft.szPackName, rRight.szPackName) &&
+			rLeft.lIndexId == rRight.lIndexId && rLeft.lReservedDataSize == rRight.lReservedDataSize &&
+			rLeft.lStoredDataSize == rRight.lStoredDataSize && rLeft.lDataPosition == rRight.lDataPosition &&
+			rLeft.dwIndexFilenameCRC == rRight.dwIndexFilenameCRC && rLeft.dwStoredDataCRC32 == rRight.dwStoredDataCRC32 &&
+			rLeft.byCompressionType == rRight.byCompressionType && rLeft.byChecksumType == rRight.byChecksumType &&
+			rLeft.iSearchMode == rRight.iSearchMode &&
+			0 == memcmp(rLeft.abStoredDataMD5, rRight.abStoredDataMD5, sizeof(rLeft.abStoredDataMD5));
+	}
+}
+#endif
 
 CSpeedTreeWrapper * CSpeedTreeForest::GetMainTree(DWORD dwCRC)
 {
@@ -71,23 +178,114 @@ BOOL CSpeedTreeForest::GetMainTree(DWORD dwCRC, CSpeedTreeWrapper ** ppMainTree,
 	CSpeedTreeWrapper * pTree;
 
 	if (itor != m_pMainTreeMap.end())
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::RecordAreaTreeCache(true);
+		MapLoadingProfiler::RecordAreaPayloadResult(true);
+#endif
 		pTree = itor->second;
+	}
 	else
 	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::RecordAreaTreeCache(false);
+#endif
+#ifdef ENABLE_SPEEDTREE_PERSISTENT_CACHE
+		CEterPackManager::SResourceMetadata kMetadata = {};
+		SBaseIdentity kRequestedIdentity = {};
+		const bool bMetadataResolved =
+			CEterPackManager::Instance().ResolveResourceMetadata(c_pszFileName, &kMetadata) ==
+			CEterPackManager::METADATA_RESOLVE_FOUND && IsCacheableSpeedTreeMetadata(kMetadata);
+		if (bMetadataResolved)
+			CopySpeedTreeIdentity(kRequestedIdentity, dwCRC, 1, -1.0f, -1.0f, kMetadata);
+
+		TInactiveTreeList::iterator cacheIt = m_listInactiveTrees.begin();
+		for (; cacheIt != m_listInactiveTrees.end(); )
+		{
+			if (!bMetadataResolved || !SameSpeedTreeIdentityKey(cacheIt->kIdentity, kRequestedIdentity))
+			{
+				++cacheIt;
+				continue;
+			}
+			if (SameSpeedTreeMetadata(cacheIt->kIdentity, kRequestedIdentity))
+				break;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			MapLoadingProfiler::RecordSpeedTreePersistentCacheInvalidation();
+#endif
+			m_ullInactiveKnownBytes = m_ullInactiveKnownBytes >= cacheIt->ullKnownBytes ? m_ullInactiveKnownBytes - cacheIt->ullKnownBytes : 0;
+			delete cacheIt->pTree;
+			cacheIt = m_listInactiveTrees.erase(cacheIt);
+		}
+		if (cacheIt != m_listInactiveTrees.end())
+		{
+			pTree = cacheIt->pTree;
+			m_ullInactiveKnownBytes = m_ullInactiveKnownBytes >= cacheIt->ullKnownBytes ? m_ullInactiveKnownBytes - cacheIt->ullKnownBytes : 0;
+			m_listInactiveTrees.erase(cacheIt);
+			m_pMainTreeMap.insert(std::map<DWORD, CSpeedTreeWrapper *>::value_type(dwCRC, pTree));
+			m_mapBaseIdentity.insert(std::map<DWORD, SBaseIdentity>::value_type(dwCRC, kRequestedIdentity));
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			MapLoadingProfiler::RecordAreaPayloadResult(true);
+			MapLoadingProfiler::RecordSpeedTreePersistentCacheHit(true);
+			MapLoadingProfiler::RecordSpeedTreePersistentCacheState(static_cast<DWORD>(m_listInactiveTrees.size()), m_ullInactiveKnownBytes);
+#endif
+			*ppMainTree = pTree;
+			return TRUE;
+		}
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::RecordSpeedTreePersistentCacheMiss();
+#endif
+#endif
 		CMappedFile file;
 		LPCVOID c_pvData;
-
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		bool bFileLoaded;
+		{
+			MapLoadingProfiler::CAreaStageScope kTreePackGetScope(MapLoadingProfiler::AREA_STAGE_SPEEDTREE_PACK_GET);
+			bFileLoaded = CEterPackManager::Instance().Get(file, c_pszFileName, &c_pvData);
+			if (bFileLoaded)
+				kTreePackGetScope.SetBytes(static_cast<unsigned __int64>(file.Size()));
+		}
+		if (!bFileLoaded)
+			return FALSE;
+		MapLoadingProfiler::RecordAreaPayloadRead(true, static_cast<unsigned __int64>(file.Size()));
+#else
 		if (!CEterPackManager::Instance().Get(file, c_pszFileName, &c_pvData))
 			return FALSE;
+#endif
 
 		pTree = new CSpeedTreeWrapper;
-
-		if (!pTree->LoadTree(c_pszFileName, (const BYTE *) c_pvData, file.Size()))
+		BOOL bTreeLoaded;
+		const UINT seed=1;const float size=-1.0f;const float variance=-1.0f;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		LARGE_INTEGER loadStart={},loadEnd={};BOOL bLoadStartValid=QueryPerformanceCounter(&loadStart);BOOL bLoadEndValid=FALSE;
+#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
 		{
+			MapLoadingProfiler::CAreaStageScope kTreeLoadScope(MapLoadingProfiler::AREA_STAGE_SPEEDTREE_LOAD_TREE);
+			bTreeLoaded = pTree->LoadTree(c_pszFileName, (const BYTE *) c_pvData, file.Size(), seed, size, variance);
+		}
+		bLoadEndValid=QueryPerformanceCounter(&loadEnd);
+#else
+		bTreeLoaded = pTree->LoadTree(c_pszFileName, (const BYTE *) c_pvData, file.Size(), seed, size, variance);
+#endif
+		if (!bTreeLoaded)
+		{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			MapLoadingProfiler::RecordAreaPayloadResult(false);
+#endif
 			delete pTree;
 			return FALSE;
 		}
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::RecordAreaPayloadResult(true);
+		unsigned __int64 cpu,vb,ib;DWORD vertexCount,indexCount;pTree->GetProfilerMemoryEstimate(cpu,vb,ib,vertexCount,indexCount);pTree->SetProfilerMemoryEstimate(cpu,vb,ib,vertexCount,indexCount);pTree->SetProfilerBaseTracked();MapLoadingProfiler::RecordSpeedTreeBaseCreated(cpu,vb,ib,vertexCount,indexCount);
+		MapLoadingProfiler::RecordSpeedTreeBasePrepared(dwCRC,c_pszFileName,seed,size,variance,static_cast<unsigned __int64>(file.Size()),bLoadStartValid&&bLoadEndValid&&loadEnd.QuadPart>=loadStart.QuadPart?static_cast<unsigned __int64>(loadEnd.QuadPart-loadStart.QuadPart):0,cpu,vb,ib,vertexCount,indexCount);
+#endif
+#ifdef ENABLE_SPEEDTREE_PERSISTENT_CACHE
+		if (bMetadataResolved)
+			m_mapBaseIdentity.insert(std::map<DWORD, SBaseIdentity>::value_type(dwCRC, kRequestedIdentity));
+#endif
 		m_pMainTreeMap.insert(std::map<DWORD, CSpeedTreeWrapper *>::value_type(dwCRC, pTree));
 
 		file.Destroy();
@@ -103,11 +301,112 @@ CSpeedTreeWrapper* CSpeedTreeForest::CreateInstance(float x, float y, float z, D
 	if (!GetMainTree(dwTreeCRC, &pMainTree, c_szTreeName))
 		return NULL;
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CAreaStageScope kTreeInstanceScope(MapLoadingProfiler::AREA_STAGE_SPEEDTREE_MAKE_INSTANCE);
+#endif
 	CSpeedTreeWrapper* pTreeInst = pMainTree->MakeInstance();
 	pTreeInst->SetPosition(x, y, z);
 	pTreeInst->RegisterBoundingSphere();
 	return pTreeInst;
 }
+
+#ifdef ENABLE_SPEEDTREE_PERSISTENT_CACHE
+void CSpeedTreeForest::ClearForMapTransition()
+{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	const bool bProfileClear = MapLoadingProfiler::IsActive() &&
+		(!m_pMainTreeMap.empty() || !m_listInactiveTrees.empty());
+	if (bProfileClear)
+	{
+		const MapLoadingProfiler::SSpeedTreeLifetime& rkStats = MapLoadingProfiler::GetSpeedTreeLifetime();
+		MapLoadingProfiler::RecordSpeedTreeClearBegin(rkStats.dwBaseCurrent, rkStats.dwInstancesCurrent,
+			rkStats.ullCpuBytes, rkStats.ullVertexBufferBytes, rkStats.ullIndexBufferBytes, rkStats.dwVertexBufferCount, rkStats.dwIndexBufferCount);
+	}
+	DWORD dwActiveBases = 0;
+	DWORD dwInactiveBefore = static_cast<DWORD>(m_listInactiveTrees.size());
+	DWORD dwEmptyActiveBases = 0;
+#endif
+	for (TTreeMap::iterator it = m_pMainTreeMap.begin(); it != m_pMainTreeMap.end(); ++it)
+	{
+		CSpeedTreeWrapper* pMainTree = it->second;
+		UINT uiCount = 0;
+		pMainTree->GetInstances(uiCount);
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		if (bProfileClear)
+		{
+			if (uiCount)
+				++dwActiveBases;
+			else
+				++dwEmptyActiveBases;
+		}
+#endif
+		while (pMainTree->GetInstances(uiCount) && uiCount)
+		{
+			CSpeedTreeWrapper** ppInstances = pMainTree->GetInstances(uiCount);
+			pMainTree->DeleteInstance(ppInstances[0]);
+		}
+
+		std::map<DWORD, SBaseIdentity>::iterator identityIt = m_mapBaseIdentity.find(it->first);
+		if (identityIt != m_mapBaseIdentity.end())
+		{
+			unsigned __int64 ullCpu = 0, ullVertex = 0, ullIndex = 0;
+			DWORD dwVertexCount = 0, dwIndexCount = 0;
+			pMainTree->GetProfilerMemoryEstimate(ullCpu, ullVertex, ullIndex, dwVertexCount, dwIndexCount);
+			const unsigned __int64 ullKnownBytes = ullCpu + ullVertex + ullIndex;
+			if (ullKnownBytes <= c_ullMaxInactiveSpeedTreeKnownBytes)
+			{
+				SInactiveTree kInactive = {};
+				kInactive.pTree = pMainTree;
+				kInactive.kIdentity = identityIt->second;
+				kInactive.ullKnownBytes = ullKnownBytes;
+				m_listInactiveTrees.push_back(kInactive);
+				m_ullInactiveKnownBytes += ullKnownBytes;
+				continue;
+			}
+		}
+		delete pMainTree;
+	}
+	m_pMainTreeMap.clear();
+	m_mapBaseIdentity.clear();
+	EvictInactiveTrees();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	if (bProfileClear)
+	{
+		MapLoadingProfiler::RecordSpeedTreeClearPopulation(dwActiveBases,
+			dwInactiveBefore + dwEmptyActiveBases);
+		MapLoadingProfiler::RecordSpeedTreeClearEnd(static_cast<DWORD>(m_listInactiveTrees.size()));
+	}
+	MapLoadingProfiler::RecordSpeedTreePersistentCacheState(static_cast<DWORD>(m_listInactiveTrees.size()), m_ullInactiveKnownBytes);
+#endif
+}
+
+void CSpeedTreeForest::EvictInactiveTrees()
+{
+	while (!m_listInactiveTrees.empty() &&
+		(m_listInactiveTrees.size() > c_dwMaxInactiveSpeedTreeBases ||
+		 m_ullInactiveKnownBytes > c_ullMaxInactiveSpeedTreeKnownBytes))
+	{
+		TInactiveTreeList::iterator it = m_listInactiveTrees.begin();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		LARGE_INTEGER liStart = {}, liEnd = {};
+		const bool bStartValid = QueryPerformanceCounter(&liStart) != FALSE;
+#endif
+		const unsigned __int64 ullKnownBytes = it->ullKnownBytes;
+		delete it->pTree;
+		m_listInactiveTrees.erase(it);
+		m_ullInactiveKnownBytes = m_ullInactiveKnownBytes >= ullKnownBytes ? m_ullInactiveKnownBytes - ullKnownBytes : 0;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		if (QueryPerformanceCounter(&liEnd) && bStartValid && liEnd.QuadPart >= liStart.QuadPart)
+			MapLoadingProfiler::RecordSpeedTreePersistentCacheEviction(
+				static_cast<unsigned __int64>(liEnd.QuadPart - liStart.QuadPart),
+				static_cast<DWORD>(m_listInactiveTrees.size()), m_ullInactiveKnownBytes);
+		else
+			MapLoadingProfiler::RecordSpeedTreePersistentCacheEviction(0,
+				static_cast<DWORD>(m_listInactiveTrees.size()), m_ullInactiveKnownBytes);
+#endif
+	}
+}
+#endif
 
 void CSpeedTreeForest::DeleteInstance(CSpeedTreeWrapper * pInstance)
 {

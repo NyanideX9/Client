@@ -271,6 +271,21 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 			DWORD dwCharacterRenderTime;
 			DWORD dwEffectRenderTime;
 			DWORD dwItemRenderTime;
+			DWORD dwShadowDrawCalls;
+			DWORD dwWorldDrawCalls;
+			DWORD dwCharacterDrawCalls;
+			DWORD dwEffectDrawCalls;
+			DWORD dwUIDrawCalls;
+			DWORD dwOtherDrawCalls;
+#ifdef ENABLE_RESOURCE_PERFORMANCE_PROFILING
+			DWORD dwCharacterAliveCount;
+			DWORD dwCharacterFrustumCulledCount;
+			DWORD dwCharacterSortInputCount;
+			DWORD dwCharacterRenderedCount;
+			DWORD dwCharacterSortTimeMicroseconds;
+			DWORD dwCharacterFrustumTestTimeMicroseconds;
+			DWORD dwCharacterRenderListTotalTimeMicroseconds;
+#endif
 			DWORD dwPlayerUpdateTime;
 			DWORD dwDrawCalls;
 			DWORD dwTriangles;
@@ -278,8 +293,45 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 			DWORD dwFaceCount;
 			DWORD dwTextureMemory;
 			DWORD dwOnePercentLowFPS;
+#ifdef ENABLE_RESOURCE_PERFORMANCE_PROFILING
+			DWORD dwZeroPointOnePercentLowFPS;
+			DWORD dwAverageFPS;
+			DWORD dwAverageFrameTimeMicroseconds;
+			DWORD dwP50FrameTimeMicroseconds;
+			DWORD dwP95FrameTimeMicroseconds;
+			DWORD dwP99FrameTimeMicroseconds;
+			DWORD dwWorstFrameTimeMicroseconds;
+			DWORD dwP99PointNineFrameTimeMicroseconds;
+			DWORD dwFPSFromP99;
+			DWORD dwFPSFromP99PointNine;
+			DWORD dwOnePercentLowAverageFPS;
+			DWORD dwZeroPointOnePercentLowAverageFPS;
+			DWORD dwWaitTimeMicroseconds;
+			DWORD dwCPUFrameTimeMicroseconds;
+			DWORD dwUpdateTimeMicroseconds;
+			DWORD dwRenderTimeMicroseconds;
+			DWORD dwResourceTimeMicroseconds;
+			DWORD dwReportWriteTimeMicroseconds;
+			DWORD dwMemorySampleTimeMicroseconds;
+			DWORD dwAddressSpaceScanTimeMicroseconds;
+			unsigned __int64 ullFramesOver8Milliseconds;
+			unsigned __int64 ullFramesOver16Milliseconds;
+			unsigned __int64 ullFramesOver33Milliseconds;
+			unsigned __int64 ullFramesOver50Milliseconds;
+			unsigned __int64 ullFramesOver100Milliseconds;
+			unsigned __int64 ullFrameSamples;
+#endif
 			DWORD dwMaxFPS;
 			DWORD dwSystemMemory;
+#ifdef ENABLE_RESOURCE_PERFORMANCE_PROFILING
+			unsigned __int64 ullWorkingSetBytes;
+			unsigned __int64 ullPeakWorkingSetBytes;
+			unsigned __int64 ullPrivateBytes;
+			unsigned __int64 ullPeakPrivateBytes;
+			unsigned __int64 ullVirtualAddressSpaceBytes;
+			unsigned __int64 ullPeakVirtualAddressSpaceBytes;
+			unsigned __int64 ullLargestFreeAddressBlockBytes;
+#endif
 			char szGPUName[128];
 			char szCPUName[128];
 		};
@@ -387,7 +439,7 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		void __UpdateCamera();
 
 #ifdef ENABLE_TEST_BENCHMARK
-		void __UpdateTestBenchmarkLog(DWORD dwCurrentTime);
+		void __UpdateTestBenchmarkLog(DWORD dwCurrentTime, bool bForce = false);
 #endif
 
 		void __SetFullScreenWindow(HWND hWnd, DWORD dwWidth, DWORD dwHeight, DWORD dwBPP);
@@ -523,13 +575,34 @@ class CPythonApplication : public CMSApplication, public CInputKeyboard, public 
 		bool						m_bTestBenchmarkEnabled;
 		DWORD						m_dwTestBenchmarkStartTime;
 		DWORD						m_dwTestBenchmarkLastLogTime;
+		DWORD						m_dwTestBenchmarkGameRenderDrawCalls;
+#ifdef ENABLE_RESOURCE_PERFORMANCE_PROFILING
+		DWORD						m_dwTestBenchmarkLastMemoryTime;
+		DWORD						m_dwTestBenchmarkLastAddressSpaceScanTime;
+#endif
 		FILE*						m_pkTestBenchmarkFile;
 		STestBenchmarkData			m_kTestBenchmarkData;
+#ifdef ENABLE_RESOURCE_PERFORMANCE_PROFILING
+		unsigned __int64		m_aullTestBenchmarkFrameTimes[10001];
+		unsigned __int64		m_ullTestBenchmarkFrameSamples;
+		unsigned __int64		m_ullTestBenchmarkPreviousFrameEndCounter;
+#else
 		DWORD						m_adwTestBenchmarkFrameTimes[1001];
 		DWORD						m_dwTestBenchmarkFrameSamples;
+#endif
+#ifdef ENABLE_RESOURCE_PERFORMANCE_PROFILING
+		unsigned __int64		m_ullTestBenchmarkFrameTimeMicroseconds;
+#endif
 
 		void __InitializeTestBenchmarkSystemInfo();
+#ifdef ENABLE_RESOURCE_PERFORMANCE_PROFILING
+		DWORD __GetTestBenchmarkFramePercentile(DWORD dwPercentileNumerator, DWORD dwPercentileDenominator) const;
+		DWORD __GetTestBenchmarkLowFPS(DWORD dwPercentileNumerator, DWORD dwPercentileDenominator) const;
+		unsigned __int64 __GetTestBenchmarkTailAverageFrameTimeMicroseconds(DWORD dwPercentileNumerator, DWORD dwPercentileDenominator) const;
+		void __UpdateTestBenchmarkMemory(DWORD dwCurrentTime);
+#else
 		DWORD __GetTestBenchmarkOnePercentLowFPS() const;
+#endif
 #endif
 
 		DWORD						m_dwLButtonDownTime;

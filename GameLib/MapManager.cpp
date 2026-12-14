@@ -6,6 +6,9 @@
 #endif
 #include "MapManager.h"
 #include "MapOutdoor.h"
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 #include "PropertyLoader.h"
 
@@ -138,6 +141,9 @@ CMapBase * CMapManager::AllocMap()
 //////////////////////////////////////////////////////////////////////////
 void CMapManager::LoadProperty()
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kMapPropertyScope(MapLoadingProfiler::METRIC_MAP_PROPERTY_LOAD);
+#endif
 	CPropertyLoader PropertyLoader;
 	PropertyLoader.SetPropertyManager(&m_PropertyManager);
 	PropertyLoader.Create("*.*", "Property");
@@ -145,6 +151,9 @@ void CMapManager::LoadProperty()
 
 bool CMapManager::LoadMap(const std::string & c_rstrMapName, float x, float y, float z)
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kLoadMapScope(MapLoadingProfiler::METRIC_MAP_MANAGER_LOADMAP);
+#endif
 	CMapOutdoor& rkMap = GetMapOutdoorRef();
 #ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
 	__InvalidateTerrainHeightRevision();
@@ -167,9 +176,13 @@ bool CMapManager::LoadMap(const std::string & c_rstrMapName, float x, float y, f
 			return false;
 		}
 
-		RegisterEnvironmentData(0, rkMap.GetEnvironmentDataName().c_str());
-
-		SetEnvironmentData(0);
+		{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+			MapLoadingProfiler::CScope kEnvironmentScope(MapLoadingProfiler::METRIC_ENVIRONMENT_SETUP);
+#endif
+			RegisterEnvironmentData(0, rkMap.GetEnvironmentDataName().c_str());
+			SetEnvironmentData(0);
+		}
 	}
 	else
 	{

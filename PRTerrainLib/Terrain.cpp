@@ -1,5 +1,8 @@
 #include "Stdafx.h"
 #include "../eterPack/EterPackManager.h"
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 #include "terrain.h"
 #include <math.h>
@@ -81,12 +84,26 @@ bool CTerrainImpl::LoadHeightMap(const char*c_szFileName)
 	CMappedFile	kMappedFile;
 	LPCVOID		lpcvFileData;
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kPackGetScope(MapLoadingProfiler::METRIC_RAW_PACK_GET);
+		if (!CEterPackManager::Instance().Get(kMappedFile, c_szFileName, &lpcvFileData))
+		{
+			Tracen("Error");
+			TraceError("CTerrainImpl::LoadHeightMap - %s OPEN ERROR", c_szFileName);
+			return false;
+		}
+	}
+	MapLoadingProfiler::AddBytes(MapLoadingProfiler::METRIC_RAW_PACK_GET, kMappedFile.Size());
+	MapLoadingProfiler::CScope kRawCopyScope(MapLoadingProfiler::METRIC_RAW_DATA_COPY_PARSE);
+#else
 	if (!CEterPackManager::Instance().Get(kMappedFile, c_szFileName, &lpcvFileData))
 	{
 		Tracen("Error");
 		TraceError("CTerrainImpl::LoadHeightMap - %s OPEN ERROR", c_szFileName);
 		return false;
 	}
+#endif
 
 	memcpy(m_awRawHeightMap, lpcvFileData, sizeof(WORD)*HEIGHTMAP_RAW_XSIZE*HEIGHTMAP_RAW_YSIZE);
 
@@ -101,11 +118,24 @@ bool CTerrainImpl::LoadAttrMap(const char *c_szFileName)
 	CMappedFile	kMappedFile;
 	LPCVOID		lpcvFileData;
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kPackGetScope(MapLoadingProfiler::METRIC_RAW_PACK_GET);
+		if (!CEterPackManager::Instance().Get(kMappedFile, c_szFileName, &lpcvFileData))
+		{
+			TraceError("CTerrainImpl::LoadAttrMap - %s OPEN ERROR", c_szFileName);
+			return false;
+		}
+	}
+	MapLoadingProfiler::AddBytes(MapLoadingProfiler::METRIC_RAW_PACK_GET, kMappedFile.Size());
+	MapLoadingProfiler::CScope kRawCopyScope(MapLoadingProfiler::METRIC_RAW_DATA_COPY_PARSE);
+#else
 	if (!CEterPackManager::Instance().Get(kMappedFile, c_szFileName, &lpcvFileData))
 	{
 		TraceError("CTerrainImpl::LoadAttrMap - %s OPEN ERROR", c_szFileName);
 		return false;
 	}
+#endif
 
 	DWORD dwFileSize = kMappedFile.Size();
 	BYTE * abFileData = (BYTE *) lpcvFileData;
@@ -173,12 +203,26 @@ bool CTerrainImpl::RAW_LoadTileMap(const char * c_szFileName)
 	CMappedFile	kMappedFile;
 	LPCVOID		lpcvFileData;
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kPackGetScope(MapLoadingProfiler::METRIC_RAW_PACK_GET);
+		if (!CEterPackManager::Instance().Get(kMappedFile, c_szFileName, &lpcvFileData))
+		{
+			Tracen("Error");
+			TraceError("CTerrainImpl::RAW_LoadTileMap - %s OPEN ERROR", c_szFileName);
+			return false;
+		}
+	}
+	MapLoadingProfiler::AddBytes(MapLoadingProfiler::METRIC_RAW_PACK_GET, kMappedFile.Size());
+	MapLoadingProfiler::CScope kRawCopyScope(MapLoadingProfiler::METRIC_RAW_DATA_COPY_PARSE);
+#else
 	if (!CEterPackManager::Instance().Get(kMappedFile, c_szFileName, &lpcvFileData))
 	{
 		Tracen("Error");
 		TraceError("CTerrainImpl::RAW_LoadTileMap - %s OPEN ERROR", c_szFileName);
 		return false;
 	}
+#endif
 
 	memcpy(m_abyTileMap, lpcvFileData, sizeof(BYTE)*(TILEMAP_RAW_XSIZE)*(TILEMAP_RAW_YSIZE));
 
@@ -210,12 +254,26 @@ bool CTerrainImpl::LoadWaterMapFile(const char * c_szFileName)
 	CMappedFile	kMappedFile;
 	LPCVOID		lpcvFileData;
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kPackGetScope(MapLoadingProfiler::METRIC_RAW_PACK_GET);
+		if (!CEterPackManager::Instance().Get(kMappedFile, c_szFileName, &lpcvFileData))
+		{
+			Tracen("Error");
+			TraceError("CTerrainImpl::LoadWaterMap - %s OPEN ERROR", c_szFileName);
+			return false;
+		}
+	}
+	MapLoadingProfiler::AddBytes(MapLoadingProfiler::METRIC_RAW_PACK_GET, kMappedFile.Size());
+	MapLoadingProfiler::CScope kRawCopyScope(MapLoadingProfiler::METRIC_RAW_DATA_COPY_PARSE);
+#else
 	if (!CEterPackManager::Instance().Get(kMappedFile, c_szFileName, &lpcvFileData))
 	{
 		Tracen("Error");
 		TraceError("CTerrainImpl::LoadWaterMap - %s OPEN ERROR", c_szFileName);
 		return false;
 	}
+#endif
 
 	DWORD	dwFileSize = kMappedFile.Size();
 	BYTE*	abFileData = (BYTE*)lpcvFileData;

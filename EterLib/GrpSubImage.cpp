@@ -3,6 +3,7 @@
 #include "../eterBase/FileLoader.h"
 #include "GrpSubImage.h"
 #include "ResourceManager.h"
+#include "GrpImageTexture.h"
 
 char CGraphicSubImage::m_SearchPath[256] = "D:/Ymir Work/UI/";
 
@@ -36,6 +37,10 @@ void CGraphicSubImage::SetImagePointer(CGraphicImage* pImage)
 bool CGraphicSubImage::SetImageFileName(const char* c_szFileName)
 {
 	CResource* pResource = CResourceManager::Instance().GetResourcePointer(c_szFileName);
+#if defined(ENABLE_LOADING_SCREEN_PROFILING)
+	const bool bPayloadWasLoaded = pResource && !pResource->IsEmpty();
+	CLoadingScreenProfiler::Record("image_payload_lookup", c_szFileName, 0, 0, 0, 0, 0, bPayloadWasLoaded ? 1 : 0, 0, pResource ? 0 : -1, 0);
+#endif
 
 	if (!pResource->IsType(CGraphicImage::Type()))
 		return false;
@@ -64,6 +69,10 @@ void CGraphicSubImage::SetSearchPath(const char * c_szFileName)
 
 bool CGraphicSubImage::OnLoad(int iSize, const void* c_pvBuf)
 {
+#if defined(ENABLE_LOADING_SCREEN_PROFILING)
+	const bool bProfileSubParse = CLoadingScreenProfiler::IsLoadingScreenPath(GetFileName());
+	const unsigned __int64 ullSubParseStart = bProfileSubParse ? CLoadingScreenProfiler::GetCounter() : 0;
+#endif
 	if (!c_pvBuf)
 		return false;
 
@@ -122,12 +131,17 @@ bool CGraphicSubImage::OnLoad(int iSize, const void* c_pvBuf)
 		_snprintf(szFileName, sizeof(szFileName), "%s%s", m_SearchPath, c_rstImage.c_str());
 	}
 
+#if defined(ENABLE_LOADING_SCREEN_PROFILING)
+	if (bProfileSubParse)
+		CLoadingScreenProfiler::Record("sub_parse", GetFileName(), static_cast<unsigned int>(iSize), static_cast<unsigned int>(atoi(c_rstRight.c_str()) - atoi(c_rstLeft.c_str())), static_cast<unsigned int>(atoi(c_rstBottom.c_str()) - atoi(c_rstTop.c_str())), 0, 0, -1, 0, 0, CLoadingScreenProfiler::GetElapsedMicroseconds(ullSubParseStart, CLoadingScreenProfiler::GetCounter()));
+#endif
 	SetImageFileName(szFileName);
 
 	SetRectPosition(atoi(c_rstLeft.c_str()),
 					atoi(c_rstTop.c_str()),
 					atoi(c_rstRight.c_str()),
 					atoi(c_rstBottom.c_str()));
+
 
 	return true;
 }

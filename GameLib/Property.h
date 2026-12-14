@@ -4,6 +4,8 @@
 
 class CProperty
 {
+	friend class CPropertyManager;
+
 	public:
 		CProperty(const char * c_pszFileName);
 		~CProperty();

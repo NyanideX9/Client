@@ -6,6 +6,10 @@
 #include "Singleton.h"
 #include "Timer.h"
 
+#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+extern "C" void ClientStartupTraceLogBox(const char*, const char*);
+#endif
+
 const DWORD DEBUG_STRING_MAX_LEN = 1024;
 
 static int isLogFile = false;
@@ -281,6 +285,9 @@ void LogBoxf(const char* c_szFormat, ...)
 
 void LogBox(const char* c_szMsg, const char * c_szCaption, HWND hWnd)
 {
+#if defined(ENABLE_CLIENT_STARTUP_DIAGNOSTICS)
+	ClientStartupTraceLogBox(c_szMsg, c_szCaption);
+#endif
 	if (!hWnd)
 		hWnd = g_PopupHwnd;
 

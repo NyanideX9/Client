@@ -3,6 +3,9 @@
 #include "../EterBase/StepTimer.h"
 #endif
 #include "SnowEnvironment.h"
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 #include "../EterLib/StateManager.h"
 #include "../EterLib/Camera.h"
@@ -516,15 +519,30 @@ bool CSnowEnvironment::Create()
 {
 	Destroy();
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kBlurTextureScope(MapLoadingProfiler::METRIC_SNOW_BLUR_TEXTURE_CREATE);
+#endif
 	if (!__CreateBlurTexture())
 		return false;
-
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	}
+	{
+		MapLoadingProfiler::CScope kGeometryScope(MapLoadingProfiler::METRIC_SNOW_GEOMETRY_CREATE);
+#endif
 	if (!__CreateGeometry())
 		return false;
-
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	}
+	{
+		MapLoadingProfiler::CScope kImageResourceScope(MapLoadingProfiler::METRIC_SNOW_IMAGE_RESOURCE);
+#endif
 	CGraphicImage* pImage = (CGraphicImage*)CResourceManager::Instance().GetResourcePointer("d:/ymir work/special/snow.dds");
 	m_pImageInstance = CGraphicImageInstance::New();
 	m_pImageInstance->SetImagePointer(pImage);
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	}
+#endif
 
 	return true;
 }

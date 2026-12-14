@@ -18,6 +18,9 @@
 #ifdef TELEMETRIA_TELEPORT
 #include "../EterBase/TeleportTiming.h"
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 std::string g_strEffectName = "d:/ymir work/effect/etc/direction/direction_land.mse";
 #ifdef ENABLE_SEARCH_SHOP
@@ -484,6 +487,9 @@ void CPythonBackground::__CreateProperty()
 
 		CPropertyLoader PropertyLoader;
 		PropertyLoader.SetPropertyManager(&m_PropertyManager);
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CScope kPropertyFileScanScope(MapLoadingProfiler::METRIC_BACKGROUND_PROPERTY_FILE_SCAN);
+#endif
 		PropertyLoader.Create("*.*", "Property");
 	}
 	else
@@ -545,12 +551,39 @@ void CPythonBackground::Create()
 	if (!s_isCreateProperty)
 	{
 		s_isCreateProperty = true;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		{
+			MapLoadingProfiler::CScope kPropertyInitializeScope(MapLoadingProfiler::METRIC_BACKGROUND_PROPERTY_INITIALIZE);
+			__CreateProperty();
+		}
+		if (MapLoadingProfiler::IsActive())
+		{
+			MapLoadingProfiler::CScope kPropertyFingerprintScope(MapLoadingProfiler::METRIC_PROPERTY_STATE_FINGERPRINT);
+			unsigned __int64 ullFingerprint = 0;
+			DWORD dwPropertyCount = 0;
+			DWORD dwReservedCount = 0;
+			m_PropertyManager.GetDiagnosticFingerprint(ullFingerprint, dwPropertyCount, dwReservedCount);
+			MapLoadingProfiler::SetPropertyFinalCounts(dwPropertyCount, dwReservedCount);
+			MapLoadingProfiler::SetPropertyStateFingerprint(ullFingerprint);
+		}
+#else
 		__CreateProperty();
+#endif
 	}
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kMapManagerCreateScope(MapLoadingProfiler::METRIC_BACKGROUND_MAP_MANAGER_CREATE);
+		CMapManager::Create();
+	}
+	{
+		MapLoadingProfiler::CScope kSnowCreateScope(MapLoadingProfiler::METRIC_BACKGROUND_SNOW_CREATE);
+		m_SnowEnvironment.Create();
+	}
+#else
 	CMapManager::Create();
-
 	m_SnowEnvironment.Create();
+#endif
 #ifdef ENABLE_EFFECT_TERRAIN_DEFORMATION
 	CEffectManager::SetTerrainHeightProvider(__EffectTerrainHeightQuery, __EffectTerrainRevisionQuery, __EffectTerrainCellScaleQuery);
 #endif
@@ -585,20 +618,46 @@ void CPythonBackground::Update(float fCenterX, float fCenterY, float fCenterZ)
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t1=ELTimer_GetMSec();
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kUpdateMapScope(MapLoadingProfiler::METRIC_UPDATE_MAP);
+		UpdateMap(fCenterX, fCenterY, fCenterZ);
+	}
+#else
 	UpdateMap(fCenterX, fCenterY, fCenterZ);
+#endif
 #ifdef ENABLE_AREA_OPTIMIZATION
 	CMapOutdoor& rkMap = GetMapOutdoorRef();
 	if (rkMap.ConsumeAreaChangedFlag())
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CScope kAreaHeightRefreshScope(MapLoadingProfiler::METRIC_UPDATE_CHARACTER_HEIGHTS);
+#endif
 		CPythonCharacterManager::Instance().RefreshAllCharacterHeights();
+	}
 #endif
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t2=ELTimer_GetMSec();
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kAmbienceScope(MapLoadingProfiler::METRIC_UPDATE_AMBIENCE);
+		UpdateAroundAmbience(fCenterX, fCenterY, fCenterZ);
+	}
+#else
 	UpdateAroundAmbience(fCenterX, fCenterY, fCenterZ);
+#endif
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t3=ELTimer_GetMSec();
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kSnowUpdateScope(MapLoadingProfiler::METRIC_UPDATE_SNOW);
+		m_SnowEnvironment.Update(D3DXVECTOR3(fCenterX, -fCenterY, fCenterZ));
+	}
+#else
 	m_SnowEnvironment.Update(D3DXVECTOR3(fCenterX, -fCenterY, fCenterZ));
+#endif
 
 #ifdef __PERFORMANCE_CHECKER__
 	{
@@ -613,6 +672,10 @@ void CPythonBackground::Update(float fCenterX, float fCenterY, float fCenterZ)
 	}
 #endif
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kPortalUpdateScope(MapLoadingProfiler::METRIC_UPDATE_PORTALS);
+#endif
 	// Portal Process
 
 #ifndef ENABLE_AREA_OPTIMIZATION
@@ -646,7 +709,11 @@ void CPythonBackground::Update(float fCenterX, float fCenterY, float fCenterZ)
 			m_kSet_iShowingPortalID = kGetPortalID.m_kSet_iPortalID;
 		}
 	}
-
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	}
+	{
+		MapLoadingProfiler::CScope kTargetEffectScope(MapLoadingProfiler::METRIC_UPDATE_TARGET_EFFECTS);
+#endif
 	// Target Effect Process
 	{
 		std::map<DWORD, DWORD>::iterator itor = m_kMap_dwTargetID_dwChrID.begin();
@@ -719,6 +786,9 @@ void CPythonBackground::Update(float fCenterX, float fCenterY, float fCenterZ)
 			itor = m_kMap_dwID_kReserveTargetEffect.erase(itor);
 		}
 	}
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	}
+#endif
 }
 
 bool CPythonBackground::__IsSame(std::set<int> & rleft, std::set<int> & rright)
@@ -1093,6 +1163,10 @@ CPythonBackground::TMapInfo* CPythonBackground::GlobalPositionToMapInfo(DWORD dw
 
 void CPythonBackground::Warp(DWORD dwX, DWORD dwY)
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Mark("background_warp_begin");
+	MapLoadingProfiler::CScope kBackgroundWarpScope(MapLoadingProfiler::METRIC_BACKGROUND_WARP);
+#endif
 	TMapInfo* pkMapInfo = GlobalPositionToMapInfo(dwX, dwY);
 	if (!pkMapInfo)
 	{
@@ -1107,10 +1181,16 @@ void CPythonBackground::Warp(DWORD dwX, DWORD dwY)
 	RefreshShadowLevel();
 #endif
 	TMapInfo & rMapInfo = *pkMapInfo;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::SetMapName(rMapInfo.m_strName.c_str());
+#endif
 	assert( (dwX >= rMapInfo.m_dwBaseX) && (dwY >= rMapInfo.m_dwBaseY) );
 
 #ifdef TELEMETRIA_TELEPORT
 	TeleportTiming::Mark("map_start");
+#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Mark("map_start");
 #endif
 
 	if (!LoadMap(rMapInfo.m_strName, float(dwX - rMapInfo.m_dwBaseX), float(dwY - rMapInfo.m_dwBaseY), 0))
@@ -1191,6 +1271,9 @@ void CPythonBackground::Warp(DWORD dwX, DWORD dwY)
 
 #ifdef TELEMETRIA_TELEPORT
 	TeleportTiming::Mark("map_end");
+#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Mark("map_end");
 #endif
 }
 

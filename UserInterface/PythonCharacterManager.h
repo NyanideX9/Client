@@ -109,6 +109,16 @@ class CPythonCharacterManager : public CSingleton<CPythonCharacterManager>, publ
 		static int							GetDeformRenderedCount() { return ms_iDeformRendered; }
 #endif
 
+	#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK)
+		static DWORD					GetBenchmarkAliveCount() { return ms_dwBenchmarkAliveCount; }
+		static DWORD					GetBenchmarkFrustumCulledCount() { return ms_dwBenchmarkFrustumCulledCount; }
+		static DWORD					GetBenchmarkSortInputCount() { return ms_dwBenchmarkSortInputCount; }
+		static DWORD					GetBenchmarkRenderedCount() { return ms_dwBenchmarkRenderedCount; }
+		static DWORD					GetBenchmarkSortTimeMicroseconds() { return ms_dwBenchmarkSortTimeMicroseconds; }
+		static DWORD					GetBenchmarkFrustumTestTimeMicroseconds() { return ms_dwBenchmarkFrustumTestTimeMicroseconds; }
+		static DWORD					GetBenchmarkRenderListTotalTimeMicroseconds() { return ms_dwBenchmarkRenderListTotalTimeMicroseconds; }
+	#endif
+
 		inline CharacterIterator			CharacterInstanceBegin() { return CharacterIterator(m_kAliveInstMap.begin());}
 		inline CharacterIterator			CharacterInstanceEnd() { return CharacterIterator(m_kAliveInstMap.end());}
 
@@ -195,6 +205,16 @@ class CPythonCharacterManager : public CSingleton<CPythonCharacterManager>, publ
 		static int							ms_iDeformSkipped;
 		static int							ms_iDeformRendered;
 #endif
+
+	#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK)
+		static DWORD					ms_dwBenchmarkAliveCount;
+		static DWORD					ms_dwBenchmarkFrustumCulledCount;
+		static DWORD					ms_dwBenchmarkSortInputCount;
+		static DWORD					ms_dwBenchmarkRenderedCount;
+		static DWORD					ms_dwBenchmarkSortTimeMicroseconds;
+		static DWORD					ms_dwBenchmarkFrustumTestTimeMicroseconds;
+		static DWORD					ms_dwBenchmarkRenderListTotalTimeMicroseconds;
+	#endif
 
 	public:
 		class CharacterIterator

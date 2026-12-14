@@ -25,6 +25,9 @@
 #ifdef TELEMETRIA_TELEPORT
 #include "../EterBase/TeleportTiming.h"
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 #ifdef ENABLE_ITEMSHOP
 #include "PythonItemShop.h"
 #endif
@@ -947,32 +950,79 @@ void CPythonNetworkStream::__InitializeGamePhase()
 
 void CPythonNetworkStream::Warp(LONG lGlobalX, LONG lGlobalY)
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::CScope kWarpScope(MapLoadingProfiler::METRIC_NETWORK_WARP);
+	MapLoadingProfiler::Mark("network_warp_begin");
+#endif
 #ifdef ENABLE_FAST_WARP
 	const DWORD dwProfileStart = ELTimer_GetMSec();
 #endif
 	CPythonBackground& rkBgMgr=CPythonBackground::Instance();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kDestroyScope(MapLoadingProfiler::METRIC_BACKGROUND_DESTROY);
+		rkBgMgr.Destroy();
+	}
+	{
+		MapLoadingProfiler::CScope kCreateScope(MapLoadingProfiler::METRIC_BACKGROUND_CREATE);
+		rkBgMgr.Create();
+	}
+	rkBgMgr.Warp(lGlobalX, lGlobalY);
+	MapLoadingProfiler::Mark("background_warp_return");
+#else
 	rkBgMgr.Destroy();
 	rkBgMgr.Create();
 	rkBgMgr.Warp(lGlobalX, lGlobalY);
+#endif
 	//rkBgMgr.SetShadowLevel(CPythonBackground::SHADOW_ALL);
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kPostLoadMapScope(MapLoadingProfiler::METRIC_BACKGROUND_POST_LOADMAP);
+#endif
 #if defined(__BL_SHADOW_RENDER_QUALITY_OPTION__)
 	rkBgMgr.RefreshShadowTargetLevel();
 	rkBgMgr.RefreshShadowQualityLevel();
 #else
 	rkBgMgr.RefreshShadowLevel();
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	}
+#endif
 
 	LONG lLocalX = lGlobalX;
 	LONG lLocalY = lGlobalY;
 	__GlobalPositionToLocalPosition(lLocalX, lLocalY);
 #ifdef ENABLE_AREA_OPTIMIZATION
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CAreaPhaseScope kPostWarpAreaPhase(MapLoadingProfiler::AREA_PHASE_POST_WARP_UPDATE);
+		MapLoadingProfiler::CScope kPostWarpUpdateScope(MapLoadingProfiler::METRIC_POST_WARP_UPDATE);
+		CPythonBackground::Instance().Update(float(lLocalX), float(lLocalY), 0.0f);
+	}
+#else
 	CPythonBackground::Instance().Update(float(lLocalX), float(lLocalY), 0.0f);
 #endif
+#endif
 
-	float fHeight = CPythonBackground::Instance().GetHeight(float(lLocalX), float(lLocalY));
+	float fHeight;
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kGetHeightScope(MapLoadingProfiler::METRIC_WARP_GET_HEIGHT);
+		fHeight = CPythonBackground::Instance().GetHeight(float(lLocalX), float(lLocalY));
+	}
+#else
+	fHeight = CPythonBackground::Instance().GetHeight(float(lLocalX), float(lLocalY));
+#endif
 
 	IAbstractApplication& rkApp=IAbstractApplication::GetSingleton();
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kCameraScope(MapLoadingProfiler::METRIC_WARP_CAMERA_SETUP);
+		rkApp.SetCenterPosition(float(lLocalX), float(lLocalY), fHeight);
+	}
+#else
 	rkApp.SetCenterPosition(float(lLocalX), float(lLocalY), fHeight);
+#endif
 
 	__ShowMapName(lLocalX, lLocalY);
 
@@ -982,9 +1032,17 @@ void CPythonNetworkStream::Warp(LONG lGlobalX, LONG lGlobalY)
 	CInstanceBase* pMain = CPythonCharacterManager::Instance().GetMainInstancePtr();
 	if (pMain)
 		pMain->NEW_SetPixelPosition(TPixelPosition(float(lLocalX), float(lLocalY), fHeight));
-	CPythonCharacterManager::Instance().RefreshAllCharacterHeights();
+	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CScope kHeightRefreshScope(MapLoadingProfiler::METRIC_WARP_CHARACTER_HEIGHTS);
+#endif
+		CPythonCharacterManager::Instance().RefreshAllCharacterHeights();
+	}
 	m_bRefreshHeightsAfterWarp = true;
 	m_iRefreshHeightsAfterWarpFramesLeft = 30;
+#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Mark("network_warp_end");
 #endif
 
 #ifdef ENABLE_FAST_WARP
@@ -1032,9 +1090,17 @@ void CPythonNetworkStream::__LeaveGamePhase()
 
 void CPythonNetworkStream::SetGamePhase()
 {
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Mark("phase_game");
+#endif
 	#ifdef TELEMETRIA_TELEPORT
 	TeleportTiming::Mark("phase_game");
 	#endif
+
+#ifdef ENABLE_LOGIN_FLOW_PROFILING
+	// LOGIN_BASELINE_T1: podsumowanie klatek loadingu i licznikow sieci
+	__LoginNetLogSummary();
+#endif
 
 	if ("Game"!=m_strPhase)
 		m_phaseLeaveFunc.Run();
@@ -1644,6 +1710,10 @@ bool CPythonNetworkStream::RecvWarpPacket()
 	if (!Recv(sizeof(kWarpPacket), &kWarpPacket))
 		return false;
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Begin("warp");
+	MapLoadingProfiler::Mark("warp_packet_received");
+#endif
 #ifdef TELEMETRIA_TELEPORT
 	TeleportTiming::Begin("warp", CPythonBackground::Instance().GetWarpMapName());
 #endif

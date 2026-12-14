@@ -14,19 +14,18 @@ namespace PlayerSettingsModuleLoading
 
 const std::vector<std::string> kGrannyFiles =
 {
-//	"ikashop/lite/shop.gr2",
 	"d:/ymir work/monster/metinstone/metinstone_01.gr2",
 	"d:/ymir work/monster/stray_dog/stray_dog.gr2",
 	"d:/ymir work/monster/stray_dog/stray_dog_lod_01.gr2",
 	"d:/ymir work/monster/wild_boar/red_wild_boar.gr2",
 	"d:/ymir work/monster/wolf/wolf_gray.gr2",
-
-
 	"d:/ymir work/npc2/privateshop/privateshop.gr2",
 	"d:/ymir work/npc2/privateshop/privateshop_.gr2",
 	"d:/ymir work/monster/metinstone_02/metinstone_10.gr2",
+};
 
-
+const std::vector<std::string> kDeferredGrannyFiles =
+{
 	"d:/ymir work/pc/assassin/assassin_5_1.gr2",
 	"d:/ymir work/pc/assassin/assassin_5_1_lod_02.gr2",
 	"d:/ymir work/pc/assassin/assassin_5_1_lod_03.gr2",

@@ -8,6 +8,10 @@
 #include "../eterLib/Camera.h"
 #include "../eterLib/GrpScreen.h"
 
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK)
+#include "../EterLib/ResourceManager.h"
+#endif
+
 #ifdef ENABLE_EFFECT_LIMIT
 #include "../EffectLib/EffectManager.h"
 #endif
@@ -48,6 +52,25 @@ DWORD CPythonCharacterManager::ms_dwFrameCounter = 0;
 #ifdef ENABLE_DEFORM_CULLING
 int CPythonCharacterManager::ms_iDeformSkipped = 0;
 int CPythonCharacterManager::ms_iDeformRendered = 0;
+#endif
+
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK)
+DWORD CPythonCharacterManager::ms_dwBenchmarkAliveCount = 0;
+DWORD CPythonCharacterManager::ms_dwBenchmarkFrustumCulledCount = 0;
+DWORD CPythonCharacterManager::ms_dwBenchmarkSortInputCount = 0;
+DWORD CPythonCharacterManager::ms_dwBenchmarkRenderedCount = 0;
+DWORD CPythonCharacterManager::ms_dwBenchmarkSortTimeMicroseconds = 0;
+DWORD CPythonCharacterManager::ms_dwBenchmarkFrustumTestTimeMicroseconds = 0;
+DWORD CPythonCharacterManager::ms_dwBenchmarkRenderListTotalTimeMicroseconds = 0;
+
+static DWORD GetCharacterBenchmarkTimeMicroseconds(unsigned __int64 ullStart, unsigned __int64 ullEnd)
+{
+	if (ullEnd < ullStart)
+		return 0;
+
+	const unsigned __int64 ullElapsed = CResourceManager::GetPerformanceTimeMicroseconds(ullStart, ullEnd);
+	return ullElapsed > 0xFFFFFFFFULL ? 0xFFFFFFFFUL : (DWORD)ullElapsed;
+}
 #endif
 
 void CPythonCharacterManager::ResetCullingStats()
@@ -716,6 +739,18 @@ void CPythonCharacterManager::__RenderSortedAliveActorList()
 {
 	ResetCullingStats();
 
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK)
+	ms_dwBenchmarkAliveCount = (DWORD)m_kAliveInstMap.size();
+	ms_dwBenchmarkFrustumCulledCount = 0;
+	ms_dwBenchmarkSortInputCount = 0;
+	ms_dwBenchmarkRenderedCount = 0;
+	ms_dwBenchmarkSortTimeMicroseconds = 0;
+	ms_dwBenchmarkFrustumTestTimeMicroseconds = 0;
+	ms_dwBenchmarkRenderListTotalTimeMicroseconds = 0;
+	const bool bBenchmarkProfilingEnabled = CResourceManager::Instance().IsPerformanceProfilingEnabled();
+	const unsigned __int64 ullRenderListStart = bBenchmarkProfilingEnabled ? CResourceManager::GetPerformanceCounter() : 0;
+#endif
+
 	CInstanceBase* pkInstMain = GetMainInstancePtr();
 	if (pkInstMain)
 	{
@@ -732,14 +767,54 @@ void CPythonCharacterManager::__RenderSortedAliveActorList()
 	CCamera* pCamera = CCameraManager::Instance().GetCurrentCamera();
 #ifdef ENABLE_REDUCE_OVERDRAW_PERFORMANCE
 	if (!pCamera)
+	{
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK)
+		if (bBenchmarkProfilingEnabled)
+			ms_dwBenchmarkRenderListTotalTimeMicroseconds = GetCharacterBenchmarkTimeMicroseconds(ullRenderListStart, CResourceManager::GetPerformanceCounter());
+#endif
 		return;
+	}
 #endif
 #endif
 
 	TCharacterInstanceMap& rkMap_pkInstAlive=m_kAliveInstMap;
 	TCharacterInstanceMap::iterator i;
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK) && defined(ENABLE_EARLY_CHARACTER_FRUSTUM_CULLING) && defined(ENABLE_FRUSTUM_CULLING)
+	const unsigned __int64 ullFrustumTestStart = bBenchmarkProfilingEnabled ? CResourceManager::GetPerformanceCounter() : 0;
+	bool bFrustumTestExecuted = false;
+#endif
 	for (i=rkMap_pkInstAlive.begin(); i!=rkMap_pkInstAlive.end(); ++i)
-		s_kVct_pkInstAliveSort.push_back(i->second);
+	{
+		CInstanceBase* pInstance = i->second;
+#if defined(ENABLE_EARLY_CHARACTER_FRUSTUM_CULLING) && defined(ENABLE_FRUSTUM_CULLING)
+		if (pkInstMain)
+		{
+			#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK)
+			bFrustumTestExecuted = true;
+			#endif
+			++ms_iTotalCount;
+
+			D3DXVECTOR3 v3Center;
+			float fRadius = 0.0f;
+			if (pInstance->GetGraphicThingInstanceRef().GetBoundingSphere(v3Center, fRadius) &&
+				CScreen::GetFrustum().ViewVolumeTest(Vector3d(v3Center.x, v3Center.y, v3Center.z), fRadius) == VS_OUTSIDE)
+			{
+				++ms_iCulledCount;
+				continue;
+			}
+		}
+#endif
+		s_kVct_pkInstAliveSort.push_back(pInstance);
+	}
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK) && defined(ENABLE_EARLY_CHARACTER_FRUSTUM_CULLING) && defined(ENABLE_FRUSTUM_CULLING)
+	if (bBenchmarkProfilingEnabled && bFrustumTestExecuted)
+		ms_dwBenchmarkFrustumTestTimeMicroseconds = GetCharacterBenchmarkTimeMicroseconds(ullFrustumTestStart, CResourceManager::GetPerformanceCounter());
+#endif
+
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK)
+	ms_dwBenchmarkSortInputCount = (DWORD)s_kVct_pkInstAliveSort.size();
+	const unsigned __int64 ullSortStart = bBenchmarkProfilingEnabled ? CResourceManager::GetPerformanceCounter() : 0;
+#endif
 
 #if defined(ENABLE_REDUCE_OVERDRAW_PERFORMANCE) || defined(ENABLE_CHAR_RENDER_LIMIT)
 	if (pCamera)
@@ -761,6 +836,11 @@ void CPythonCharacterManager::__RenderSortedAliveActorList()
 	}
 #else
 	std::sort(s_kVct_pkInstAliveSort.begin(), s_kVct_pkInstAliveSort.end(), LessCharacterInstancePtrRenderOrder());
+#endif
+
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK)
+	if (bBenchmarkProfilingEnabled)
+		ms_dwBenchmarkSortTimeMicroseconds = GetCharacterBenchmarkTimeMicroseconds(ullSortStart, CResourceManager::GetPerformanceCounter());
 #endif
 
 #ifdef ENABLE_RENDER_MODE_GROUPING
@@ -795,7 +875,7 @@ void CPythonCharacterManager::__RenderSortedAliveActorList()
 		}
 #endif
 
-#ifdef ENABLE_FRUSTUM_CULLING
+#if defined(ENABLE_FRUSTUM_CULLING) && !defined(ENABLE_EARLY_CHARACTER_FRUSTUM_CULLING)
 		if (pkInstMain)
 		{
 			++ms_iTotalCount;
@@ -868,6 +948,13 @@ void CPythonCharacterManager::__RenderSortedAliveActorList()
 
 #ifdef ENABLE_GPU_SKINNING
 	MODELSHADER.EndBatch();
+#endif
+
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING) && defined(ENABLE_TEST_BENCHMARK)
+	ms_dwBenchmarkFrustumCulledCount = ms_iCulledCount > 0 ? (DWORD)ms_iCulledCount : 0;
+	ms_dwBenchmarkRenderedCount = ms_iRenderedCount > 0 ? (DWORD)ms_iRenderedCount : 0;
+	if (bBenchmarkProfilingEnabled)
+		ms_dwBenchmarkRenderListTotalTimeMicroseconds = GetCharacterBenchmarkTimeMicroseconds(ullRenderListStart, CResourceManager::GetPerformanceCounter());
 #endif
 }
 

@@ -96,6 +96,9 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		bool SendSpecial(int nLen, void * pvBuf);
 
 		void StartGame();
+#ifdef ENABLE_ADAPTIVE_PROGRESSIVE_LOADING
+		bool IsGamePhase() const { return m_strPhase == "Game"; }
+#endif
 		void Warp(LONG lGlobalX, LONG lGlobalY);
 #ifdef ENABLE_AREA_OPTIMIZATION
 		void TryRefreshHeightsAfterWarp();
@@ -151,6 +154,7 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 #endif
 
 		UINT		GetAccountCharacterSlotDatau(UINT iSlot, UINT eType);
+		bool		GetAccountCharacterSlotPosition(UINT iSlot, LONG* plX, LONG* plY);
 		const char* GetAccountCharacterSlotDataz(UINT iSlot, UINT eType);
 
 		// SUPPORT_BGM
@@ -463,6 +467,13 @@ class CPythonNetworkStream : public CNetworkStream, public CSingleton<CPythonNet
 		void SetSelectPhase();
 		void SetLoadingPhase();
 		void SetGamePhase();
+
+#ifdef ENABLE_LOGIN_FLOW_PROFILING
+		// LOGIN_BASELINE_T1: statystyki klatek/przerwy sieci w fazie logowania
+		void __LoginNetTrackProcess(DWORD dwGapMs);
+		void __LoginNetResetLoadingStats();
+		void __LoginNetLogSummary();
+#endif
 		void ClosePhase();
 
 		// Login Phase

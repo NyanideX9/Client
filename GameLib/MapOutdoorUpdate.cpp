@@ -13,6 +13,9 @@
 #ifdef TELEMETRIA_TELEPORT
 #include "../EterBase/TeleportTiming.h"
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 class PCBlocker_CDynamicSphereInstanceVector
 {
@@ -71,6 +74,9 @@ bool CMapOutdoor::Update(float fX, float fY, float fZ)
 		(m_CurCoordinate.m_sTerrainCoordX/LOAD_SIZE_WIDTH) != (sCoordX/LOAD_SIZE_WIDTH) ||
 		(m_CurCoordinate.m_sTerrainCoordY/LOAD_SIZE_WIDTH) != (sCoordY/LOAD_SIZE_WIDTH) )
 	{
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		MapLoadingProfiler::CScope kSectorWindowLoadScope(MapLoadingProfiler::METRIC_SECTOR_WINDOW_LOAD);
+#endif
 		if (bNeedInit)
 		{
 			m_PrevCoordinate.m_sTerrainCoordX = sCoordX;
@@ -125,30 +131,79 @@ bool CMapOutdoor::Update(float fX, float fY, float fZ)
 #endif
 #ifdef ENABLE_STEPTIMER_FPS
 	const float now = static_cast<float>(DX::StepTimer::instance().GetTotalSeconds());
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kSpeedTreeUpdateScope(MapLoadingProfiler::METRIC_UPDATE_SPEEDTREE);
+#endif
 	CSpeedTreeForestDirectX8::Instance().UpdateSystem(now);
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	}
+#endif
 #else
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kSpeedTreeUpdateScope(MapLoadingProfiler::METRIC_UPDATE_SPEEDTREE);
+#endif
 	CSpeedTreeForestDirectX8::Instance().UpdateSystem(CTimer::Instance().GetCurrentSecond());
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	}
+#endif
 #endif
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t4=ELTimer_GetMSec();
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kGarbageUpdateScope(MapLoadingProfiler::METRIC_UPDATE_GARBAGE);
+		__UpdateGarvage();
+	}
+#else
 	__UpdateGarvage();
+#endif
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t5=ELTimer_GetMSec();
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kTerrainUpdateScope(MapLoadingProfiler::METRIC_UPDATE_TERRAIN);
+		UpdateTerrain(fX, fY);
+	}
+#else
 	UpdateTerrain(fX, fY);
+#endif
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t6=ELTimer_GetMSec();
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kAreaUpdateScope(MapLoadingProfiler::METRIC_UPDATE_AREAS);
+		__UpdateArea(v3Player);
+	}
+#else
 	__UpdateArea(v3Player);
+#endif
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t7=ELTimer_GetMSec();
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kSkyUpdateScope(MapLoadingProfiler::METRIC_UPDATE_SKY);
+		UpdateSky();
+	}
+#else
 	UpdateSky();
+#endif
 #ifdef __PERFORMANCE_CHECKER__
 	DWORD t8=ELTimer_GetMSec();
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kHeightCacheUpdateScope(MapLoadingProfiler::METRIC_UPDATE_HEIGHT_CACHE);
+		__HeightCache_Update();
+	}
+#else
 	__HeightCache_Update();
+#endif
 
 #ifdef __PERFORMANCE_CHECKER__
 	{

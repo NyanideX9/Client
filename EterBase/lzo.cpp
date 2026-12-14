@@ -5,6 +5,9 @@
 #include "lzo.h"
 #include "tea.h"
 #include "debug.h"
+#ifdef ENABLE_LZ4_PACK_COMPRESSION
+#include <lz4/lz4-link.h>
+#endif
 
 #define dbg_printf
 
@@ -149,25 +152,28 @@ void CLZObject::BeginCompressInBuffer(const void * pvIn, UINT uiInLen, void * /*
 
 bool CLZObject::Compress()
 {
-    UINT	iOutLen;
-    BYTE *	pbBuffer;
-
+    UINT    iOutLen;
+    BYTE *  pbBuffer;
+    
     pbBuffer = m_pbBuffer + sizeof(THeader);
     *(DWORD *) pbBuffer = ms_dwFourCC;
     pbBuffer += sizeof(DWORD);
 
-#if defined( LZO1X_999_MEM_COMPRESS )
-    int r = lzo1x_999_compress((BYTE *) m_pbIn, m_pHeader->dwRealSize, pbBuffer, (lzo_uint*) &iOutLen, CLZO::Instance().GetWorkMemory());
+#ifdef ENABLE_LZ4_PACK_COMPRESSION
+    int destBufferSize = LZ4_compressBound(m_pHeader->dwRealSize);
+    iOutLen = LZ4_compress_default((const char*)m_pbIn, (char*)pbBuffer, m_pHeader->dwRealSize, destBufferSize);
+    if (iOutLen < 1)
+        return false;
 #else
-    int r = lzo1x_1_compress((BYTE *) m_pbIn, m_pHeader->dwRealSize, pbBuffer, (lzo_uint*) &iOutLen, CLZO::Instance().GetWorkMemory());
+#if defined( LZO1X_999_MEM_COMPRESS )
+    int r = lzo1x_999_compress((BYTE*)m_pbIn, m_pHeader->dwRealSize, pbBuffer, (lzo_uint*)&iOutLen, CLZO::Instance().GetWorkMemory());
+#else
+    int r = lzo1x_1_compress((BYTE*)m_pbIn, m_pHeader->dwRealSize, pbBuffer, (lzo_uint*)&iOutLen, CLZO::Instance().GetWorkMemory());
 #endif
-
     if (LZO_E_OK != r)
-    {
-		TraceError("LZO: lzo1x_999_compress failed");
-		return false;
-    }
-
+        return false;
+#endif
+    
     m_pHeader->dwCompressedSize = iOutLen;
     m_bCompressed = true;
     return true;
@@ -268,25 +274,46 @@ bool CLZObject::Decompress(DWORD * pdwKey)
 			TraceError("LZObject: key incorrect");
 			return false;
 		}
-
+#ifdef ENABLE_LZ4_PACK_COMPRESSION
+        {
+            int iLZ4Size = LZ4_decompress_safe((const char*)(pbDecryptedBuffer + sizeof(DWORD)), (char*)m_pbBuffer, m_pHeader->dwCompressedSize, m_pHeader->dwRealSize);
+            if (iLZ4Size == (int)m_pHeader->dwRealSize)
+                uiSize = (UINT)iLZ4Size;
+            else
+            {
+                lzo_uint lzoSize = m_pHeader->dwRealSize;
+                r = lzo1x_decompress(pbDecryptedBuffer + sizeof(DWORD), m_pHeader->dwCompressedSize, m_pbBuffer, &lzoSize, NULL);
+                uiSize = (LZO_E_OK == r && lzoSize == m_pHeader->dwRealSize) ? (UINT)lzoSize : (UINT)iLZ4Size;
+            }
+        }
+#else
 		if (LZO_E_OK != (r = lzo1x_decompress(pbDecryptedBuffer + sizeof(DWORD), m_pHeader->dwCompressedSize, m_pbBuffer, (lzo_uint*) &uiSize, NULL)))
 		{
 			TraceError("LZObject: Decompress failed(decrypt) ret %d\n", r);
 			return false;
 		}
+#endif
     }
     else
     {
-		uiSize = m_pHeader->dwRealSize;
-
-		//if (LZO_E_OK != (r = lzo1x_decompress_safe(m_pbIn, m_pHeader->dwCompressedSize, m_pbBuffer, (lzo_uint*) &uiSize, NULL)))
-		if (LZO_E_OK != (r = lzo1x_decompress(m_pbIn, m_pHeader->dwCompressedSize, m_pbBuffer, (lzo_uint*) &uiSize, NULL)))
-		{
-			TraceError("LZObject: Decompress failed : ret %d, CompressedSize %d\n", r, m_pHeader->dwCompressedSize);
-			return false;
-		}
+        uiSize = m_pHeader->dwRealSize;
+#ifdef ENABLE_LZ4_PACK_COMPRESSION
+        {
+            int iLZ4Size = LZ4_decompress_safe((const char*)m_pbIn, (char*)m_pbBuffer, m_pHeader->dwCompressedSize, m_pHeader->dwRealSize);
+            if (iLZ4Size == (int)m_pHeader->dwRealSize)
+                uiSize = (UINT)iLZ4Size;
+            else
+            {
+                lzo_uint lzoSize = m_pHeader->dwRealSize;
+                r = lzo1x_decompress(m_pbIn, m_pHeader->dwCompressedSize, m_pbBuffer, &lzoSize, NULL);
+                uiSize = (LZO_E_OK == r && lzoSize == m_pHeader->dwRealSize) ? (UINT)lzoSize : (UINT)iLZ4Size;
+            }
+        }
+#else
+        if (LZO_E_OK != (r = lzo1x_decompress(m_pbIn, m_pHeader->dwCompressedSize, m_pbBuffer, (lzo_uint*)&uiSize, NULL)))
+            return false;
+#endif
     }
-
     if (uiSize != m_pHeader->dwRealSize)
     {
 		TraceError("LZObject: Size differs");
@@ -295,7 +322,6 @@ bool CLZObject::Decompress(DWORD * pdwKey)
 
     return true;
 }
-
 bool CLZObject::Encrypt(DWORD * pdwKey)
 {
     if (!m_bCompressed)

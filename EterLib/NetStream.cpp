@@ -8,6 +8,32 @@
 
 //#define _PACKETDUMP
 
+#ifdef ENABLE_TEST_BENCHMARK
+static unsigned __int64 GetCipherPerformanceCounter()
+{
+	LARGE_INTEGER liCounter;
+	if (!QueryPerformanceCounter(&liCounter))
+		return 0;
+
+	return static_cast<unsigned __int64>(liCounter.QuadPart);
+}
+
+static unsigned __int64 GetCipherPerformanceTimeMicroseconds(unsigned __int64 ullStart, unsigned __int64 ullEnd)
+{
+	if (!ullStart || ullEnd <= ullStart)
+		return 0;
+
+	static LARGE_INTEGER s_liFrequency = {};
+	if (!s_liFrequency.QuadPart)
+		QueryPerformanceFrequency(&s_liFrequency);
+
+	if (!s_liFrequency.QuadPart)
+		return 0;
+
+	return (ullEnd - ullStart) * 1000000ULL / static_cast<unsigned __int64>(s_liFrequency.QuadPart);
+}
+#endif
+
 #ifndef _IMPROVED_PACKET_ENCRYPTION_
 void CNetworkStream::SetSecurityMode(bool isSecurityMode, const char* c_szTeaKey)
 {
@@ -106,8 +132,27 @@ bool CNetworkStream::__RecvInternalBuffer()
 			return false;
 		}
 
+		// LOGIN_BASELINE_T1
+		if (recvSize > 0)
+		{
+			++m_dwNetRecvCalls;
+			m_dwNetRecvBytes += recvSize;
+		}
+
 		if (IsSecurityMode()) {
+#ifdef ENABLE_TEST_BENCHMARK
+			const unsigned __int64 ullCipherStart = m_bCipherPerformanceProfilingEnabled && recvSize > 0
+				? GetCipherPerformanceCounter() : 0;
+#endif
 			m_cipher.Decrypt(m_recvBuf + m_recvBufInputPos, recvSize);
+#ifdef ENABLE_TEST_BENCHMARK
+			if (ullCipherStart)
+			{
+				m_kCipherPerformanceStats.ullDecryptBytes += static_cast<unsigned __int64>(recvSize);
+				m_kCipherPerformanceStats.ullDecryptTimeMicroseconds += GetCipherPerformanceTimeMicroseconds(
+					ullCipherStart, GetCipherPerformanceCounter());
+			}
+#endif
 		}
 
 		m_recvBufInputPos += recvSize;
@@ -134,6 +179,13 @@ bool CNetworkStream::__RecvInternalBuffer()
 			else if (recvSize == 0)
 			{
 				return false;
+			}
+
+			// LOGIN_BASELINE_T1
+			if (recvSize > 0)
+			{
+				++m_dwNetRecvCalls;
+				m_dwNetRecvBytes += recvSize;
 			}
 
 			m_recvTEABufInputPos += recvSize;
@@ -189,6 +241,13 @@ bool CNetworkStream::__RecvInternalBuffer()
 				return false;
 			}
 
+			// LOGIN_BASELINE_T1
+			if (recvSize > 0)
+			{
+				++m_dwNetRecvCalls;
+				m_dwNetRecvBytes += recvSize;
+			}
+
 			m_recvBufInputPos += recvSize;
 		}
 	}
@@ -207,7 +266,19 @@ bool CNetworkStream::__SendInternalBuffer()
 		return true;
 
 	if (IsSecurityMode()) {
+#ifdef ENABLE_TEST_BENCHMARK
+		const unsigned __int64 ullCipherStart = m_bCipherPerformanceProfilingEnabled
+			? GetCipherPerformanceCounter() : 0;
+#endif
 		m_cipher.Encrypt(m_sendBuf + m_sendBufOutputPos, dataSize);
+#ifdef ENABLE_TEST_BENCHMARK
+		if (ullCipherStart)
+		{
+			m_kCipherPerformanceStats.ullEncryptBytes += static_cast<unsigned __int64>(dataSize);
+			m_kCipherPerformanceStats.ullEncryptTimeMicroseconds += GetCipherPerformanceTimeMicroseconds(
+				ullCipherStart, GetCipherPerformanceCounter());
+		}
+#endif
 	}
 
 	int sendSize = send(m_sock, m_sendBuf+m_sendBufOutputPos, dataSize, 0);
@@ -215,6 +286,9 @@ bool CNetworkStream::__SendInternalBuffer()
 		return false;
 
 	m_sendBufOutputPos+=sendSize;
+
+	// LOGIN_BASELINE_T1
+	++m_dwNetFlushCalls;
 
 	__PopSendBuffer();
 #else
@@ -240,6 +314,9 @@ bool CNetworkStream::__SendInternalBuffer()
 				memmove(m_sendTEABuf, m_sendTEABuf+sendSize, m_sendTEABufInputPos-sendSize);
 
 			m_sendTEABufInputPos-=sendSize;
+
+			// LOGIN_BASELINE_T1
+			++m_dwNetFlushCalls;
 		}
 
 		__PopSendBuffer();
@@ -255,6 +332,9 @@ bool CNetworkStream::__SendInternalBuffer()
 			return false;
 
 		m_sendBufOutputPos+=sendSize;
+
+		// LOGIN_BASELINE_T1
+		++m_dwNetFlushCalls;
 
 		__PopSendBuffer();
 	}
@@ -417,6 +497,23 @@ bool CNetworkStream::Connect(const CNetworkAddress& c_rkNetAddr, int limitSec)
 
 	DWORD arg = 1;
 	ioctlsocket(m_sock, FIONBIO, &arg);	// Non-blocking mode
+
+#ifdef ENABLE_LOGIN_TCP_NODELAY
+	{
+		// LOGIN_BASELINE_T1: test A/B - wylaczenie Nagle dla malych pakietow logowania
+		BOOL bNoDelay = TRUE;
+		if (setsockopt(m_sock, IPPROTO_TCP, TCP_NODELAY, (const char*)&bNoDelay, sizeof(bNoDelay)) == SOCKET_ERROR)
+			Tracenf("TCP_NODELAY setsockopt failed: %d", WSAGetLastError());
+		else
+		{
+			const DWORD dwIP = m_addr.GetIP();
+			Tracenf("TCP_NODELAY enabled for %d.%d.%d.%d:%d",
+				(int)(dwIP & 0xff), (int)((dwIP >> 8) & 0xff),
+				(int)((dwIP >> 16) & 0xff), (int)((dwIP >> 24) & 0xff),
+				m_addr.GetPort());
+		}
+	}
+#endif
 
 	if (connect(m_sock, reinterpret_cast<PSOCKADDR>(&m_addr), m_addr.GetSize()) == SOCKET_ERROR)
 	{
@@ -813,6 +910,10 @@ bool CNetworkStream::Send(int size, const char * pSrcBuf)
 
 	memcpy(m_sendBuf + m_sendBufInputPos, pSrcBuf, size);
 	m_sendBufInputPos += size;
+
+	// LOGIN_BASELINE_T1
+	++m_dwNetSentPackets;
+	m_dwNetSentBytes += size;
 
 #ifdef _PACKETDUMP
 	if (*pSrcBuf != 0 )
@@ -2970,8 +3071,20 @@ CNetworkStream::CNetworkStream()
 #ifndef _IMPROVED_PACKET_ENCRYPTION_
 	m_isSecurityMode = false;
 #endif
+
+#ifdef ENABLE_TEST_BENCHMARK
+	m_bCipherPerformanceProfilingEnabled = false;
+	ResetCipherPerformanceStats();
+#endif
 	m_isOnline = false;
 	m_connectLimitTime = 0;
+
+	// LOGIN_BASELINE_T1: liczniki sieciowe
+	m_dwNetSentPackets = 0;
+	m_dwNetSentBytes = 0;
+	m_dwNetRecvCalls = 0;
+	m_dwNetRecvBytes = 0;
+	m_dwNetFlushCalls = 0;
 
 	m_recvTEABuf = NULL;
 	m_recvTEABufSize = 0;
@@ -2998,6 +3111,24 @@ CNetworkStream::CNetworkStream()
 	memcpy(&m_kVec_bSequenceTable[0], s_bSequenceTable, sizeof(BYTE) * SEQUENCE_TABLE_SIZE);
 #endif
 }
+
+#ifdef ENABLE_TEST_BENCHMARK
+void CNetworkStream::SetCipherPerformanceProfilingEnabled(bool bEnabled)
+{
+	m_bCipherPerformanceProfilingEnabled = bEnabled;
+}
+
+void CNetworkStream::ResetCipherPerformanceStats()
+{
+	ZeroMemory(&m_kCipherPerformanceStats, sizeof(m_kCipherPerformanceStats));
+}
+
+void CNetworkStream::GetCipherPerformanceStats(TCipherPerformanceStats* pStats) const
+{
+	if (pStats)
+		*pStats = m_kCipherPerformanceStats;
+}
+#endif
 
 CNetworkStream::~CNetworkStream()
 {

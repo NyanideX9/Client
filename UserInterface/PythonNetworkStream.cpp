@@ -14,6 +14,9 @@
 #ifdef TELEMETRIA_TELEPORT
 #include "../EterBase/TeleportTiming.h"
 #endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 // MARK_BUG_FIX
 static DWORD gs_nextDownloadMarkTime = 0;
@@ -528,6 +531,20 @@ UINT CPythonNetworkStream::GetAccountCharacterSlotDatau(UINT iSlot, UINT eType)
 	return 0;
 }
 
+bool CPythonNetworkStream::GetAccountCharacterSlotPosition(UINT iSlot, LONG* plX, LONG* plY)
+{
+	if (!plX || !plY || iSlot >= PLAYER_PER_ACCOUNT4)
+		return false;
+
+	TSimplePlayerInformation& rkSimplePlayerInfo = m_akSimplePlayerInfo[iSlot];
+	if (!rkSimplePlayerInfo.dwID || rkSimplePlayerInfo.x <= 0 || rkSimplePlayerInfo.y <= 0)
+		return false;
+
+	*plX = static_cast<LONG>(rkSimplePlayerInfo.x);
+	*plY = static_cast<LONG>(rkSimplePlayerInfo.y);
+	return true;
+}
+
 const char* CPythonNetworkStream::GetAccountCharacterSlotDataz(UINT iSlot, UINT eType)
 {
 	static const char* sc_szEmpty="";
@@ -581,6 +598,11 @@ void CPythonNetworkStream::ConnectGameServer(UINT iChrSlot)
 		return;
 
 	m_dwSelectedCharacterIndex = iChrSlot;
+
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	MapLoadingProfiler::Begin("select_to_game");
+	MapLoadingProfiler::Mark("connect_game_server_begin");
+#endif
 
 #ifdef TELEMETRIA_TELEPORT
 	TeleportTiming::Begin("wejscie", "");
@@ -827,8 +849,69 @@ bool CPythonNetworkStream::RecvDefaultPacket(int header)
 	return true;
 }
 
+#ifdef ENABLE_LOGIN_FLOW_PROFILING
+// LOGIN_BASELINE_T1: statystyki klatek i przerw sieci podczas logowania
+static DWORD s_dwLoadingFrameMaxMs = 0;
+static DWORD s_dwLoadingFrames = 0;
+static DWORD s_dwLoadingFrameSumMs = 0;
+static DWORD s_dwProcessGapMaxMs = 0;
+
+void CPythonNetworkStream::__LoginNetTrackProcess(DWORD dwGapMs)
+{
+	if (dwGapMs > s_dwProcessGapMaxMs)
+		s_dwProcessGapMaxMs = dwGapMs;
+
+	if ("Loading" == m_strPhase)
+	{
+		++s_dwLoadingFrames;
+		s_dwLoadingFrameSumMs += dwGapMs;
+
+		if (dwGapMs > s_dwLoadingFrameMaxMs)
+			s_dwLoadingFrameMaxMs = dwGapMs;
+	}
+}
+
+void CPythonNetworkStream::__LoginNetResetLoadingStats()
+{
+	s_dwLoadingFrameMaxMs = 0;
+	s_dwLoadingFrames = 0;
+	s_dwLoadingFrameSumMs = 0;
+	s_dwProcessGapMaxMs = 0;
+}
+
+void CPythonNetworkStream::__LoginNetLogSummary()
+{
+	CLoginFlowProfiler::MarkFmt("LOADING_FRAMES max=%ums avg=%ums n=%u",
+		s_dwLoadingFrameMaxMs,
+		s_dwLoadingFrames ? s_dwLoadingFrameSumMs / s_dwLoadingFrames : 0,
+		s_dwLoadingFrames);
+
+	CLoginFlowProfiler::MarkFmt("PROCESS_GAP_MAX=%ums", s_dwProcessGapMaxMs);
+
+	CLoginFlowProfiler::MarkFmt("NET_COUNTERS sent=%u/%uB recv=%u/%uB flush=%u",
+		GetNetSentPackets(), GetNetSentBytes(),
+		GetNetRecvCalls(), GetNetRecvBytes(),
+		GetNetFlushCalls());
+}
+#endif
+
 bool CPythonNetworkStream::OnProcess()
 {
+#ifdef ENABLE_LOGIN_FLOW_PROFILING
+	// LOGIN_BASELINE_T1: pomiar przerwy miedzy kolejnymi wywolaniami Process (czas klatki)
+	{
+		static DWORD s_dwLastProcessMs = 0;
+
+		const DWORD dwNowMs = ELTimer_GetMSec();
+		const DWORD dwGapMs = s_dwLastProcessMs ? (dwNowMs - s_dwLastProcessMs) : 0;
+		s_dwLastProcessMs = dwNowMs;
+
+		if (CLoginFlowProfiler::IsSelectToGameActive() && dwGapMs > 50)
+			CLoginFlowProfiler::MarkFmt("PROCESS_GAP_%ums", dwGapMs);
+
+		__LoginNetTrackProcess(dwGapMs);
+	}
+#endif
 #ifdef ENABLE_FAST_WARP
 	ProcessFastWarp();
 #endif

@@ -25,6 +25,7 @@
 #include "../EterBase/utils.h"
 #include "../EterBase/Debug.h"
 #include "../EterBase/CRC32.h"
+#include "../EterBase/zstd.h"
 
 #ifdef __THEMIDA__
 #include <ThemidaSDK.h>
@@ -488,7 +489,8 @@ bool CEterPack::Get(CMappedFile& out_file, const char * filename, LPCVOID * data
 	out_file.Create(m_stDataFileName.c_str(), data, index->data_position, index->data_size);
 
 	bool bIsSecurityCheckRequired = ( index->compressed_type == COMPRESSED_TYPE_SECURITY ||
-									  index->compressed_type == COMPRESSED_TYPE_PANAMA );
+									  index->compressed_type == COMPRESSED_TYPE_PANAMA ||
+									  index->compressed_type == COMPRESSED_TYPE_ZSTD );
 
 	if( bIsSecurityCheckRequired )
 	{
@@ -525,6 +527,27 @@ bool CEterPack::Get(CMappedFile& out_file, const char * filename, LPCVOID * data
 
 		out_file.BindLZObject(zObj);
 		*data = zObj->GetBuffer();
+	}
+	else if (COMPRESSED_TYPE_ZSTD == index->compressed_type)
+	{
+		CZstdObject zstdObj;
+		if (index->data_size < 20)
+		{
+			TraceError("Invalid ZSTD data size: %s", filename);
+			return false;
+		}
+
+		if (!zstdObj.Decompress(static_cast<const BYTE *>(*data), index->data_size))
+		{
+			TraceError("Failed to decompress ZSTD: %s", filename);
+			return false;
+		}
+
+		if (!out_file.LinkOwnedCopy(zstdObj.GetSize(), zstdObj.GetBuffer(), data))
+		{
+			TraceError("Failed to copy ZSTD buffer: %s", filename);
+			return false;
+		}
 	}
 	else if (COMPRESSED_TYPE_SECURITY == index->compressed_type)
 	{
@@ -601,7 +624,8 @@ bool CEterPack::Get2(CMappedFile& out_file, const char * filename, TEterPackInde
 	out_file.Create(m_stDataFileName.c_str(), data, index->data_position, index->data_size);
 
 	bool bIsSecurityCheckRequired = ( index->compressed_type == COMPRESSED_TYPE_SECURITY ||
-									  index->compressed_type == COMPRESSED_TYPE_PANAMA );
+									  index->compressed_type == COMPRESSED_TYPE_PANAMA ||
+									  index->compressed_type == COMPRESSED_TYPE_ZSTD );
 
 	if( bIsSecurityCheckRequired )
 	{
@@ -638,6 +662,27 @@ bool CEterPack::Get2(CMappedFile& out_file, const char * filename, TEterPackInde
 
 		out_file.BindLZObject(zObj);
 		*data = zObj->GetBuffer();
+	}
+	else if (COMPRESSED_TYPE_ZSTD == index->compressed_type)
+	{
+		CZstdObject zstdObj;
+		if (index->data_size < 20)
+		{
+			TraceError("Invalid ZSTD data size: %s", filename);
+			return false;
+		}
+
+		if (!zstdObj.Decompress(static_cast<const BYTE *>(*data), index->data_size))
+		{
+			TraceError("Failed to decompress ZSTD: %s", filename);
+			return false;
+		}
+
+		if (!out_file.LinkOwnedCopy(zstdObj.GetSize(), zstdObj.GetBuffer(), data))
+		{
+			TraceError("Failed to copy ZSTD buffer: %s", filename);
+			return false;
+		}
 	}
 	else if (COMPRESSED_TYPE_SECURITY == index->compressed_type)
 	{
@@ -733,6 +778,7 @@ bool CEterPack::Extract()
 		return false;
 
 	CLZObject zObj;
+	CZstdObject zstdObj;
 
 	for (TDataPositionMap::iterator i = m_DataPositionMap.begin();
 		i != m_DataPositionMap.end();
@@ -756,6 +802,23 @@ bool CEterPack::Extract()
 
 			writeFile.Write(zObj.GetBuffer(), zObj.GetSize());
 			zObj.Clear();
+		}
+		else if (COMPRESSED_TYPE_ZSTD == index->compressed_type)
+		{
+			if (index->data_size < 20)
+			{
+				printf("cannot decompress %s type %d\n", index->filename, index->compressed_type);
+				return false;
+			}
+
+			if (!zstdObj.Decompress((const BYTE *) data + index->data_position, index->data_size))
+			{
+				printf("cannot decompress %s type %d\n", index->filename, index->compressed_type);
+				return false;
+			}
+
+			writeFile.Write(zstdObj.GetBuffer(), zstdObj.GetSize());
+			zstdObj.Clear();
 		}
 		else if (COMPRESSED_TYPE_SECURITY == index->compressed_type)
 		{

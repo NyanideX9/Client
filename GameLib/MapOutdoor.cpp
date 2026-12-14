@@ -234,7 +234,11 @@ bool CMapOutdoor::Destroy()
 	m_kPool_kMonsterAreaInfo.Destroy();
 	m_AlphaFogImageInstance.Destroy();
 
+	#ifdef ENABLE_SPEEDTREE_PERSISTENT_CACHE
+	CSpeedTreeForestDirectX8::Instance().ClearForMapTransition();
+#else
 	CSpeedTreeForestDirectX8::Instance().Clear();
+#endif
 
 	return true;
 }

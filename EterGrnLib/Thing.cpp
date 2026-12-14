@@ -1,7 +1,80 @@
 #include "StdAfx.h"
 #include "../eterbase/Debug.h"
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+#include <windows.h>
+#endif
 #include "Thing.h"
 #include "ThingInstance.h"
+
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+namespace
+{
+	bool gs_bThingPerformanceProfilingEnabled = false;
+	CGraphicThing::TPerformanceStats gs_kThingPerformanceStats;
+
+	unsigned __int64 GetThingPerformanceCounter()
+	{
+		static LARGE_INTEGER s_liFrequency = { 0 };
+		LARGE_INTEGER liCounter;
+
+		if (!s_liFrequency.QuadPart)
+			QueryPerformanceFrequency(&s_liFrequency);
+
+		if (!s_liFrequency.QuadPart || !QueryPerformanceCounter(&liCounter))
+			return 0;
+
+		return static_cast<unsigned __int64>(liCounter.QuadPart);
+	}
+
+	unsigned __int64 GetThingPerformanceTimeMicroseconds(unsigned __int64 ullStart, unsigned __int64 ullEnd)
+	{
+		static LARGE_INTEGER s_liFrequency = { 0 };
+
+		if (!s_liFrequency.QuadPart)
+			QueryPerformanceFrequency(&s_liFrequency);
+
+		if (!s_liFrequency.QuadPart || ullEnd < ullStart)
+			return 0;
+
+		return static_cast<unsigned __int64>((static_cast<double>(ullEnd - ullStart) * 1000000.0) / static_cast<double>(s_liFrequency.QuadPart));
+	}
+
+	void RecordThingLoadModels(unsigned __int64 ullElapsedMicroseconds, bool bFailed)
+	{
+		++gs_kThingPerformanceStats.ullLoadModelsCalls;
+		gs_kThingPerformanceStats.ullLoadModelsTimeMicroseconds += ullElapsedMicroseconds;
+		if (ullElapsedMicroseconds > gs_kThingPerformanceStats.ullLoadModelsWorstMicroseconds)
+			gs_kThingPerformanceStats.ullLoadModelsWorstMicroseconds = ullElapsedMicroseconds;
+		if (bFailed)
+			++gs_kThingPerformanceStats.ullLoadModelsFailures;
+	}
+
+	void RecordThingLoadMotions(unsigned __int64 ullElapsedMicroseconds, bool bFailed)
+	{
+		++gs_kThingPerformanceStats.ullLoadMotionsCalls;
+		gs_kThingPerformanceStats.ullLoadMotionsTimeMicroseconds += ullElapsedMicroseconds;
+		if (ullElapsedMicroseconds > gs_kThingPerformanceStats.ullLoadMotionsWorstMicroseconds)
+			gs_kThingPerformanceStats.ullLoadMotionsWorstMicroseconds = ullElapsedMicroseconds;
+		if (bFailed)
+			++gs_kThingPerformanceStats.ullLoadMotionsFailures;
+	}
+}
+
+void CGraphicThing::SetPerformanceProfilingEnabled(bool bEnabled)
+{
+	gs_bThingPerformanceProfilingEnabled = bEnabled;
+}
+
+void CGraphicThing::ResetPerformanceStats()
+{
+	ZeroMemory(&gs_kThingPerformanceStats, sizeof(gs_kThingPerformanceStats));
+}
+
+const CGraphicThing::TPerformanceStats& CGraphicThing::GetPerformanceStats()
+{
+	return gs_kThingPerformanceStats;
+}
+#endif
 
 CGraphicThing::CGraphicThing(const char* c_szFileName) : CResource(c_szFileName)
 {
@@ -229,12 +302,22 @@ const std::string& GetModelLocalPath()
 
 bool CGraphicThing::LoadModels()
 {
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	unsigned __int64 ullStart = 0;
+	if (gs_bThingPerformanceProfilingEnabled)
+		ullStart = GetThingPerformanceCounter();
+#endif
+
 	assert(m_pgrnFile != NULL);
 	assert(m_models == NULL);
 
 	if (m_pgrnFileInfo->ModelCount <= 0 || !m_pgrnFileInfo->Models)
 	{
-		// DEV: uszkodzony GR2 z liczbą modeli bez tablicy nie może wejść w pętlę dereferencji.
+		// Brak modeli jest prawidłowy dla pliku zawierającego wyłącznie animacje.
+		#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (gs_bThingPerformanceProfilingEnabled)
+			RecordThingLoadModels(GetThingPerformanceTimeMicroseconds(ullStart, GetThingPerformanceCounter()), m_pgrnFileInfo->ModelCount > 0 && !m_pgrnFileInfo->Models);
+		#endif
 		return false;
 	}
 
@@ -259,7 +342,13 @@ bool CGraphicThing::LoadModels()
 		granny_model * pgrnModel = m_pgrnFileInfo->Models[m];
 
 		if (!rModel.CreateFromGrannyModelPointer(pgrnModel))
+		{
+			#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+			if (gs_bThingPerformanceProfilingEnabled)
+				RecordThingLoadModels(GetThingPerformanceTimeMicroseconds(ullStart, GetThingPerformanceCounter()), true);
+			#endif
 			return false;
+		}
 	}
 
 #ifdef natek_fix34
@@ -279,23 +368,43 @@ bool CGraphicThing::LoadModels()
 
 #if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
 	if (m_bIsCached)
+	{
+		#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (gs_bThingPerformanceProfilingEnabled)
+			RecordThingLoadModels(GetThingPerformanceTimeMicroseconds(ullStart, GetThingPerformanceCounter()), false);
+		#endif
 		return true;
+	}
 #endif
 	GrannyFreeFileSection(m_pgrnFile, GrannyStandardRigidVertexSection);
 	GrannyFreeFileSection(m_pgrnFile, GrannyStandardRigidIndexSection);
 	GrannyFreeFileSection(m_pgrnFile, GrannyStandardDeformableIndexSection);
 	GrannyFreeFileSection(m_pgrnFile, GrannyStandardTextureSection);
+	#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (gs_bThingPerformanceProfilingEnabled)
+		RecordThingLoadModels(GetThingPerformanceTimeMicroseconds(ullStart, GetThingPerformanceCounter()), false);
+	#endif
 	return true;
 }
 
 bool CGraphicThing::LoadMotions()
 {
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	unsigned __int64 ullStart = 0;
+	if (gs_bThingPerformanceProfilingEnabled)
+		ullStart = GetThingPerformanceCounter();
+#endif
+
 	assert(m_pgrnFile != NULL);
 	assert(m_motions == NULL);
 
 	if (m_pgrnFileInfo->AnimationCount <= 0 || !m_pgrnFileInfo->Animations)
 	{
-		// DEV: analogicznie odrzucamy motiony bez danych zamiast dereferencjować pustą tablicę.
+		// Brak animacji jest prawidłowy dla pliku zawierającego wyłącznie modele.
+		#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (gs_bThingPerformanceProfilingEnabled)
+			RecordThingLoadMotions(GetThingPerformanceTimeMicroseconds(ullStart, GetThingPerformanceCounter()), m_pgrnFileInfo->AnimationCount > 0 && !m_pgrnFileInfo->Animations);
+		#endif
 		return false;
 	}
 
@@ -305,24 +414,51 @@ bool CGraphicThing::LoadMotions()
 
 	for (int m = 0; m < motionCount; ++m)
 		if (!m_motions[m].BindGrannyAnimation(m_pgrnFileInfo->Animations[m]))
+		{
+			#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+			if (gs_bThingPerformanceProfilingEnabled)
+				RecordThingLoadMotions(GetThingPerformanceTimeMicroseconds(ullStart, GetThingPerformanceCounter()), true);
+			#endif
 			return false;
+		}
 
+	#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (gs_bThingPerformanceProfilingEnabled)
+		RecordThingLoadMotions(GetThingPerformanceTimeMicroseconds(ullStart, GetThingPerformanceCounter()), false);
+	#endif
 	return true;
 }
 
 
 
 #if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
-void CGraphicThing::LoadNew(granny_file* file, bool cached)
+bool CGraphicThing::LoadNew(granny_file* file, bool cached)
 {
 	if (!file)
-		return;
+		return false;
 	
 	m_pgrnFile = file;
 	m_pgrnFileInfo = GrannyGetFileInfo(file);
 	m_bIsCached = cached;
 
-	LoadModels();
-	LoadMotions();
+	if (!m_pgrnFileInfo)
+	{
+		OnClear();
+		return false;
+	}
+
+	if (m_pgrnFileInfo->ModelCount > 0 && !LoadModels())
+	{
+		OnClear();
+		return false;
+	}
+
+	if (m_pgrnFileInfo->AnimationCount > 0 && !LoadMotions())
+	{
+		OnClear();
+		return false;
+	}
+
+	return true;
 }
 #endif

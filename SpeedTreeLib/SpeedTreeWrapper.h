@@ -156,7 +156,13 @@ public:
 	LPDIRECT3DTEXTURE8			GetBranchTexture(void) const;
 #endif
 	void						CleanUpMemory(void);
-
+#if defined(ENABLE_MAP_LOADING_PERFORMANCE_PROFILING) || defined(ENABLE_SPEEDTREE_PERSISTENT_CACHE)
+	void GetProfilerMemoryEstimate(unsigned __int64& r_cpu, unsigned __int64& r_vb, unsigned __int64& r_ib, DWORD& r_vertexCount, DWORD& r_indexCount) const;
+#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	void SetProfilerMemoryEstimate(unsigned __int64 cpu, unsigned __int64 vb, unsigned __int64 ib, DWORD vertexCount, DWORD indexCount) { m_ullProfilerCpuBytes=cpu; m_ullProfilerVertexBytes=vb; m_ullProfilerIndexBytes=ib; m_dwProfilerVertexBufferCount=vertexCount; m_dwProfilerIndexBufferCount=indexCount; }
+	void SetProfilerBaseTracked() { m_bProfilerBaseTracked=true; }
+#endif
 private:
 	void						SetupBuffers(void);
 	void						SetupBranchBuffers(void);
@@ -169,6 +175,12 @@ private:
 private:
 	// SpeedTreeRT data
 	CSpeedTreeRT*					m_pSpeedTree;					// the SpeedTree object
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	bool m_bProfilerBaseTracked;
+	bool m_bProfilerInstanceTracked;
+	unsigned __int64 m_ullProfilerCpuBytes, m_ullProfilerVertexBytes, m_ullProfilerIndexBytes;
+	DWORD m_dwProfilerVertexBufferCount, m_dwProfilerIndexBufferCount;
+#endif
 	CSpeedTreeRT::STextures*		m_pTextureInfo;					// texture info cache
 	bool							m_bIsInstance;					// is this an instance?
 	std::vector<CSpeedTreeWrapper*>	m_vInstances;					// what is an instance of us

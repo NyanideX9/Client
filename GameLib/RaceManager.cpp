@@ -2,6 +2,9 @@
 #include "RaceManager.h"
 #include "RaceMotionData.h"
 #include "../EterPack/EterPackManager.h"
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+#include "../EterLib/ResourceManager.h"
+#endif
 
 bool __IsGuildRace(unsigned race)
 {
@@ -417,7 +420,20 @@ BOOL CRaceManager::GetRaceDataPointer(DWORD dwRaceIndex, CRaceData ** ppRaceData
 
 	if (m_RaceDataMap.end() == itor)
 	{
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		const bool bProfileRace112Load = dwRaceIndex == 112 && CResourceManager::Instance().IsPerformanceProfilingEnabled();
+		unsigned __int64 ullRace112LoadStart = 0;
+		if (bProfileRace112Load)
+			ullRace112LoadStart = CResourceManager::GetPerformanceCounter();
+#endif
 		CRaceData * pRaceData = __LoadRaceData(dwRaceIndex);
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (bProfileRace112Load)
+		{
+			const unsigned __int64 ullRace112LoadTime = CResourceManager::GetPerformanceTimeMicroseconds(ullRace112LoadStart, CResourceManager::GetPerformanceCounter());
+			CResourceManager::Instance().RecordRace112DataLoad(ullRace112LoadTime);
+		}
+#endif
 
 		if (pRaceData)
 		{

@@ -17,8 +17,12 @@ public:
 public:
 	CMappedFile();
 	virtual ~CMappedFile();
+	CMappedFile(const CMappedFile&) = delete;
+	CMappedFile& operator=(const CMappedFile&) = delete;
 
 	void		Link(DWORD dwBufSize, const void* c_pvBufData);
+	BOOL		LinkOwnedCopy(DWORD dwBufSize, const void* c_pvBufData, const void** dest);
+	void		Unlink();
 
 	BOOL		Create(const char* filename);
 	BOOL		Create(const char* filename, const void** dest, int offset, int size);
@@ -42,6 +46,8 @@ private:
 private:
 	BYTE*		m_pbBufLinkData;
 	DWORD		m_dwBufLinkSize;
+	BYTE*		m_pbOwnedVfsBuffer;
+	DWORD		m_dwOwnedVfsBufferSize;
 
 	BYTE*		m_pbAppendResultDataBlock;
 	DWORD		m_dwAppendResultDataSize;

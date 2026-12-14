@@ -2,6 +2,30 @@
 #include "MappedFile.h"
 #include "Debug.h"
 
+#include <new>
+#include <cstdint>
+
+#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+static unsigned long g_ulCMappedFileVfsAllocations = 0;
+static unsigned long g_ulCMappedFileVfsTransfers = 0;
+static unsigned long g_ulCMappedFileVfsReleases = 0;
+
+extern "C" void VfsResetCMappedFileOwnershipCounters()
+{
+	g_ulCMappedFileVfsAllocations = 0;
+	g_ulCMappedFileVfsTransfers = 0;
+	g_ulCMappedFileVfsReleases = 0;
+}
+
+extern "C" void VfsGetCMappedFileOwnershipCounters(unsigned long* pulAllocations,
+	unsigned long* pulTransfers, unsigned long* pulReleases)
+{
+	if (pulAllocations) *pulAllocations = g_ulCMappedFileVfsAllocations;
+	if (pulTransfers) *pulTransfers = g_ulCMappedFileVfsTransfers;
+	if (pulReleases) *pulReleases = g_ulCMappedFileVfsReleases;
+}
+#endif
+
 CMappedFile::CMappedFile() :
 m_hFM(NULL),
 m_lpMapData(NULL),
@@ -11,8 +35,11 @@ m_seekPosition(0),
 m_pLZObj(NULL),
 m_pbBufLinkData(NULL),
 m_dwBufLinkSize(0),
+m_pbOwnedVfsBuffer(NULL),
+m_dwOwnedVfsBufferSize(0),
 m_pbAppendResultDataBlock(NULL),
-m_dwAppendResultDataSize(0)
+m_dwAppendResultDataSize(0),
+m_lpData(NULL)
 {
 }
 
@@ -43,8 +70,85 @@ LPCVOID CMappedFile::Get()
 
 void CMappedFile::Link(DWORD dwBufSize, const void* c_pvBufData)
 {
-	m_dwBufLinkSize=dwBufSize;
-	m_pbBufLinkData=(BYTE*)c_pvBufData;
+	bool bKeepOwnedBuffer = false;
+	if (m_pbOwnedVfsBuffer && c_pvBufData)
+	{
+		const std::uintptr_t uBegin = reinterpret_cast<std::uintptr_t>(m_pbOwnedVfsBuffer);
+		const std::uintptr_t uData = reinterpret_cast<std::uintptr_t>(c_pvBufData);
+		const std::uintptr_t uMax = static_cast<std::uintptr_t>(-1);
+		if (uBegin <= uMax - m_dwOwnedVfsBufferSize)
+		{
+			const std::uintptr_t uEnd = uBegin + m_dwOwnedVfsBufferSize;
+			if (uData >= uBegin && uData <= uEnd)
+			{
+				if (dwBufSize > uEnd - uData)
+					return;
+				bKeepOwnedBuffer = true;
+			}
+		}
+	}
+	if (m_pbOwnedVfsBuffer && !bKeepOwnedBuffer)
+	{
+		delete [] m_pbOwnedVfsBuffer;
+		m_pbOwnedVfsBuffer = NULL;
+		m_dwOwnedVfsBufferSize = 0;
+		#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+		++g_ulCMappedFileVfsReleases;
+		#endif
+	}
+	m_dwBufLinkSize = dwBufSize;
+	m_pbBufLinkData = (BYTE*)c_pvBufData;
+	m_lpData = (LPVOID)c_pvBufData;
+	m_seekPosition = 0;
+}
+
+BOOL CMappedFile::LinkOwnedCopy(DWORD dwBufSize, const void* c_pvBufData, const void** dest)
+{
+	if (!dest || (dwBufSize != 0 && !c_pvBufData))
+		return FALSE;
+
+	BYTE* pOwnedBuffer = NULL;
+	if (dwBufSize != 0)
+	{
+		pOwnedBuffer = new (std::nothrow) BYTE[dwBufSize];
+		if (!pOwnedBuffer)
+			return FALSE;
+		memcpy(pOwnedBuffer, c_pvBufData, dwBufSize);
+	}
+
+	Destroy();
+	m_pbOwnedVfsBuffer = pOwnedBuffer;
+	m_dwOwnedVfsBufferSize = dwBufSize;
+	m_pbBufLinkData = pOwnedBuffer;
+	m_dwBufLinkSize = dwBufSize;
+	m_lpData = pOwnedBuffer;
+	*dest = pOwnedBuffer;
+	#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+	if (pOwnedBuffer)
+		++g_ulCMappedFileVfsAllocations;
+	++g_ulCMappedFileVfsTransfers;
+	#endif
+	return TRUE;
+}
+
+void CMappedFile::Unlink()
+{
+	BYTE* pOldLinkData = m_pbBufLinkData;
+	if (m_pbOwnedVfsBuffer)
+	{
+		m_lpData = NULL;
+		delete [] m_pbOwnedVfsBuffer;
+		m_pbOwnedVfsBuffer = NULL;
+		m_dwOwnedVfsBufferSize = 0;
+		#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+		++g_ulCMappedFileVfsReleases;
+		#endif
+	}
+	if (m_lpData == pOldLinkData)
+		m_lpData = NULL;
+	m_pbBufLinkData = NULL;
+	m_dwBufLinkSize = 0;
+	m_seekPosition = 0;
 }
 
 void CMappedFile::BindLZObject(CLZObject * pLZObj)
@@ -65,22 +169,38 @@ void CMappedFile::BindLZObjectWithBufferedSize(CLZObject * pLZObj)
 
 BYTE* CMappedFile::AppendDataBlock( const void* pBlock, DWORD dwBlockSize )
 {
-	if( m_pbAppendResultDataBlock )
+	if (dwBlockSize != 0 && !pBlock)
+		return NULL;
+
+	if (dwBlockSize > 0xFFFFFFFFu - m_dwBufLinkSize)
+		return NULL;
+
+	if (m_dwBufLinkSize != 0 && !m_pbBufLinkData)
+		return NULL;
+
+	const DWORD dwNewSize = m_dwBufLinkSize + dwBlockSize;
+	BYTE* pNewData = NULL;
+	if (dwNewSize != 0)
 	{
-		delete []m_pbAppendResultDataBlock;
+		pNewData = new (std::nothrow) BYTE[dwNewSize];
+		if (!pNewData)
+			return NULL;
+
+		if (m_dwBufLinkSize != 0)
+			memcpy(pNewData, m_pbBufLinkData, m_dwBufLinkSize);
+		if (dwBlockSize != 0)
+			memcpy(pNewData + m_dwBufLinkSize, pBlock, dwBlockSize);
 	}
 
-	//realloc
-	m_dwAppendResultDataSize  = m_dwBufLinkSize+dwBlockSize;
-	m_pbAppendResultDataBlock = new BYTE[m_dwAppendResultDataSize];
+	BYTE* pOldAppendData = m_pbAppendResultDataBlock;
+	m_pbAppendResultDataBlock = pNewData;
+	m_dwAppendResultDataSize = dwNewSize;
+	Link(dwNewSize, pNewData);
 
-	memcpy(m_pbAppendResultDataBlock, m_pbBufLinkData, m_dwBufLinkSize );
-	memcpy(m_pbAppendResultDataBlock + m_dwBufLinkSize, pBlock, dwBlockSize );
+	if (pOldAppendData)
+		delete [] pOldAppendData;
 
-	//redirect
-	Link(m_dwAppendResultDataSize, m_pbAppendResultDataBlock);
-
-	return m_pbAppendResultDataBlock;
+	return pNewData;
 }
 
 void CMappedFile::Destroy()
@@ -109,10 +229,21 @@ void CMappedFile::Destroy()
 		m_pbAppendResultDataBlock = NULL;
 	}
 
+	if (m_pbOwnedVfsBuffer)
+	{
+		delete [] m_pbOwnedVfsBuffer;
+		m_pbOwnedVfsBuffer = NULL;
+		m_dwOwnedVfsBufferSize = 0;
+		#if defined(ENABLE_VFS_SHADOW_VALIDATION) || defined(ENABLE_VFS_RUNTIME)
+		++g_ulCMappedFileVfsReleases;
+		#endif
+	}
+
 	m_dwAppendResultDataSize = 0;
 
 	m_pbBufLinkData = NULL;
 	m_dwBufLinkSize = 0;
+	m_lpData = NULL;
 
 	m_seekPosition = 0;
 	m_dataOffset = 0;
@@ -123,21 +254,23 @@ void CMappedFile::Destroy()
 
 int CMappedFile::Seek(DWORD offset, int iSeekType)
 {
+	const DWORD dwLogicalSize = Size();
 	switch (iSeekType)
 	{
 		case SEEK_TYPE_BEGIN:
-			if (offset > m_dwSize)
-				offset = m_dwSize;
+			if (offset > dwLogicalSize)
+				offset = dwLogicalSize;
 
 			m_seekPosition = offset;
 			break;
 
 		case SEEK_TYPE_CURRENT:
-			m_seekPosition = min(m_seekPosition + offset, Size());
+			m_seekPosition = offset > dwLogicalSize - min(m_seekPosition, dwLogicalSize)
+				? dwLogicalSize : m_seekPosition + offset;
 			break;
 
 		case SEEK_TYPE_END:
-			m_seekPosition = max(0, Size() - offset);
+			m_seekPosition = offset > dwLogicalSize ? 0 : dwLogicalSize - offset;
 			break;
 	}
 
@@ -148,6 +281,8 @@ int CMappedFile::Seek(DWORD offset, int iSeekType)
 
 int CMappedFile::Map(const void **dest, int offset, int size)
 {
+	if (!dest || offset < 0 || size < 0)
+		return 0;
 	m_dataOffset = offset;
 
 	if (size == 0)
@@ -155,7 +290,7 @@ int CMappedFile::Map(const void **dest, int offset, int size)
 	else
 		m_mapSize = size;
 
-	if (m_dataOffset + m_mapSize > m_dwSize)
+	if (static_cast<unsigned long long>(m_dataOffset) + m_mapSize > m_dwSize)
 		return NULL;
 
 	SYSTEM_INFO SysInfo;
@@ -204,7 +339,9 @@ int CMappedFile::Map(const void **dest, int offset, int size)
 
 BYTE * CMappedFile::GetCurrentSeekPoint()
 {
-	return m_pbBufLinkData+m_seekPosition;
+	if (!m_pbBufLinkData || m_seekPosition > m_dwBufLinkSize)
+		return NULL;
+	return m_pbBufLinkData + m_seekPosition;
 	//return m_pLZObj ? m_pLZObj->GetBuffer() + m_seekPosition : (BYTE *) m_lpData + m_seekPosition;
 }
 
@@ -226,7 +363,11 @@ DWORD CMappedFile::GetPosition()
 
 BOOL CMappedFile::Read(void * dest, int bytes)
 {
-	if (m_seekPosition + bytes > Size())
+	if (bytes < 0 || m_seekPosition > Size() || static_cast<DWORD>(bytes) > Size() - m_seekPosition)
+		return FALSE;
+	if (bytes == 0)
+		return TRUE;
+	if (!dest || !GetCurrentSeekPoint())
 		return FALSE;
 
 	memcpy(dest, GetCurrentSeekPoint(), bytes);

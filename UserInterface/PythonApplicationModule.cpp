@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "Resource.h"
 #include "PythonApplication.h"
+#include "../EterLib/GrpImageTexture.h"
 #include "PythonSystem.h"
 #ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
 #include "PythonPlayerSettingsModule.h"
@@ -10,6 +11,9 @@
 #endif
 #ifdef TELEMETRIA_TELEPORT
 #include "../EterBase/TeleportTiming.h"
+#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
 #endif
 #include "../EterLib/Camera.h"
 #include "Locale.h"
@@ -79,6 +83,36 @@ PyObject* appLoginFlowPerfIsSelectToGameActive(PyObject* poSelf, PyObject* poArg
 }
 #endif
 
+#ifdef ENABLE_LOADING_SCREEN_PROFILING
+PyObject* appLoadingScreenProfileLoadBegin(PyObject* poSelf, PyObject* poArgs)
+{
+	char* szFileName;
+	if (!PyTuple_GetString(poArgs, 0, &szFileName))
+		return Py_BuildException();
+	CLoadingScreenProfiler::LoadBegin(szFileName);
+	return Py_BuildNone();
+}
+
+PyObject* appLoadingScreenProfileLoadEnd(PyObject* poSelf, PyObject* poArgs)
+{
+	char* szFileName;
+	int iSucceeded;
+	if (!PyTuple_GetString(poArgs, 0, &szFileName) || !PyTuple_GetInteger(poArgs, 1, &iSucceeded))
+		return Py_BuildException();
+	CLoadingScreenProfiler::LoadEnd(szFileName, iSucceeded != 0);
+	return Py_BuildNone();
+}
+
+PyObject* appLoadingScreenProfileImageReady(PyObject* poSelf, PyObject* poArgs)
+{
+	char* szFileName;
+	if (!PyTuple_GetString(poArgs, 0, &szFileName))
+		return Py_BuildException();
+	CLoadingScreenProfiler::ImageReady(szFileName);
+	return Py_BuildNone();
+}
+#endif
+
 #ifdef TELEMETRIA_TELEPORT
 PyObject* appTeleportTimingMark(PyObject* poSelf, PyObject* poArgs)
 {
@@ -87,6 +121,18 @@ PyObject* appTeleportTimingMark(PyObject* poSelf, PyObject* poArgs)
 		return Py_BuildException();
 
 	TeleportTiming::Mark(szName);
+	return Py_BuildNone();
+}
+#endif
+
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+PyObject* appMapLoadingProfileMark(PyObject* poSelf, PyObject* poArgs)
+{
+	char* szName;
+	if (!PyTuple_GetString(poArgs, 0, &szName))
+		return Py_BuildException();
+
+	MapLoadingProfiler::Mark(szName);
 	return Py_BuildNone();
 }
 #endif
@@ -954,6 +1000,103 @@ PyObject * appGetTestBenchmarkCommandCounters(PyObject * poSelf, PyObject * poAr
 }
 #endif
 
+#ifdef ENABLE_PREDICTIVE_LOGIN_PREWARMING
+PyObject* appResetPredictiveLoginPrewarm(PyObject* poSelf, PyObject* poArgs)
+{
+	CPythonPlayerSettingsModule::Instance().ResetPredictiveLoginPrewarm();
+	return Py_BuildNone();
+}
+
+PyObject* appSetPredictiveLoginPrewarmCandidate(PyObject* poSelf, PyObject* poArgs)
+{
+	int iSlot;
+	if (!PyTuple_GetInteger(poArgs, 0, &iSlot))
+		return Py_BuildException();
+	return Py_BuildValue("i", CPythonPlayerSettingsModule::Instance().SetPredictiveLoginPrewarmCandidate(iSlot));
+}
+
+PyObject* appProcessPredictiveLoginPrewarmCandidate(PyObject* poSelf, PyObject* poArgs)
+{
+	CPythonPlayerSettingsModule::Instance().ProcessPredictiveLoginPrewarmCandidate();
+	return Py_BuildNone();
+}
+
+PyObject* appStopPredictiveLoginPrewarm(PyObject* poSelf, PyObject* poArgs)
+{
+	CPythonPlayerSettingsModule::Instance().StopPredictiveLoginPrewarm();
+	return Py_BuildNone();
+}
+
+PyObject* appRecordPredictiveLoginActualPosition(PyObject* poSelf, PyObject* poArgs)
+{
+	int iX, iY;
+	if (!PyTuple_GetInteger(poArgs, 0, &iX) || !PyTuple_GetInteger(poArgs, 1, &iY))
+		return Py_BuildException();
+	CPythonPlayerSettingsModule::Instance().RecordPredictiveLoginActualPosition(static_cast<LONG>(iX), static_cast<LONG>(iY));
+	return Py_BuildNone();
+}
+#endif
+
+#if defined(ENABLE_RACE_RESOURCE_MANIFEST_PREWARMING) && defined(ENABLE_TEST_BENCHMARK) && defined(ENABLE_PERFORMANCE_IMPROVEMENTS_NEW)
+PyObject * appPrewarmRaceResourceManifest(PyObject * poSelf, PyObject * poArgs)
+{
+	int iRace;
+	if (!PyTuple_GetInteger(poArgs, 0, &iRace))
+		return Py_BuildException();
+
+	if (iRace < 0)
+		return Py_BuildValue("i", -1);
+
+	return Py_BuildValue("i", CPythonPlayerSettingsModule::Instance().PrewarmRaceResourceManifest(static_cast<DWORD>(iRace)));
+}
+#endif
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+PyObject * appQueueDeferredPlayerResources(PyObject * poSelf, PyObject * poArgs)
+{
+	CPythonPlayerSettingsModule::Instance().QueueDeferredPreCache();
+	return Py_BuildNone();
+}
+
+PyObject * appQueueSelectedCharacterResources(PyObject * poSelf, PyObject * poArgs)
+{
+	int iRace;
+	if (!PyTuple_GetInteger(poArgs, 0, &iRace))
+		return Py_BuildException();
+
+	if (iRace < 0)
+		return Py_BuildValue("i", -1);
+
+	return Py_BuildValue("i", CPythonPlayerSettingsModule::Instance().QueueSelectedCharacterPreCache(static_cast<DWORD>(iRace)));
+}
+#endif
+#if defined(ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING) && defined(ENABLE_TEST_BENCHMARK) && defined(ENABLE_PERFORMANCE_IMPROVEMENTS_NEW)
+PyObject * appPrewarmMapResourceManifest(PyObject * poSelf, PyObject * poArgs)
+{
+	int iSubmitted = 0, iQueued = 0, iDuplicates = 0, iRejected = 0;
+	const int iResult = CPythonPlayerSettingsModule::Instance().PrewarmMapResourceManifest(&iSubmitted, &iQueued, &iDuplicates, &iRejected);
+	return Py_BuildValue("(iiiii)", iResult, iSubmitted, iQueued, iDuplicates, iRejected);
+}
+#endif
+#ifdef ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING
+PyObject * appQueueVerifiedLoginMapResourceManifest(PyObject * poSelf, PyObject * poArgs)
+{
+	int iX, iY;
+	if (!PyTuple_GetInteger(poArgs, 0, &iX) || !PyTuple_GetInteger(poArgs, 1, &iY))
+		return Py_BuildException();
+
+	return Py_BuildValue("i", CPythonPlayerSettingsModule::Instance().QueueVerifiedLoginMapResourceManifest(
+		static_cast<LONG>(iX), static_cast<LONG>(iY)));
+}
+#endif
+#ifdef ENABLE_RESOURCE_STREAMING_STRESS_TEST
+PyObject * appQueueResourceStreamingStressTest(PyObject * poSelf, PyObject * poArgs)
+{
+	int iSubmitted = 0, iQueued = 0, iDuplicates = 0, iRejected = 0;
+	CPythonPlayerSettingsModule::Instance().QueueResourceStreamingStressTest(&iSubmitted, &iQueued, &iDuplicates, &iRejected);
+	return Py_BuildValue("(iiii)", iSubmitted, iQueued, iDuplicates, iRejected);
+}
+#endif
+
 PyObject * appSetFPS(PyObject * poSelf, PyObject * poArgs)
 {
 	int	iFPS;
@@ -1661,6 +1804,13 @@ void initapp()
 {
 	static PyMethodDef s_methods[] =
 	{
+	#ifdef ENABLE_PREDICTIVE_LOGIN_PREWARMING
+		{ "ResetPredictiveLoginPrewarm", appResetPredictiveLoginPrewarm, METH_VARARGS },
+		{ "SetPredictiveLoginPrewarmCandidate", appSetPredictiveLoginPrewarmCandidate, METH_VARARGS },
+		{ "ProcessPredictiveLoginPrewarmCandidate", appProcessPredictiveLoginPrewarmCandidate, METH_VARARGS },
+		{ "StopPredictiveLoginPrewarm", appStopPredictiveLoginPrewarm, METH_VARARGS },
+		{ "RecordPredictiveLoginActualPosition", appRecordPredictiveLoginActualPosition, METH_VARARGS },
+#endif
 	#ifdef ENABLE_LOGIN_FLOW_PROFILING
 		{ "LoginFlowPerfStart", 		appLoginFlowPerfStart, 		METH_VARARGS },
 		{ "LoginFlowPerfStartSelectToGame", appLoginFlowPerfStartSelectToGame, METH_VARARGS },
@@ -1669,9 +1819,17 @@ void initapp()
 		{ "LoginFlowPerfArmFirstFrame", appLoginFlowPerfArmFirstFrame, METH_VARARGS },
 		{ "LoginFlowPerfIsSelectToGameActive", appLoginFlowPerfIsSelectToGameActive, METH_VARARGS },
 	#endif
+	#ifdef ENABLE_LOADING_SCREEN_PROFILING
+		{ "LoadingScreenProfileImageReady", appLoadingScreenProfileImageReady, METH_VARARGS },
+		{ "LoadingScreenProfileLoadBegin", appLoadingScreenProfileLoadBegin, METH_VARARGS },
+		{ "LoadingScreenProfileLoadEnd", appLoadingScreenProfileLoadEnd, METH_VARARGS },
+	#endif
 	#ifdef TELEMETRIA_TELEPORT
 		{ "TeleportTimingMark", 		appTeleportTimingMark, 		METH_VARARGS },
 	#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		{ "MapLoadingProfileMark", appMapLoadingProfileMark, METH_VARARGS },
+#endif
 	#ifdef ENABLE_BORDERLESS_WINDOW
 		{ "SetBorderlessWindow", appSetBorderlessWindow, METH_VARARGS },
 	#endif
@@ -1746,6 +1904,22 @@ void initapp()
 		{ "GetTestBenchmarkData",			appGetTestBenchmarkData,			METH_VARARGS },
 		{ "GetTestBenchmarkSystemInfo",	appGetTestBenchmarkSystemInfo,	METH_VARARGS },
 		{ "GetTestBenchmarkCommandCounters", appGetTestBenchmarkCommandCounters, METH_VARARGS },
+#endif
+#if defined(ENABLE_RACE_RESOURCE_MANIFEST_PREWARMING) && defined(ENABLE_TEST_BENCHMARK) && defined(ENABLE_PERFORMANCE_IMPROVEMENTS_NEW)
+		{ "PrewarmRaceResourceManifest", appPrewarmRaceResourceManifest, METH_VARARGS },
+#endif
+#ifdef ENABLE_PERFORMANCE_IMPROVEMENTS_NEW
+		{ "QueueDeferredPlayerResources", appQueueDeferredPlayerResources, METH_VARARGS },
+		{ "QueueSelectedCharacterResources", appQueueSelectedCharacterResources, METH_VARARGS },
+#endif
+#if defined(ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING) && defined(ENABLE_TEST_BENCHMARK) && defined(ENABLE_PERFORMANCE_IMPROVEMENTS_NEW)
+		{ "PrewarmMapResourceManifest", appPrewarmMapResourceManifest, METH_VARARGS },
+#endif
+#ifdef ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING
+		{ "QueueVerifiedLoginMapResourceManifest", appQueueVerifiedLoginMapResourceManifest, METH_VARARGS },
+#endif
+#ifdef ENABLE_RESOURCE_STREAMING_STRESS_TEST
+		{ "QueueResourceStreamingStressTest", appQueueResourceStreamingStressTest, METH_VARARGS },
 #endif
 		{ "SetFPS",						appSetFPS,						METH_VARARGS },
 		{ "SetGlobalCenterPosition",	appSetGlobalCenterPosition,		METH_VARARGS },
@@ -2062,13 +2236,33 @@ void initapp()
 	PyModule_AddIntConstant(poModule, "STEPTIMER_FPS_LIMIT", 0);
 #endif
 
+#ifdef ENABLE_PREDICTIVE_LOGIN_PREWARMING
+	PyModule_AddIntConstant(poModule, "ENABLE_PREDICTIVE_LOGIN_PREWARMING", 1);
+#else
+	PyModule_AddIntConstant(poModule, "ENABLE_PREDICTIVE_LOGIN_PREWARMING", 0);
+#endif
+
 #ifdef ENABLE_TEST_BENCHMARK
 	PyModule_AddIntConstant(poModule, "ENABLE_TEST_BENCHMARK", 1);
 #else
 	PyModule_AddIntConstant(poModule, "ENABLE_TEST_BENCHMARK", 0);
 #endif
 
-
+#if defined(ENABLE_RACE_RESOURCE_MANIFEST_PREWARMING) && defined(ENABLE_TEST_BENCHMARK) && defined(ENABLE_PERFORMANCE_IMPROVEMENTS_NEW)
+	PyModule_AddIntConstant(poModule, "ENABLE_RACE_RESOURCE_MANIFEST_PREWARMING", 1);
+#else
+	PyModule_AddIntConstant(poModule, "ENABLE_RACE_RESOURCE_MANIFEST_PREWARMING", 0);
+#endif
+#if defined(ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING) && defined(ENABLE_TEST_BENCHMARK) && defined(ENABLE_PERFORMANCE_IMPROVEMENTS_NEW)
+	PyModule_AddIntConstant(poModule, "ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING", 1);
+#else
+	PyModule_AddIntConstant(poModule, "ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING", 0);
+#endif
+#ifdef ENABLE_RESOURCE_STREAMING_STRESS_TEST
+	PyModule_AddIntConstant(poModule, "ENABLE_RESOURCE_STREAMING_STRESS_TEST", 1);
+#else
+	PyModule_AddIntConstant(poModule, "ENABLE_RESOURCE_STREAMING_STRESS_TEST", 0);
+#endif
 
 #ifdef ENABLE_COSTUME_SYSTEM
 	PyModule_AddIntConstant(poModule, "ENABLE_COSTUME_SYSTEM",	1);
@@ -2534,8 +2728,20 @@ void initapp()
 	PyModule_AddIntConstant(poModule, "LOGIN_FLOW_FIRST_FRAME_GAME", 3);
 #endif
 
+#ifdef ENABLE_LOADING_SCREEN_PROFILING
+	PyModule_AddIntConstant(poModule, "ENABLE_LOADING_SCREEN_PROFILING", 1);
+#else
+	PyModule_AddIntConstant(poModule, "ENABLE_LOADING_SCREEN_PROFILING", 0);
+#endif
+
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	PyModule_AddIntConstant(poModule, "ENABLE_MAP_LOADING_PERFORMANCE_PROFILING", 1);
+#else
+	PyModule_AddIntConstant(poModule, "ENABLE_MAP_LOADING_PERFORMANCE_PROFILING", 0);
+#endif
+
 #ifdef TELEMETRIA_TELEPORT
-	PyModule_AddIntConstant(poModule, "ENABLE_TELEPORT_TIMING_DEBUG", 1);
+PyModule_AddIntConstant(poModule, "ENABLE_TELEPORT_TIMING_DEBUG", 1);
 #else
 	PyModule_AddIntConstant(poModule, "ENABLE_TELEPORT_TIMING_DEBUG", 0);
 #endif

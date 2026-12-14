@@ -2,7 +2,51 @@
 
 #ifdef ENABLE_LOGIN_FLOW_PROFILING
 
+#include <stdarg.h> // LOGIN_BASELINE_T1: va_list dla MarkFmt
 #include "LoginFlowProfiler.h"
+
+// [LOGIN_TIMING] T3 BUILD_ID: identyfikator buildu klienta, jednokrotnie przy pierwszym starcie profilera.
+#if defined(__has_include)
+#if __has_include("build_id.h")
+#include "build_id.h"
+#endif
+#endif
+#ifndef BUILD_ID_GIT_COMMIT
+#define BUILD_ID_GIT_COMMIT "unknown"
+#endif
+#ifndef BUILD_ID_GENERATED
+#define BUILD_ID_GENERATED "unknown"
+#endif
+static bool s_bBuildIdLogged = false;
+
+static void __WriteBuildIdOnce()
+{
+	if (s_bBuildIdLogged)
+		return;
+	s_bBuildIdLogged = true;
+
+	FILE* fp = fopen("login_flow_perf.log", "a");
+	if (!fp)
+		return;
+
+	fprintf(fp, "BUILD_ID client: commit=%s generated=%s compiled=%s %s tcp_nodelay=%d login_flow_profiling=1 teleport_telemetry=%d
+",
+		BUILD_ID_GIT_COMMIT,
+		BUILD_ID_GENERATED,
+		__DATE__, __TIME__,
+#ifdef ENABLE_LOGIN_TCP_NODELAY
+		1
+#else
+		0
+#endif
+#ifdef TELEMETRIA_TELEPORT
+		, 1
+#else
+		, 0
+#endif
+		);
+	fclose(fp);
+}
 
 bool CLoginFlowProfiler::ms_bActive = false;
 bool CLoginFlowProfiler::ms_bSelectToGame = false;
@@ -58,6 +102,7 @@ void CLoginFlowProfiler::Start()
 	ms_iFirstFrameType = FIRST_FRAME_NONE;
 	ms_iEventCount = 0;
 	ms_iMetricCount = 0;
+	__WriteBuildIdOnce();
 	++ms_dwAttemptCount;
 	ms_llStartCounter = GetCounter();
 	Mark("LOGIN_CLICK_CONNECT");
@@ -74,6 +119,7 @@ bool CLoginFlowProfiler::StartSelectToGame()
 	ms_iFirstFrameType = FIRST_FRAME_NONE;
 	ms_iEventCount = 0;
 	ms_iMetricCount = 0;
+	__WriteBuildIdOnce();
 	++ms_dwSelectToGameAttemptCount;
 	ms_llStartCounter = GetCounter();
 	Mark("SELECT_GAME_START_REQUEST");
@@ -91,7 +137,29 @@ void CLoginFlowProfiler::Mark(const char* c_szName)
 	rkEvent.llCounter = GetCounter();
 }
 
-void CLoginFlowProfiler::SetMetric(const char* c_szName, double fMilliseconds)
+bool CLoginFlowProfiler::IsActive()
+{
+	return ms_bActive;
+}
+
+// LOGIN_BASELINE_T1: marker z formatowanym opisem (liczniki, limity klatek)
+void CLoginFlowProfiler::MarkFmt(const char* c_szFormat, ...)
+{
+	if (!ms_bActive || !c_szFormat)
+		return;
+
+	char szBuf[96];
+
+	va_list args;
+	va_start(args, c_szFormat);
+	_vsnprintf(szBuf, sizeof(szBuf) - 1, c_szFormat, args);
+	va_end(args);
+	szBuf[sizeof(szBuf) - 1] = '\0';
+
+	Mark(szBuf);
+}
+
+void CLoginFlowProfiler::__SetMetric(const char* c_szName, double fValue, BYTE byUnit)
 {
 	if (!c_szName || !*c_szName)
 		return;
@@ -100,7 +168,8 @@ void CLoginFlowProfiler::SetMetric(const char* c_szName, double fMilliseconds)
 	{
 		if (0 == strcmp(ms_aMetric[i].szName, c_szName))
 		{
-			ms_aMetric[i].fMilliseconds = fMilliseconds;
+			ms_aMetric[i].fValue = fValue;
+			ms_aMetric[i].byUnit = byUnit;
 			return;
 		}
 	}
@@ -111,7 +180,23 @@ void CLoginFlowProfiler::SetMetric(const char* c_szName, double fMilliseconds)
 	TMetric& rkMetric = ms_aMetric[ms_iMetricCount++];
 	strncpy(rkMetric.szName, c_szName, sizeof(rkMetric.szName) - 1);
 	rkMetric.szName[sizeof(rkMetric.szName) - 1] = '\0';
-	rkMetric.fMilliseconds = fMilliseconds;
+	rkMetric.fValue = fValue;
+	rkMetric.byUnit = byUnit;
+}
+
+void CLoginFlowProfiler::SetMetric(const char* c_szName, double fMilliseconds)
+{
+	__SetMetric(c_szName, fMilliseconds, METRIC_UNIT_MILLISECONDS);
+}
+
+void CLoginFlowProfiler::SetCountMetric(const char* c_szName, unsigned __int64 ullValue)
+{
+	__SetMetric(c_szName, static_cast<double>(ullValue), METRIC_UNIT_COUNT);
+}
+
+void CLoginFlowProfiler::SetMicrosecondMetric(const char* c_szName, unsigned __int64 ullValue)
+{
+	__SetMetric(c_szName, static_cast<double>(ullValue), METRIC_UNIT_MICROSECONDS);
 }
 
 void CLoginFlowProfiler::ArmFirstFrame(int iFirstFrameType)
@@ -145,6 +230,12 @@ void CLoginFlowProfiler::OnFramePresented()
 	{
 		Mark("GAME_FIRST_INTERACTIVE_PRESENTED");
 		__WriteReport("SUCCESS");
+		return;
+	}
+
+	if (ms_bSelectToGame)
+	{
+		Mark("SELECT_INTERACTIVE_DURING_GAME_TRANSITION");
 		return;
 	}
 
@@ -237,6 +328,46 @@ void CLoginFlowProfiler::__WriteReport(const char* c_szStatus)
 		{ "INTERFACE_MAKE_DIALOGS", "INTERFACE_MAKE_DIALOGS_BEGIN", "INTERFACE_MAKE_DIALOGS_END" },
 		{ "INTERFACE_MAKE_PRIMARY", "INTERFACE_MAKE_PRIMARY_BEGIN", "INTERFACE_MAKE_PRIMARY_END" },
 		{ "INTERFACE_MAKE_OPTIONAL", "INTERFACE_MAKE_OPTIONAL_BEGIN", "INTERFACE_MAKE_OPTIONAL_END" },
+		{ "DIALOG_EXCHANGE_TOTAL", "DIALOG_EXCHANGE_BEGIN", "DIALOG_EXCHANGE_END" },
+		{ "DIALOG_EXCHANGE_CONSTRUCTOR", "DIALOG_EXCHANGE_BEGIN", "DIALOG_EXCHANGE_CTOR_END" },
+		{ "DIALOG_EXCHANGE_LOAD", "DIALOG_EXCHANGE_LOAD_BEGIN", "DIALOG_EXCHANGE_LOAD_END" },
+		{ "DIALOG_POINT_RESET_TOTAL", "DIALOG_POINT_RESET_BEGIN", "DIALOG_POINT_RESET_END" },
+		{ "DIALOG_POINT_RESET_CONSTRUCTOR", "DIALOG_POINT_RESET_BEGIN", "DIALOG_POINT_RESET_CTOR_END" },
+		{ "DIALOG_POINT_RESET_LOAD", "DIALOG_POINT_RESET_LOAD_BEGIN", "DIALOG_POINT_RESET_LOAD_END" },
+		{ "DIALOG_SHOP_TOTAL", "DIALOG_SHOP_BEGIN", "DIALOG_SHOP_END" },
+		{ "DIALOG_SHOP_CONSTRUCTOR", "DIALOG_SHOP_BEGIN", "DIALOG_SHOP_CTOR_END" },
+		{ "DIALOG_SHOP_LOAD", "DIALOG_SHOP_LOAD_BEGIN", "DIALOG_SHOP_LOAD_END" },
+		{ "DIALOG_OFFLINE_SHOP", "DIALOG_OFFLINE_SHOP_BEGIN", "DIALOG_OFFLINE_SHOP_END" },
+		{ "DIALOG_OFFLINE_BUILDER", "DIALOG_OFFLINE_BUILDER_BEGIN", "DIALOG_OFFLINE_BUILDER_END" },
+		{ "DIALOG_RESTART_TOTAL", "DIALOG_RESTART_BEGIN", "DIALOG_RESTART_END" },
+		{ "DIALOG_RESTART_CONSTRUCTOR", "DIALOG_RESTART_BEGIN", "DIALOG_RESTART_CTOR_END" },
+		{ "DIALOG_RESTART_LOAD", "DIALOG_RESTART_LOAD_BEGIN", "DIALOG_RESTART_LOAD_END" },
+		{ "DIALOG_SYSTEM_TOTAL", "DIALOG_SYSTEM_BEGIN", "DIALOG_SYSTEM_END" },
+		{ "DIALOG_SYSTEM_CONSTRUCTOR", "DIALOG_SYSTEM_BEGIN", "DIALOG_SYSTEM_CTOR_END" },
+		{ "DIALOG_SYSTEM_LOAD", "DIALOG_SYSTEM_LOAD_BEGIN", "DIALOG_SYSTEM_LOAD_END" },
+		{ "DIALOG_PASSWORD", "DIALOG_PASSWORD_BEGIN", "DIALOG_PASSWORD_END" },
+		{ "DIALOG_TOOLTIPS", "DIALOG_TOOLTIPS_BEGIN", "DIALOG_TOOLTIPS_END" },
+		{ "DIALOG_PRIVATE_SHOP_BUILDER", "DIALOG_PRIVATE_SHOP_BUILDER_BEGIN", "DIALOG_PRIVATE_SHOP_BUILDER_END" },
+		{ "DIALOG_REFINE", "DIALOG_REFINE_BEGIN", "DIALOG_REFINE_END" },
+		{ "DIALOG_PROMO", "DIALOG_PROMO_BEGIN", "DIALOG_PROMO_END" },
+		{ "DIALOG_ITEMSHOP", "DIALOG_ITEMSHOP_BEGIN", "DIALOG_ITEMSHOP_END" },
+		{ "PRIMARY_CURTAIN", "PRIMARY_CURTAIN_BEGIN", "PRIMARY_CURTAIN_END" },
+		{ "PRIMARY_TASKBAR", "PRIMARY_TASKBAR_BEGIN", "PRIMARY_TASKBAR_END" },
+		{ "PRIMARY_GAME_BUTTON", "PRIMARY_GAME_BUTTON_BEGIN", "PRIMARY_GAME_BUTTON_END" },
+		{ "PRIMARY_BENCHMARK", "PRIMARY_BENCHMARK_BEGIN", "PRIMARY_BENCHMARK_END" },
+		{ "OPTIONAL_HELP", "OPTIONAL_HELP_BEGIN", "OPTIONAL_HELP_END" },
+		{ "OPTIONAL_TIP_BOARD", "OPTIONAL_TIP_BOARD_BEGIN", "OPTIONAL_TIP_BOARD_END" },
+		{ "OPTIONAL_WEB_IMPORT", "OPTIONAL_WEB_IMPORT_BEGIN", "OPTIONAL_WEB_IMPORT_END" },
+		{ "OPTIONAL_WEB_CREATE", "OPTIONAL_WEB_CREATE_BEGIN", "OPTIONAL_WEB_CREATE_END" },
+		{ "OPTIONAL_CUBE", "OPTIONAL_CUBE_BEGIN", "OPTIONAL_CUBE_END" },
+		{ "OPTIONAL_CUBE_RESULT", "OPTIONAL_CUBE_RESULT_BEGIN", "OPTIONAL_CUBE_RESULT_END" },
+		{ "OPTIONAL_PLAYER_STATS", "OPTIONAL_PLAYER_STATS_BEGIN", "OPTIONAL_PLAYER_STATS_END" },
+		{ "OPTIONAL_CRAFTING", "OPTIONAL_CRAFTING_BEGIN", "OPTIONAL_CRAFTING_END" },
+		{ "OPTIONAL_ACCE", "OPTIONAL_ACCE_BEGIN", "OPTIONAL_ACCE_END" },
+		{ "LOCATION_SCRIPT_LOAD", "LOCATION_LAYOUT_LOAD_BEGIN", "LOCATION_LAYOUT_LOAD_END" },
+		{ "LOCATION_SAVE_DIALOG", "LOCATION_SAVE_DIALOG_BEGIN", "LOCATION_SAVE_DIALOG_END" },
+		{ "LOCATION_BIND", "LOCATION_BIND_BEGIN", "LOCATION_BIND_END" },
+		{ "LOCATION_REFRESH", "LOCATION_REFRESH_BEGIN", "LOCATION_REFRESH_END" },
 		{ "INTERFACE_WIREUP", "INTERFACE_WIREUP_BEGIN", "INTERFACE_WIREUP_END" },
 		{ "WINDOW_CHARACTER", "INTERFACE_WINDOW_CHARACTER_BEGIN", "INTERFACE_WINDOW_CHARACTER_END" },
 		{ "WINDOW_INVENTORY", "INTERFACE_WINDOW_INVENTORY_BEGIN", "INTERFACE_WINDOW_INVENTORY_END" },
@@ -320,7 +451,20 @@ void CLoginFlowProfiler::__WriteReport(const char* c_szStatus)
 	{
 		fprintf(fp, "\nSTARTUP_AND_PRELOAD_METRICS\n");
 		for (int i = 0; i < ms_iMetricCount; ++i)
-			fprintf(fp, "%8.3f ms  %s\n", ms_aMetric[i].fMilliseconds, ms_aMetric[i].szName);
+		{
+			switch (ms_aMetric[i].byUnit)
+			{
+				case METRIC_UNIT_COUNT:
+					fprintf(fp, "%.0f  %s\n", ms_aMetric[i].fValue, ms_aMetric[i].szName);
+					break;
+				case METRIC_UNIT_MICROSECONDS:
+					fprintf(fp, "%.0f us  %s\n", ms_aMetric[i].fValue, ms_aMetric[i].szName);
+					break;
+				default:
+					fprintf(fp, "%8.3f ms  %s\n", ms_aMetric[i].fValue, ms_aMetric[i].szName);
+					break;
+			}
+		}
 	}
 
 	fprintf(fp, "\n");

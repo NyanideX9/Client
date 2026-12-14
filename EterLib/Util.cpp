@@ -1,5 +1,14 @@
 #include "StdAfx.h"
 #include "../eterPack/EterPackManager.h"
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include <string.h>
+#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include <string.h>
+#endif
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+#include "../EterBase/MapLoadingProfiler.h"
+#endif
 
 #include "TextFileLoader.h"
 
@@ -55,8 +64,34 @@ bool LoadMultipleTextData(const char * c_szFileName, CTokenVectorMap & rstTokenV
 	LPCVOID pModelData;
 	CMappedFile File;
 
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+	{
+		MapLoadingProfiler::CScope kPackGetScope(MapLoadingProfiler::METRIC_MAP_TEXT_PACK_GET);
+		if (!CEterPackManager::Instance().Get(File, c_szFileName, &pModelData))
+			return false;
+	}
+	MapLoadingProfiler::AddBytes(MapLoadingProfiler::METRIC_MAP_TEXT_PACK_GET, File.Size());
+	const char* c_szFileLeaf = strrchr(c_szFileName, '\\');
+	if (!c_szFileLeaf)
+		c_szFileLeaf = strrchr(c_szFileName, '/');
+	if (c_szFileLeaf)
+		++c_szFileLeaf;
+	else
+		c_szFileLeaf = c_szFileName;
+	MapLoadingProfiler::EMetric eParseMetric = MapLoadingProfiler::METRIC_OTHER_MAP_TEXT_PARSE;
+	if (0 == _stricmp(c_szFileLeaf, "areaproperty.txt"))
+		eParseMetric = MapLoadingProfiler::METRIC_AREA_PROPERTY_PARSE;
+	else if (0 == _stricmp(c_szFileLeaf, "setting.txt"))
+		eParseMetric = MapLoadingProfiler::METRIC_SETTING_PARSE;
+	else if (0 == _stricmp(c_szFileLeaf, "areadata.txt"))
+		eParseMetric = MapLoadingProfiler::METRIC_AREA_DATA_PARSE;
+	else if (0 == _stricmp(c_szFileLeaf, "areaambiencedata.txt"))
+		eParseMetric = MapLoadingProfiler::METRIC_AREA_AMBIENCE_PARSE;
+	MapLoadingProfiler::CScope kTextParseScope(eParseMetric);
+#else
 	if (!CEterPackManager::Instance().Get(File, c_szFileName, &pModelData))
 		return false;
+#endif
 
 	DWORD i;
 

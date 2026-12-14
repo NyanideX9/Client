@@ -19,6 +19,9 @@ class CPropertyManager : public CSingleton<CPropertyManager>
 
 		bool			Initialize(const char * c_pszPackFileName = NULL);
 		bool			Register(const char * c_pszFileName, CProperty ** ppProperty = NULL);
+#ifdef ENABLE_MAP_LOADING_PERFORMANCE_PROFILING
+		void			GetDiagnosticFingerprint(unsigned __int64& ullFingerprint, DWORD& dwPropertyCount, DWORD& dwReservedCount) const;
+#endif
 
 		bool			Get(DWORD dwCRC, CProperty ** ppProperty);
 		bool			Get(const char * c_pszFileName, CProperty ** ppProperty);
@@ -40,5 +43,8 @@ class CPropertyManager : public CSingleton<CPropertyManager>
 		TCRCSet										m_ReservedCRCSet;
 		CEterPack									m_pack;
 		CEterFileDict								m_fileDict;
+#ifdef ENABLE_VFS_SHADOW_VALIDATION
+		DWORD										m_dwShadowRegistrationOrdinal;
+#endif
 };
 //martysama0134's dcf42890919f0da1c0e6dbb7f15bc7ec

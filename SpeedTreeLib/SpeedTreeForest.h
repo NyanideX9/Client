@@ -36,6 +36,8 @@
 
 #include <vector>
 #include <map>
+#include <list>
+#include <windows.h>
 
 ///////////////////////////////////////////////////////////////////////
 //	Render bit vector
@@ -74,6 +76,9 @@ class CSpeedTreeForest
 		void						UpdateSystem(float fCurrentTime);
 
 		void						Clear();
+#ifdef ENABLE_SPEEDTREE_PERSISTENT_CACHE
+		void						ClearForMapTransition();
+#endif
 
 		void						SetLight(const float * afDirection, const float * afAmbient, const float * afDiffuse);
 		void						SetFog(float fFogNear, float fFogFar);
@@ -92,6 +97,40 @@ class CSpeedTreeForest
 
 	protected:
 		TTreeMap					m_pMainTreeMap;
+#ifdef ENABLE_SPEEDTREE_PERSISTENT_CACHE
+	public:
+		struct SBaseIdentity
+		{
+			DWORD dwCRC;
+			DWORD dwSeed;
+			float fSize;
+			float fSizeVariance;
+			char szPath[MAX_PATH + 1];
+			char szPackName[MAX_PATH + 1];
+			LONG lIndexId;
+			LONG lReservedDataSize;
+			LONG lStoredDataSize;
+			LONG lDataPosition;
+			DWORD dwIndexFilenameCRC;
+			DWORD dwStoredDataCRC32;
+			BYTE abStoredDataMD5[16];
+			BYTE byCompressionType;
+			BYTE byChecksumType;
+			int iSearchMode;
+		};
+		struct SInactiveTree
+		{
+			CSpeedTreeWrapper* pTree;
+			SBaseIdentity kIdentity;
+			unsigned __int64 ullKnownBytes;
+		};
+		typedef std::list<SInactiveTree> TInactiveTreeList;
+	protected:
+		std::map<DWORD, SBaseIdentity> m_mapBaseIdentity;
+		TInactiveTreeList m_listInactiveTrees;
+		unsigned __int64 m_ullInactiveKnownBytes;
+		void EvictInactiveTrees();
+#endif
 
 		float						m_afLighting[12];
 		float						m_afFog[4];

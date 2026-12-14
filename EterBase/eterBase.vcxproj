@@ -49,6 +49,10 @@
     <PlatformToolset>v143</PlatformToolset>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <VfsRuntimeDefines Condition="'$(VFS_RUNTIME_MODE)'=='SHADOW'">ENABLE_VFS_RUNTIME</VfsRuntimeDefines>
+    <VfsRuntimeDefines Condition="'$(VFS_RUNTIME_MODE)'=='PILOT'">ENABLE_VFS_RUNTIME</VfsRuntimeDefines>
+  </PropertyGroup>
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
   <ImportGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="PropertySheets">
@@ -157,7 +161,7 @@
       <Optimization>MaxSpeed</Optimization>
       <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
       <AdditionalIncludeDirectories>../../Extern/include</AdditionalIncludeDirectories>
-      <PreprocessorDefinitions>WIN32;_CRT_SECURE_NO_WARNINGS;_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS;_SILENCE_ALL_CXX20_DEPRECATION_WARNINGS;NDEBUG;_LIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_CRT_SECURE_NO_WARNINGS;_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS;_SILENCE_ALL_CXX20_DEPRECATION_WARNINGS;NDEBUG;_LIB;$(VfsRuntimeDefines);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <StringPooling>true</StringPooling>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <FunctionLevelLinking>true</FunctionLevelLinking>
@@ -203,6 +207,7 @@
     <ClCompile Include="FileLoader.cpp" />
     <ClCompile Include="lzo.cpp" />
     <ClCompile Include="MappedFile.cpp" />
+    <ClCompile Include="zstd.cpp" />
     <ClCompile Include="Random.cpp" />
     <ClCompile Include="StdAfx.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
@@ -231,6 +236,7 @@
     <ClInclude Include="Filename.h" />
     <ClInclude Include="lzo.h" />
     <ClInclude Include="MappedFile.h" />
+    <ClInclude Include="zstd.h" />
     <ClInclude Include="Random.h" />
     <ClInclude Include="ServiceDefs.h" />
     <ClInclude Include="Singleton.h" />

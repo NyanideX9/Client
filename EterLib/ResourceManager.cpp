@@ -21,6 +21,320 @@ const long c_Reference_Decrease_Wait_Time = 30000;
 
 CFileLoaderThread CResourceManager::ms_loadingThread;
 
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+namespace
+{
+	unsigned __int64 GetResourcePerformanceCounter()
+	{
+		static LARGE_INTEGER s_liFrequency = { 0 };
+		LARGE_INTEGER liCounter;
+
+		if (!s_liFrequency.QuadPart)
+			QueryPerformanceFrequency(&s_liFrequency);
+
+		if (s_liFrequency.QuadPart && QueryPerformanceCounter(&liCounter))
+			return static_cast<unsigned __int64>(liCounter.QuadPart);
+
+		return static_cast<unsigned __int64>(ELTimer_GetMSec()) * 1000;
+	}
+
+	unsigned __int64 GetResourcePerformanceTimeMicroseconds(unsigned __int64 ullStart, unsigned __int64 ullEnd)
+	{
+		static LARGE_INTEGER s_liFrequency = { 0 };
+
+		if (!s_liFrequency.QuadPart)
+			QueryPerformanceFrequency(&s_liFrequency);
+
+		if (!s_liFrequency.QuadPart || ullEnd < ullStart)
+			return ullEnd >= ullStart ? ullEnd - ullStart : 0;
+
+		return static_cast<unsigned __int64>((static_cast<double>(ullEnd - ullStart) * 1000000.0) / static_cast<double>(s_liFrequency.QuadPart));
+	}
+}
+#endif
+
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+unsigned __int64 CResourceManager::GetPerformanceCounter()
+{
+	return GetResourcePerformanceCounter();
+}
+
+unsigned __int64 CResourceManager::GetPerformanceTimeMicroseconds(unsigned __int64 ullStart, unsigned __int64 ullEnd)
+{
+	return GetResourcePerformanceTimeMicroseconds(ullStart, ullEnd);
+}
+
+void CResourceManager::SetPerformanceProfilingEnabled(bool bEnabled)
+{
+	m_bPerformanceProfilingEnabled = bEnabled;
+}
+
+bool CResourceManager::IsPerformanceProfilingEnabled() const
+{
+	return m_bPerformanceProfilingEnabled;
+}
+
+void CResourceManager::ResetPerformanceStats()
+{
+	ZeroMemory(&m_kPerformanceStats, sizeof(m_kPerformanceStats));
+}
+
+void CResourceManager::GetPerformanceStats(TResourcePerformanceStats* pStats) const
+{
+	if (!pStats)
+		return;
+
+	*pStats = m_kPerformanceStats;
+	pStats->dwResourceRegistryEntries = static_cast<DWORD>(m_pResMap.size());
+	pStats->dwResourceCacheEntries = static_cast<DWORD>(m_pCacheMap.size());
+	pStats->dwResourceDeletingEntries = static_cast<DWORD>(m_ResourceDeletingMap.size());
+#if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
+	pStats->dwGrannyCacheEntries = static_cast<DWORD>(m_pGrannyCacheMap.size());
+#endif
+}
+
+void CResourceManager::RecordResourceRegistryLookup(bool bHit)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	if (bHit)
+		++m_kPerformanceStats.ullResourceRegistryHits;
+	else
+		++m_kPerformanceStats.ullResourceRegistryMisses;
+}
+
+void CResourceManager::RecordResourcePayloadLookup(bool bHit)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	if (bHit)
+		++m_kPerformanceStats.ullResourcePayloadHits;
+	else
+		++m_kPerformanceStats.ullResourcePayloadMisses;
+}
+
+void CResourceManager::RecordResourceLoad()
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	++m_kPerformanceStats.ullResourceLoadOperations;
+}
+
+void CResourceManager::RecordResourceLoadFailure(const char* c_szFileName, const char* c_szType, const char* c_szStage, const char* c_szParent)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	++m_kPerformanceStats.ullResourceLoadFailures;
+	strncpy(m_kPerformanceStats.szLastResourceLoadFailurePath, c_szFileName ? c_szFileName : "", sizeof(m_kPerformanceStats.szLastResourceLoadFailurePath) - 1);
+	m_kPerformanceStats.szLastResourceLoadFailurePath[sizeof(m_kPerformanceStats.szLastResourceLoadFailurePath) - 1] = '\0';
+	strncpy(m_kPerformanceStats.szLastResourceLoadFailureType, c_szType ? c_szType : "", sizeof(m_kPerformanceStats.szLastResourceLoadFailureType) - 1);
+	m_kPerformanceStats.szLastResourceLoadFailureType[sizeof(m_kPerformanceStats.szLastResourceLoadFailureType) - 1] = '\0';
+	strncpy(m_kPerformanceStats.szLastResourceLoadFailureStage, c_szStage ? c_szStage : "", sizeof(m_kPerformanceStats.szLastResourceLoadFailureStage) - 1);
+	m_kPerformanceStats.szLastResourceLoadFailureStage[sizeof(m_kPerformanceStats.szLastResourceLoadFailureStage) - 1] = '\0';
+	strncpy(m_kPerformanceStats.szLastResourceLoadFailureParent, c_szParent ? c_szParent : "", sizeof(m_kPerformanceStats.szLastResourceLoadFailureParent) - 1);
+	m_kPerformanceStats.szLastResourceLoadFailureParent[sizeof(m_kPerformanceStats.szLastResourceLoadFailureParent) - 1] = '\0';
+}
+
+void CResourceManager::RecordResourceClear()
+{
+	if (m_bPerformanceProfilingEnabled)
+		++m_kPerformanceStats.ullResourceClearOperations;
+}
+
+void CResourceManager::RecordPackRead(unsigned __int64 ullElapsedMicroseconds)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	m_kPerformanceStats.ullPackReadTimeMicroseconds += ullElapsedMicroseconds;
+	if (ullElapsedMicroseconds > m_kPerformanceStats.ullPackReadWorstMicroseconds)
+		m_kPerformanceStats.ullPackReadWorstMicroseconds = ullElapsedMicroseconds;
+}
+
+void CResourceManager::RecordGrannyPackRead(unsigned __int64 ullElapsedMicroseconds)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	m_kPerformanceStats.ullGrannyPackReadTimeMicroseconds += ullElapsedMicroseconds;
+	if (ullElapsedMicroseconds > m_kPerformanceStats.ullGrannyPackReadWorstMicroseconds)
+		m_kPerformanceStats.ullGrannyPackReadWorstMicroseconds = ullElapsedMicroseconds;
+}
+
+void CResourceManager::RecordGrannyCacheLookup(bool bHit)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	if (bHit)
+		++m_kPerformanceStats.ullGrannyCacheHits;
+	else
+		++m_kPerformanceStats.ullGrannyCacheMisses;
+}
+
+void CResourceManager::RecordGrannyInputBytes(unsigned __int64 ullBytes)
+{
+	if (m_bPerformanceProfilingEnabled)
+		m_kPerformanceStats.ullGrannyInputBytes += ullBytes;
+}
+
+void CResourceManager::RecordGrannyLoad(unsigned __int64 ullElapsedMicroseconds, const char* c_szFileName, bool bFailed)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	++m_kPerformanceStats.ullGrannyLoadOperations;
+	if (bFailed)
+		++m_kPerformanceStats.ullGrannyLoadFailures;
+
+	m_kPerformanceStats.ullGrannyLoadTimeMicroseconds += ullElapsedMicroseconds;
+	if (ullElapsedMicroseconds > m_kPerformanceStats.ullGrannyLoadWorstMicroseconds)
+	{
+		m_kPerformanceStats.ullGrannyLoadWorstMicroseconds = ullElapsedMicroseconds;
+		if (c_szFileName)
+		{
+			strncpy(m_kPerformanceStats.szSlowestGrannyFile, c_szFileName, sizeof(m_kPerformanceStats.szSlowestGrannyFile) - 1);
+			m_kPerformanceStats.szSlowestGrannyFile[sizeof(m_kPerformanceStats.szSlowestGrannyFile) - 1] = '\0';
+		}
+	}
+}
+
+void CResourceManager::RecordGrannyRead(unsigned __int64 ullElapsedMicroseconds)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	m_kPerformanceStats.ullGrannyReadTimeMicroseconds += ullElapsedMicroseconds;
+	if (ullElapsedMicroseconds > m_kPerformanceStats.ullGrannyReadWorstMicroseconds)
+		m_kPerformanceStats.ullGrannyReadWorstMicroseconds = ullElapsedMicroseconds;
+}
+
+void CResourceManager::RecordPreCacheQueued()
+{
+	if (m_bPerformanceProfilingEnabled)
+		++m_kPerformanceStats.ullPreCacheQueuedTasks;
+}
+
+void CResourceManager::RecordPreCacheDuplicate()
+{
+	if (m_bPerformanceProfilingEnabled)
+		++m_kPerformanceStats.ullPreCacheDuplicatesSkipped;
+}
+
+void CResourceManager::RecordPreCacheBudgetDeferral()
+{
+	if (m_bPerformanceProfilingEnabled)
+		++m_kPerformanceStats.ullPreCacheBudgetDeferrals;
+}
+
+void CResourceManager::RecordPreCacheForcedProgress()
+{
+	if (m_bPerformanceProfilingEnabled)
+		++m_kPerformanceStats.ullPreCacheForcedProgress;
+}
+
+void CResourceManager::RecordRace112ManifestEnqueue(unsigned __int64 ullElapsedMicroseconds)
+{
+	if (m_bPerformanceProfilingEnabled)
+		m_kPerformanceStats.ullRace112ManifestEnqueueTimeMicroseconds += ullElapsedMicroseconds;
+}
+
+void CResourceManager::RecordRace112DataLoad(unsigned __int64 ullElapsedMicroseconds)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	++m_kPerformanceStats.ullRace112DataLoadCalls;
+	m_kPerformanceStats.ullRace112DataLoadTimeMicroseconds += ullElapsedMicroseconds;
+	if (ullElapsedMicroseconds > m_kPerformanceStats.ullRace112DataLoadWorstMicroseconds)
+		m_kPerformanceStats.ullRace112DataLoadWorstMicroseconds = ullElapsedMicroseconds;
+}
+
+void CResourceManager::SetPreCacheFrameTime(unsigned __int64 ullElapsedMicroseconds)
+{
+	if (m_bPerformanceProfilingEnabled)
+		m_kPerformanceStats.ullPreCacheFrameTimeMicroseconds = ullElapsedMicroseconds;
+}
+
+void CResourceManager::RecordPreCacheTask(unsigned __int64 ullElapsedMicroseconds)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	++m_kPerformanceStats.ullPreCacheExecutedTasks;
+	m_kPerformanceStats.ullPreCacheTaskTimeMicroseconds += ullElapsedMicroseconds;
+	if (ullElapsedMicroseconds > m_kPerformanceStats.ullPreCacheTaskWorstMicroseconds)
+		m_kPerformanceStats.ullPreCacheTaskWorstMicroseconds = ullElapsedMicroseconds;
+	if (ullElapsedMicroseconds > 1000)
+		++m_kPerformanceStats.ullPreCacheTasksOver1ms;
+	if (ullElapsedMicroseconds > 2000)
+		++m_kPerformanceStats.ullPreCacheTasksOver2ms;
+	if (ullElapsedMicroseconds > 4000)
+		++m_kPerformanceStats.ullPreCacheTasksOver4ms;
+	if (ullElapsedMicroseconds > 8000)
+		++m_kPerformanceStats.ullPreCacheTasksOver8ms;
+	if (ullElapsedMicroseconds > 16000)
+		++m_kPerformanceStats.ullPreCacheTasksOver16ms;
+}
+
+void CResourceManager::SetPreCachePendingTasks(DWORD dwCount)
+{
+	if (m_bPerformanceProfilingEnabled)
+		m_kPerformanceStats.dwPreCachePendingTasks = dwCount;
+}
+
+void CResourceManager::RecordAreaObjectScan(unsigned __int64 ullElapsedMicroseconds, unsigned __int64 ullEntriesChecked)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	++m_kPerformanceStats.ullAreaObjectScans;
+	m_kPerformanceStats.ullAreaObjectEntriesChecked += ullEntriesChecked;
+	m_kPerformanceStats.ullAreaObjectScanTimeMicroseconds += ullElapsedMicroseconds;
+	if (ullElapsedMicroseconds > m_kPerformanceStats.ullAreaObjectScanWorstMicroseconds)
+		m_kPerformanceStats.ullAreaObjectScanWorstMicroseconds = ullElapsedMicroseconds;
+}
+
+void CResourceManager::RecordAreaObjectCreated(unsigned __int64 ullElapsedMicroseconds)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	++m_kPerformanceStats.ullAreaObjectInstancesCreated;
+	m_kPerformanceStats.ullAreaObjectCreateTimeMicroseconds += ullElapsedMicroseconds;
+}
+
+void CResourceManager::RecordAreaObjectDestroyed(unsigned __int64 ullElapsedMicroseconds)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	++m_kPerformanceStats.ullAreaObjectInstancesDestroyed;
+	m_kPerformanceStats.ullAreaObjectDestroyTimeMicroseconds += ullElapsedMicroseconds;
+}
+
+void CResourceManager::RecordOfflineShopTask(unsigned __int64 ullElapsedMicroseconds)
+{
+	if (!m_bPerformanceProfilingEnabled)
+		return;
+
+	++m_kPerformanceStats.ullOfflineShopExecutedTasks;
+	m_kPerformanceStats.ullOfflineShopTaskTimeMicroseconds += ullElapsedMicroseconds;
+	if (ullElapsedMicroseconds > m_kPerformanceStats.ullOfflineShopTaskWorstMicroseconds)
+		m_kPerformanceStats.ullOfflineShopTaskWorstMicroseconds = ullElapsedMicroseconds;
+}
+
+void CResourceManager::SetOfflineShopPendingTasks(DWORD dwCount)
+{
+	if (m_bPerformanceProfilingEnabled)
+		m_kPerformanceStats.dwOfflineShopPendingTasks = dwCount;
+}
+#endif
+
 void CResourceManager::LoadStaticCache(const char* c_szFileName)
 {
 	if (!c_szFileName || !*c_szFileName)
@@ -199,7 +513,37 @@ void CResourceManager::__DestroyDeletingResourceMap()
 		(i->first)->Clear();
 
 	m_ResourceDeletingMap.clear();
+#ifdef ENABLE_RESOURCE_DELETING_FAST_PATH
+	m_dwEarliestDeletingResourceTime = 0;
+	m_bEarliestDeletingResourceTimeValid = false;
+	m_bDeletingDeadlineAmbiguous = false;
+#endif
 }
+
+#ifdef ENABLE_RESOURCE_DELETING_FAST_PATH
+void CResourceManager::__RebuildDeletingResourceDeadline()
+{
+	m_bEarliestDeletingResourceTimeValid = false;
+	if (m_ResourceDeletingMap.empty())
+	{
+		m_bDeletingDeadlineAmbiguous = false;
+		return;
+	}
+
+	for (TResourceDeletingMap::const_iterator it = m_ResourceDeletingMap.begin(); it != m_ResourceDeletingMap.end(); ++it)
+	{
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (m_bPerformanceProfilingEnabled)
+			++m_kPerformanceStats.ullResourceDeletingEntriesChecked;
+#endif
+		if (!m_bEarliestDeletingResourceTimeValid || it->second < m_dwEarliestDeletingResourceTime)
+		{
+			m_dwEarliestDeletingResourceTime = it->second;
+			m_bEarliestDeletingResourceTimeValid = true;
+		}
+	}
+}
+#endif
 
 void CResourceManager::__DestroyResourceMap()
 {
@@ -376,6 +720,11 @@ CResource * CResourceManager::FindResourcePointer(DWORD dwFileCRC)
 {
 	TResourcePointerMap::iterator itor = m_pResMap.find(dwFileCRC);
 
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (m_bPerformanceProfilingEnabled)
+		RecordResourceRegistryLookup(m_pResMap.end() != itor);
+#endif
+
 	if (m_pResMap.end() == itor)
 		return NULL;
 
@@ -532,23 +881,77 @@ void CResourceManager::Update()
 	DWORD CurrentTime = ELTimer_GetMSec();
 	CResource * pResource;
 	int Count = 0;
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	unsigned __int64 ullUpdateStart = 0;
+	unsigned __int64 ullDeletingScanStart = 0;
+	if (m_bPerformanceProfilingEnabled)
+	{
+		ullUpdateStart = GetPerformanceCounter();
+		ullDeletingScanStart = ullUpdateStart;
+		++m_kPerformanceStats.ullResourceUpdateCalls;
+	}
+#endif
 
+#ifdef ENABLE_RESOURCE_DELETING_FAST_PATH
+	if (m_bHasLastDeletingUpdateTime && CurrentTime < m_dwLastDeletingUpdateTime)
+	{
+		// ELTimer_GetMSec() wrapped or was reset; keep the original scan semantics.
+		m_bDeletingDeadlineAmbiguous = true;
+		m_bEarliestDeletingResourceTimeValid = false;
+	}
+	m_dwLastDeletingUpdateTime = CurrentTime;
+	m_bHasLastDeletingUpdateTime = true;
 
+	bool bDeletingMinimumRemoved = false;
+	bool bSkipDeletingScan = m_ResourceDeletingMap.empty();
+	if (!bSkipDeletingScan && !m_bDeletingDeadlineAmbiguous && m_bEarliestDeletingResourceTimeValid && CurrentTime < m_dwEarliestDeletingResourceTime)
+	{
+		bSkipDeletingScan = true;
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (m_bPerformanceProfilingEnabled)
+			++m_kPerformanceStats.ullDeletingFastPathSkips;
+#endif
+	}
+#endif
+
+	bool bDeletingScanPerformed = true;
+#ifdef ENABLE_RESOURCE_DELETING_FAST_PATH
+	bDeletingScanPerformed = !bSkipDeletingScan;
+#endif
+	if (bDeletingScanPerformed)
+	{
 	TResourceDeletingMap::iterator itor = m_ResourceDeletingMap.begin();
 
 	while (itor != m_ResourceDeletingMap.end())
 	{
 		pResource = itor->first;
 
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (m_bPerformanceProfilingEnabled)
+			++m_kPerformanceStats.ullResourceDeletingEntriesChecked;
+#endif
+
 		if (CurrentTime >= itor->second)
 		{
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+			if (m_bPerformanceProfilingEnabled)
+				++m_kPerformanceStats.ullResourceDeletingExpiredEntries;
+#endif
 			if (pResource->canDestroy())
 			{
 				//Tracef("Resource Clear %s\n", pResource->GetFileName());
+				#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+				if (m_bPerformanceProfilingEnabled)
+					++m_kPerformanceStats.ullResourceDeletingClearedResources;
+				#endif
 				pResource->Clear();
 
 			}
 
+			#ifdef ENABLE_RESOURCE_DELETING_FAST_PATH
+			if (m_bEarliestDeletingResourceTimeValid && itor->second == m_dwEarliestDeletingResourceTime)
+				bDeletingMinimumRemoved = true;
+			#endif
 			itor = m_ResourceDeletingMap.erase(itor);
 
 			if (++Count >= c_DeletingCountPerFrame)
@@ -557,20 +960,79 @@ void CResourceManager::Update()
 		else
 			++itor;
 	}
+	}
+
+#ifdef ENABLE_RESOURCE_DELETING_FAST_PATH
+	if (m_ResourceDeletingMap.empty())
+	{
+		m_dwEarliestDeletingResourceTime = 0;
+		m_bEarliestDeletingResourceTimeValid = false;
+		m_bDeletingDeadlineAmbiguous = false;
+	}
+	else if (!m_bDeletingDeadlineAmbiguous && (!m_bEarliestDeletingResourceTimeValid || bDeletingMinimumRemoved))
+	{
+		__RebuildDeletingResourceDeadline();
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (m_bPerformanceProfilingEnabled)
+			++m_kPerformanceStats.ullDeletingDeadlineRebuilds;
+#endif
+	}
+#endif
+
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (m_bPerformanceProfilingEnabled)
+		m_kPerformanceStats.ullResourceDeletingScanTimeMicroseconds += GetPerformanceTimeMicroseconds(ullDeletingScanStart, GetPerformanceCounter());
+#endif
 
 	ProcessBackgroundLoading();
 
-
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (m_bPerformanceProfilingEnabled)
+	{
+		const unsigned __int64 ullUpdateTime = GetPerformanceTimeMicroseconds(ullUpdateStart, GetPerformanceCounter());
+		m_kPerformanceStats.ullResourceUpdateTimeMicroseconds += ullUpdateTime;
+		if (ullUpdateTime > m_kPerformanceStats.ullResourceUpdateWorstMicroseconds)
+			m_kPerformanceStats.ullResourceUpdateWorstMicroseconds = ullUpdateTime;
+	}
+#endif
 }
 
 void CResourceManager::ReserveDeletingResource(CResource * pResource)
 {
 	DWORD dwCurrentTime = ELTimer_GetMSec();
-	m_ResourceDeletingMap.emplace(pResource, dwCurrentTime + c_Deleting_Wait_Time);
+	const DWORD dwDeletingTime = dwCurrentTime + c_Deleting_Wait_Time;
+	std::pair<TResourceDeletingMap::iterator, bool> result = m_ResourceDeletingMap.emplace(pResource, dwDeletingTime);
+#ifdef ENABLE_RESOURCE_DELETING_FAST_PATH
+	if (result.second)
+	{
+		if (dwDeletingTime < dwCurrentTime)
+		{
+			// A wrapped deadline cannot safely drive the fast-path comparison.
+			m_bDeletingDeadlineAmbiguous = true;
+			m_bEarliestDeletingResourceTimeValid = false;
+		}
+		else if (!m_bDeletingDeadlineAmbiguous && (!m_bEarliestDeletingResourceTimeValid || dwDeletingTime < m_dwEarliestDeletingResourceTime))
+		{
+			m_dwEarliestDeletingResourceTime = dwDeletingTime;
+			m_bEarliestDeletingResourceTimeValid = true;
+		}
+	}
+#endif
 }
 
 CResourceManager::CResourceManager()
 {
+#ifdef ENABLE_RESOURCE_DELETING_FAST_PATH
+	m_dwEarliestDeletingResourceTime = 0;
+	m_dwLastDeletingUpdateTime = 0;
+	m_bEarliestDeletingResourceTimeValid = false;
+	m_bHasLastDeletingUpdateTime = false;
+	m_bDeletingDeadlineAmbiguous = false;
+#endif
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	m_bPerformanceProfilingEnabled = false;
+	ResetPerformanceStats();
+#endif
 
 	//ms_loadingThread.Create(0);
 }
@@ -602,6 +1064,16 @@ CResourceManager::~CResourceManager()
 #if defined(__BL_GR2_FILE_LOAD_IMPROVE__)
 bool CResourceManager::LoadGraphicThing(CGraphicThing* pResource, int iSize, const void* c_pvBuf, const std::string& sFileName)
 {
+#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	unsigned __int64 ullLoadStart = 0;
+	const bool bProfilingEnabled = m_bPerformanceProfilingEnabled;
+	if (bProfilingEnabled)
+	{
+		ullLoadStart = GetPerformanceCounter();
+		RecordGrannyInputBytes(iSize > 0 ? static_cast<unsigned __int64>(iSize) : 0);
+	}
+#endif
+
 	if (!pResource)
 		return false;
 	
@@ -611,25 +1083,68 @@ bool CResourceManager::LoadGraphicThing(CGraphicThing* pResource, int iSize, con
 	TResourceGrannyCacheMap::const_iterator it = m_pGrannyCacheMap.find(sFileName);
 	if (it != m_pGrannyCacheMap.end())
 	{
-		pResource->LoadNew(it->second, true);
-		return true;
+		#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (bProfilingEnabled)
+			RecordGrannyCacheLookup(true);
+		#endif
+		const bool bLoadSuccess = pResource->LoadNew(it->second, true);
+		#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (bProfilingEnabled)
+			RecordGrannyLoad(GetPerformanceTimeMicroseconds(ullLoadStart, GetPerformanceCounter()), sFileName.c_str(), !bLoadSuccess);
+		#endif
+		return bLoadSuccess;
 	}
+
+	#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (bProfilingEnabled)
+		RecordGrannyCacheLookup(false);
+	#endif
 
 	const DWORD dwCurrentTime = ELTimer_GetMSec();
+	#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	unsigned __int64 ullGrannyReadStart = 0;
+	if (bProfilingEnabled)
+		ullGrannyReadStart = GetPerformanceCounter();
+	#endif
 	
 	granny_file* pgrnFile = GrannyReadEntireFileFromMemory(iSize, (void*)c_pvBuf);
+	#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (bProfilingEnabled)
+		RecordGrannyRead(GetPerformanceTimeMicroseconds(ullGrannyReadStart, GetPerformanceCounter()));
+	#endif
 	if (!pgrnFile)
+	{
+		#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (bProfilingEnabled)
+			RecordGrannyLoad(GetPerformanceTimeMicroseconds(ullLoadStart, GetPerformanceCounter()), sFileName.c_str(), true);
+		#endif
 		return false;
-
-	if ((ELTimer_GetMSec() - dwCurrentTime) < 2)
-	{
-		pResource->LoadNew(pgrnFile, false);
 	}
-	else
+
+	const bool bCacheFile = (ELTimer_GetMSec() - dwCurrentTime) >= 2;
+	const bool bLoadSuccess = pResource->LoadNew(pgrnFile, bCacheFile);
+	if (!bLoadSuccess)
 	{
-		pResource->LoadNew(pgrnFile, true);
+		// LoadNew leaves cached files owned by ResourceManager; this file is not cached yet.
+		if (bCacheFile)
+			GrannyFreeFile(pgrnFile);
+
+		#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+		if (bProfilingEnabled)
+			RecordGrannyLoad(GetPerformanceTimeMicroseconds(ullLoadStart, GetPerformanceCounter()), sFileName.c_str(), true);
+		#endif
+		return false;
+	}
+
+	if (bCacheFile)
+	{
 		m_pGrannyCacheMap.insert(TResourceGrannyCacheMap::value_type(sFileName, pgrnFile));
 	}
+
+	#if defined(ENABLE_RESOURCE_PERFORMANCE_PROFILING)
+	if (bProfilingEnabled)
+		RecordGrannyLoad(GetPerformanceTimeMicroseconds(ullLoadStart, GetPerformanceCounter()), sFileName.c_str(), false);
+	#endif
 
 	return true;
 }

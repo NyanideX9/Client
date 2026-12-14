@@ -14,6 +14,20 @@ class CNetworkStream
 		CNetworkStream();
 		virtual ~CNetworkStream();
 
+#ifdef ENABLE_TEST_BENCHMARK
+		struct TCipherPerformanceStats
+		{
+			unsigned __int64 ullEncryptBytes;
+			unsigned __int64 ullDecryptBytes;
+			unsigned __int64 ullEncryptTimeMicroseconds;
+			unsigned __int64 ullDecryptTimeMicroseconds;
+		};
+
+		void SetCipherPerformanceProfilingEnabled(bool bEnabled);
+		void ResetCipherPerformanceStats();
+		void GetCipherPerformanceStats(TCipherPerformanceStats* pStats) const;
+#endif
+
 		void SetRecvBufferSize(int recvBufSize);
 		void SetSendBufferSize(int sendBufSize);
 
@@ -85,6 +99,13 @@ class CNetworkStream
 
 		bool IsOnline();
 
+		// LOGIN_BASELINE_T1: dostep do licznikow sieciowych dla profilera logowania
+		DWORD GetNetSentPackets() const	{ return m_dwNetSentPackets; }
+		DWORD GetNetSentBytes() const	{ return m_dwNetSentBytes; }
+		DWORD GetNetRecvCalls() const	{ return m_dwNetRecvCalls; }
+		DWORD GetNetRecvBytes() const	{ return m_dwNetRecvBytes; }
+		DWORD GetNetFlushCalls() const	{ return m_dwNetFlushCalls; }
+
 		void SetPacketSequenceMode(bool isOn);
 		bool SendSequence();
 
@@ -131,6 +152,13 @@ class CNetworkStream
 
 		bool	m_isOnline;
 
+		// LOGIN_BASELINE_T1: liczniki sieciowe (send/recv/flush) do pomiarow logowania
+		DWORD	m_dwNetSentPackets;
+		DWORD	m_dwNetSentBytes;
+		DWORD	m_dwNetRecvCalls;
+		DWORD	m_dwNetRecvBytes;
+		DWORD	m_dwNetFlushCalls;
+
 #ifdef _IMPROVED_PACKET_ENCRYPTION_
 		Cipher	m_cipher;
 #else
@@ -138,6 +166,11 @@ class CNetworkStream
 		bool	m_isSecurityMode;
 		char	m_szEncryptKey[TEA_KEY_LENGTH];
 		char	m_szDecryptKey[TEA_KEY_LENGTH];
+#endif
+
+#ifdef ENABLE_TEST_BENCHMARK
+		bool					m_bCipherPerformanceProfilingEnabled;
+		TCipherPerformanceStats	m_kCipherPerformanceStats;
 #endif
 
 		SOCKET	m_sock;

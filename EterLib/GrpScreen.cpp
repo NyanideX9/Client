@@ -2,6 +2,7 @@
 #include "GrpScreen.h"
 #include "Camera.h"
 #include "StateManager.h"
+#include "GrpImageTexture.h"
 #include "../UserInterface/Locale_inc.h"
 
 DWORD		CScreen::ms_diffuseColor = 0xffffffff;
@@ -847,6 +848,9 @@ void CScreen::Show(HWND hWnd)
 			RestoreDevice();
 	#endif
 	}
+#ifdef ENABLE_LOADING_SCREEN_PROFILING
+	CLoadingScreenProfiler::OnPresent();
+#endif
 }
 void CScreen::Show(RECT* pSrcRect)
 {

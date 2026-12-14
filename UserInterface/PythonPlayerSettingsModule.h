@@ -2,12 +2,14 @@
 #include <array>
 #include <string>
 #include <vector>
-
 #include "../gamelib/MapManager.h"
 #include "PythonItem.h"
 #include "InstanceBase.h"
 #include "PythonPlayer.h"
 #include "locale_inc.h"
+#ifdef ENABLE_PRECACHE_DEDUPLICATION
+#include <unordered_set>
+#endif
 
 static const char* NPC_LIST_FILE_NAME = "npclist.txt";
 
@@ -17,7 +19,41 @@ public:
 	CPythonPlayerSettingsModule();
 	virtual ~CPythonPlayerSettingsModule() = default;
 	void Load();
+#ifdef ENABLE_ADAPTIVE_PROGRESSIVE_LOADING
+	void UpdatePreCache(bool bExecuteTask = true);
+#else
 	void UpdatePreCache();
+#endif
+	bool HasPendingPreCache() const
+	{
+		if (m_iPreCacheFileIndex < m_vecPreCacheFileName.size())
+			return true;
+#ifdef ENABLE_PREDICTIVE_LOGIN_PREWARMING
+		return m_uiPredictivePreCacheCount > 0;
+#else
+		return false;
+#endif
+	}
+	void QueueDeferredPreCache();
+	int QueueSelectedCharacterPreCache(DWORD dwRace);
+#ifdef ENABLE_RACE_RESOURCE_MANIFEST_PREWARMING
+	int PrewarmRaceResourceManifest(DWORD dwRace);
+#ifdef ENABLE_RESOURCE_STREAMING_STRESS_TEST
+	void QueueResourceStreamingStressTest(int* piSubmitted, int* piQueued, int* piDuplicates, int* piRejected);
+#endif
+#endif
+#ifdef ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING
+	int PrewarmMapResourceManifest(int* piSubmitted, int* piQueued, int* piDuplicates, int* piRejected);
+	int QueueVerifiedLoginMapResourceManifest(LONG lX, LONG lY);
+#endif
+#ifdef ENABLE_PREDICTIVE_LOGIN_PREWARMING
+	void ResetPredictiveLoginPrewarm();
+	int SetPredictiveLoginPrewarmCandidate(int iSlot);
+	void ProcessPredictiveLoginPrewarmCandidate();
+	void StopPredictiveLoginPrewarm();
+	void RecordPredictiveLoginActualPosition(LONG lX, LONG lY);
+#endif
+
 
 #ifdef ENABLE_FIRST_FAST_LOADING
 	static float GetFirstFastLoadingSelectDelay();
@@ -40,7 +76,7 @@ public:
 	void __LoadEmoticons();
 	void __PreCacheSelectCharacterFiles();
 	void __PreCacheGrannyFiles();
-	void __QueuePreCache(const char* c_szFileName);
+	int __QueuePreCache(const char* c_szFileName, bool bHighPriority = false);
 	// void __LoadRaceHeight();
 	void __RegisterCacheMotionData(CRaceData* pRaceData, const uint16_t wMotionMode, const uint16_t wMotionIndex, const char* c_szFileName, const uint8_t byPercentage = 100);
 	void __SetIntroMotions(CRaceData* pRaceData, const std::string& c_rstrFolderName);
@@ -68,11 +104,68 @@ protected:
 	bool isLoaded;
 	std::vector<std::string> m_vecPreCacheFileName;
 	size_t m_iPreCacheFileIndex;
+	bool m_bDeferredPreCacheQueued;
+#ifdef ENABLE_PRECACHE_DEDUPLICATION
+	std::unordered_set<std::string> m_setPreCachePendingFileName;
+#endif
+#ifdef ENABLE_RACE_RESOURCE_MANIFEST_PREWARMING
+	bool m_bRace112ManifestPrewarmUsed;
+#endif
+#ifdef ENABLE_MAP_RESOURCE_MANIFEST_PREWARMING
+	bool m_bMapResourceManifestPrewarmUsed;
+	bool m_bVerifiedLoginMapResourceManifestUsed;
+#endif
+#ifdef ENABLE_PREDICTIVE_LOGIN_PREWARMING
+	enum { PREDICTIVE_PRECACHE_MAX_TASKS = 64 };
+	std::array<unsigned int, PREDICTIVE_PRECACHE_MAX_TASKS> m_aPredictivePreCacheQueue;
+	std::array<BYTE, PREDICTIVE_PRECACHE_MAX_TASKS> m_abPredictivePreCacheCompleted;
+	unsigned int m_uiPredictivePreCacheHead;
+	unsigned int m_uiPredictivePreCacheCount;
+	int m_iPredictiveSelectedSlot;
+	DWORD m_dwPredictiveSelectedPlayerID;
+	bool m_bPredictiveCandidateReady;
+	bool m_bPredictiveCandidateStaged;
+	bool m_bPredictiveStopped;
+	bool m_bPredictiveManifestTimerActive;
+	char m_szPredictiveMapName[64];
+	LONGLONG m_llPredictiveSelectStartCounter;
+	LONGLONG m_llPredictiveCandidateCounter;
+	LONGLONG m_llPredictiveManifestStartCounter;
+	unsigned __int64 m_ullPredictiveManifestWallTimeMilliseconds;
+	unsigned __int64 m_ullPredictiveTaskTotalMicroseconds;
+	unsigned __int64 m_ullPredictiveTaskWorstMicroseconds;
+	unsigned __int64 m_ullPredictivePayloadHits;
+	unsigned __int64 m_ullPredictivePayloadMisses;
+	unsigned __int64 m_ullPredictiveLoadFailures;
+	unsigned int m_uiPredictiveManifestTaskCount;
+	unsigned int m_uiPredictiveExecutedTasks;
+	unsigned int m_uiPredictiveCancelledTasks;
+	unsigned int m_uiPredictivePendingAtStart;
+	unsigned int m_uiPredictiveStartupPendingAtStart;
+	unsigned int m_uiPredictiveStartupPendingAtSelectOpen;
+	unsigned int m_uiPredictiveStartupPendingAtManifest;
+	unsigned int m_uiPredictiveOutstandingTasks;
+	char m_szPredictiveActualMapName[64];
+	unsigned int m_uiPredictiveDuplicatesSkipped;
+	unsigned __int64 m_ullPredictiveSelectDwellTimeMilliseconds;
+	bool m_bPredictiveActualMapKnown;
+	bool m_bPredictiveActualMapMatched;
+#endif
 #ifdef ENABLE_LOGIN_FLOW_PROFILING
 	LONGLONG m_llPreCacheStartCounter;
 #endif
 
 private:
+	unsigned int __GetPendingPreCacheCount() const;
+#ifdef ENABLE_PREDICTIVE_LOGIN_PREWARMING
+	int __FindPredictivePreCachePath(const char* c_szFileName) const;
+	void __UpdatePredictivePreCache(bool bExecuteTask);
+	void __CancelPredictivePreCacheTasks(bool bCountCancelled);
+	void __PromotePredictivePreCacheFile(const char* c_szFileName);
+	void __MarkPredictivePreCacheFileCompleted(const char* c_szFileName, unsigned __int64 ullTaskTime, unsigned __int64 ullPayloadHits, unsigned __int64 ullPayloadMisses, unsigned __int64 ullLoadFailures, bool bPredictiveTask);
+	void __FinishPredictiveManifestTimer();
+	void __PublishPredictivePrewarmMetrics();
+#endif
 	enum EGuildBuildingListToken
 	{
 		GUIILD_BUILDING_TOKEN_VNUM,

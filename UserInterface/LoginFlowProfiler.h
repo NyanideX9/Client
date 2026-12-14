@@ -18,14 +18,18 @@ class CLoginFlowProfiler
 		static void Start();
 		static bool StartSelectToGame();
 		static void Mark(const char* c_szName);
+		static void MarkFmt(const char* c_szFormat, ...);
 		static void Abort(const char* c_szReason);
 		static void ArmFirstFrame(int iFirstFrameType);
 		static void OnFramePresented();
 		static bool IsSelectToGameActive();
+		static bool IsActive();
 
 		static LONGLONG GetCounter();
 		static double GetElapsedMilliseconds(LONGLONG llStartCounter);
 		static void SetMetric(const char* c_szName, double fMilliseconds);
+		static void SetCountMetric(const char* c_szName, unsigned __int64 ullValue);
+		static void SetMicrosecondMetric(const char* c_szName, unsigned __int64 ullValue);
 
 	private:
 		struct TEvent
@@ -34,12 +38,21 @@ class CLoginFlowProfiler
 			LONGLONG llCounter;
 		};
 
+		enum
+		{
+			METRIC_UNIT_MILLISECONDS,
+			METRIC_UNIT_COUNT,
+			METRIC_UNIT_MICROSECONDS
+		};
+
 		struct TMetric
 		{
 			char szName[96];
-			double fMilliseconds;
+			double fValue;
+			BYTE byUnit;
 		};
 
+		static void __SetMetric(const char* c_szName, double fValue, BYTE byUnit);
 		static void __InitializeFrequency();
 		static void __WriteReport(const char* c_szStatus);
 		static double __CounterToMilliseconds(LONGLONG llCounter);
